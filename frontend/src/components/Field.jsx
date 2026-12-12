@@ -1,0 +1,68 @@
+import { Eye, EyeOff } from 'lucide-react'
+import { useId, useState } from 'react'
+
+function FieldFrame({ id, label, optional, hint, error, children }) {
+  return (
+    <div className={error ? 'field has-error' : 'field'}>
+      <label htmlFor={id}>
+        {label}
+        {optional && <span className="optional"> (facultatif)</span>}
+      </label>
+      {children}
+      {error ? (
+        <p className="field-error" id={`${id}-note`}>{error}</p>
+      ) : (
+        hint && <p className="field-hint" id={`${id}-note`}>{hint}</p>
+      )}
+    </div>
+  )
+}
+
+const describe = (id, error, hint) => ({
+  id,
+  'aria-invalid': error ? true : undefined,
+  'aria-describedby': error || hint ? `${id}-note` : undefined,
+})
+
+export function TextField({ label, optional, hint, error, ...input }) {
+  const id = useId()
+  return (
+    <FieldFrame {...{ id, label, optional, hint, error }}>
+      <input type="text" {...input} {...describe(id, error, hint)} />
+    </FieldFrame>
+  )
+}
+
+export function SelectField({ label, options, placeholder, error, ...select }) {
+  const id = useId()
+  return (
+    <FieldFrame {...{ id, label, error }}>
+      <select {...select} {...describe(id, error)}>
+        <option value="" disabled>{placeholder}</option>
+        {options.map((option) => (
+          <option key={option}>{option}</option>
+        ))}
+      </select>
+    </FieldFrame>
+  )
+}
+
+export function PasswordField({ label, hint, error, ...input }) {
+  const id = useId()
+  const [visible, setVisible] = useState(false)
+  const Icon = visible ? EyeOff : Eye
+  return (
+    <FieldFrame {...{ id, label, hint, error }}>
+      <div className="password">
+        <input {...input} type={visible ? 'text' : 'password'} {...describe(id, error, hint)} />
+        <button
+          type="button"
+          onClick={() => setVisible(!visible)}
+          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        >
+          <Icon size={20} aria-hidden="true" />
+        </button>
+      </div>
+    </FieldFrame>
+  )
+}

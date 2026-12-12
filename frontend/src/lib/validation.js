@@ -1,0 +1,42 @@
+export const NIVEAUX = ['Bac+1', 'Bac+2', 'Bac+3', 'Bac+4', 'Bac+5', 'Doctorat']
+
+export const PASSWORD_RULES = [
+  { label: '8 caractères', test: (value) => value.length >= 8 },
+  { label: 'une lettre', test: (value) => /\p{L}/u.test(value) },
+  { label: 'un chiffre', test: (value) => /\p{N}/u.test(value) },
+]
+
+export const required = (message) => (value) => (value.trim() ? null : message)
+
+export const email = (value) => {
+  if (!value.trim()) return 'Saisissez votre adresse e-mail.'
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? null : 'Saisissez une adresse e-mail valide.'
+}
+
+/** Same form as RegisterRequest::STUDENT_EMAIL in Laravel. */
+export const studentEmail = (value) =>
+  email(value) ??
+  (/^[a-z0-9_-]+(\.[a-z0-9_-]+)+-etu@etu\.univh2c\.ma$/i.test(value.trim())
+    ? null
+    : 'Utilisez votre adresse étudiante, sous la forme prenom.nom-etu@etu.univh2c.ma.')
+
+export const phone = (value) =>
+  !value.trim() || /^\+?[0-9 .-]{9,20}$/.test(value.trim())
+    ? null
+    : 'Saisissez un numéro valide, par exemple 06 12 34 56 78.'
+
+export const apogee = (value) => {
+  if (!value.trim()) return 'Saisissez votre numéro Apogée.'
+  return /^[0-9]{5,12}$/.test(value.trim()) ? null : 'Le numéro Apogée ne contient que des chiffres (5 à 12).'
+}
+
+export const newPassword = (value) => {
+  if (!value) return 'Choisissez un mot de passe.'
+  const missing = PASSWORD_RULES.filter((rule) => !rule.test(value)).map((rule) => rule.label)
+  return missing.length ? `Il manque : ${missing.join(', ')}.` : null
+}
+
+export const samePassword = (value, values) => {
+  if (!value) return 'Confirmez votre mot de passe.'
+  return value === values.password ? null : 'Les deux mots de passe ne sont pas identiques.'
+}

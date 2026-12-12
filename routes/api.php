@@ -1,0 +1,26 @@
+<?php
+
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\Auth\PasswordResetController;
+use Illuminate\Support\Facades\Route;
+
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:20,1');
+Route::post('/login', [AuthController::class, 'login']);
+Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->middleware('throttle:6,1');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1');
+
+Route::post('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
+    ->middleware(['signed:relative', 'throttle:20,1'])
+    ->name('verification.verify');
+
+// Add the 'verified' middleware to future routes (clubs, reservations...) that need a confirmed address.
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/user', [AuthController::class, 'user']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::middleware('throttle:6,1')->group(function () {
+        Route::post('/email/resend', [EmailVerificationController::class, 'resend']);
+        Route::put('/email', [EmailVerificationController::class, 'updateEmail']);
+    });
+});
