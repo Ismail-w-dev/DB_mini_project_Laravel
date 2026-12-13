@@ -3,13 +3,15 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
+use App\Notifications\AccountAlert;
+use App\Support\EmailChange;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
 class PasswordResetController extends Controller
@@ -25,7 +27,7 @@ class PasswordResetController extends Controller
         $email = Str::lower($request->input('email'));
         defer(fn () => Password::sendResetLink(['email' => $email]));
 
-        return response()->json(['message' => __('passwords.sent')]);
+        return response()->json(['message' => __('passwords.sent', ['minutes' => config('auth.passwords.users.expire')])]);
     }
 
     public function reset(Request $request): JsonResponse
@@ -33,7 +35,7 @@ class PasswordResetController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email'],
-            'password' => ['required', 'string', 'max:72', 'confirmed', PasswordRule::min(8)->letters()->numbers()],
+            'password' => RegisterRequest::passwordRules(),
         ]);
 
         $status = Password::reset(
@@ -43,7 +45,12 @@ class PasswordResetController extends Controller
                 $user->setRememberToken(Str::random(60));
                 $user->save();
 
+                EmailChange::forget($user);
                 event(new PasswordReset($user));
+
+                $alert = new AccountAlert($user->prenom, 'Votre mot de passe a été modifié',
+                    'Le mot de passe de votre compte vient d’être réinitialisé depuis un lien reçu par e-mail.');
+                defer(fn () => $user->notify($alert));
             },
         );
 

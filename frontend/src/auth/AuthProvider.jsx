@@ -39,6 +39,6 @@ export default function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext value={{ user, loading, login, register, updateEmail, refresh, logout }}>{children}</AuthContext>
+    <AuthContext value={{ user, setUser, loading, login, register, updateEmail, refresh, logout }}>{children}</AuthContext>
   )
 }

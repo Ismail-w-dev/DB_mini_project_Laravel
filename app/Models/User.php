@@ -36,6 +36,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Demo accounts share a password published in the README, so nobody may change them from the site.
+     */
+    public function isDemo(): bool
+    {
+        return str_ends_with($this->email, '@demo.enset.test');
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

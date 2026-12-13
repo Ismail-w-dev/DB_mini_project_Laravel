@@ -21,6 +21,17 @@ async function send(path, options) {
 
 const refreshCsrfCookie = () => send('/sanctum/csrf-cookie', { headers: { Accept: 'application/json' } })
 
+/** "45 secondes", "12 minutes" or "3 heures", from Laravel's Retry-After header. */
+function waitTime(response) {
+  const seconds = Number(response.headers.get('Retry-After')) || 60
+  const [count, unit] = seconds < 60
+    ? [seconds, 'seconde']
+    : seconds < 3600
+      ? [Math.ceil(seconds / 60), 'minute']
+      : [Math.ceil(seconds / 3600), 'heure']
+  return `${count} ${unit}${count > 1 ? 's' : ''}`
+}
+
 async function request(method, path, body) {
   const attempt = () => {
     const headers = { Accept: 'application/json' }
@@ -48,7 +59,7 @@ async function request(method, path, body) {
   )
   let message = 'Le serveur a rencontré un problème. Réessayez dans un instant.'
   if (response.status === 429) {
-    message = Object.values(errors)[0] ?? 'Trop de tentatives. Patientez une minute, puis réessayez.'
+    message = Object.values(errors)[0] ?? `Trop de demandes. Réessayez dans ${waitTime(response)}.`
   } else if (response.status === 422) {
     message = Object.values(errors)[0] ?? 'Certaines informations sont incorrectes.'
   }
