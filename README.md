@@ -1,14 +1,80 @@
 # Vie étudiante ENSET
 
-Laravel API (`/api`) and React front end (`frontend/`) for managing clubs and extracurricular activities, on the team's Supabase PostgreSQL database.
+Platform for managing extracurricular activities at ENSET Mohammedia: clubs, the ADE, activities, room bookings and their validation by the Responsable de la Vie Estudiantine. Built for the SGBDR project (Cycle d'Ingénieur, Pr N. Benmoussa).
+
+**Live:** [bd-mini-project-laravel.vercel.app](https://bd-mini-project-laravel.vercel.app) · demo accounts [below](#demo-data)
+
+![Dashboard of the Responsable Vie Estudiantine](docs/screenshots/dashboard.png)
+
+## Features
+
+Done:
+
+- [x] Student sign-up (Apogée, niveau), login, e-mail confirmation, password reset
+- [x] "Mon espace": member card and contact details
+- [x] Role-based dashboard (`/tableau-de-bord`): activities carried out, pending validations, upcoming activities, room bookings, members, budget planned vs spent, charts per month, status, club and room
+- [x] Demo data for testing every role
+
+From the project brief, still to build:
+
+- [ ] Clubs: create and manage, members and their fonctions
+- [ ] Bureaux and mandats per academic year
+- [ ] Activity workflow: propose, submit, validate or refuse, carry out, archive, with the history of decisions
+- [ ] Global calendar of activities
+- [ ] Room and space booking requests
+- [ ] Generated documents: posters, lists, printable reports
+- [ ] Trombinoscopes of the ADE and the clubs
+
+## Tech stack
+
+| Part | Technology |
+|---|---|
+| API | Laravel 13 (PHP 8.4), Sanctum session login |
+| Front end | React 19, React Router, Vite (`frontend/`) |
+| Database | PostgreSQL on Supabase |
+| Hosting | Vercel, one Docker container (FrankenPHP) |
+
+## Project structure
+
+```
+app/
+  Enums/                 status values (activite, reservation)
+  Http/Controllers/      Auth/*, DashboardController
+  Models/                User, Etudiant
+  Services/              DashboardService (all dashboard queries)
+database/
+  migrations/            Laravel tables + users (renamed from utilisateur)
+  seeders/DemoSeeder.php demo data
+frontend/src/
+  pages/                 Home, Login, Register, Account, Dashboard…
+  components/            AppHeader, Charts, forms
+routes/api.php           the JSON API (/api/...)
+routes/web.php           serves the React app for every page URL
+Dockerfile               builds the React app + Laravel into one image
+```
 
 ## Run locally
+
+Needs PHP 8.4, Composer and Node.js 22.
 
 ```bash
 composer install && cp .env.example .env && php artisan key:generate   # then fill the DB_ lines
 php artisan serve                     # API on http://localhost:8000
 cd frontend && npm install && npm run dev   # app on http://localhost:5173 (forwards /api to Laravel)
 ```
+
+Get the `DB_` values from Supabase → your project → **Connect** (ask to be invited to the organization). Never commit `.env` or share it in chat.
+
+Your local app uses the **same database as the live site**: tell the team before running `php artisan migrate` or a seeder.
+
+## Team workflow
+
+1. Start each feature from an up-to-date `main`: `git switch main`, `git pull`, `git switch -c feature/<name>`.
+2. Push the branch and open a pull request.
+3. **Ismail merges it with "Create a merge commit".** The Vercel project is on a free account, which only deploys commits authored by its owner; squash and rebase merges keep the original author and their deploy is blocked.
+4. Delete the branch once merged.
+
+Always use the short URL above. Login only works on it, not on the long `…-me-9c95.vercel.app` deployment links.
 
 ## Deployment (one container: React app + API on the same URL)
 
@@ -21,8 +87,9 @@ Environment variables on the host (Vercel, Render…), besides the `DB_` ones an
 | `APP_URL` | the public URL, e.g. `https://your-app.vercel.app` (Sanctum trusts this domain for logins) |
 | `FRONTEND_URL` | the same URL (used in confirmation and password e-mails) |
 | `SESSION_SECURE_COOKIE` | `true` |
+| `SESSION_DRIVER`, `CACHE_STORE` | `database` (a host variable overrides the Dockerfile) |
 
-`SESSION_DRIVER` defaults to `database` in the image (the `sessions` table): a session must survive between requests for logins to work.
+`SESSION_DRIVER` must be `database` (the `sessions` table) for logins to survive between requests, and `CACHE_STORE` must be `database` for the login attempt limit to work.
 
 To check a production build locally: `cd frontend && npm run build`, then `php artisan serve` and open http://localhost:8000.
 
@@ -59,7 +126,7 @@ alter table decider add constraint decider_statut_check
   check (statut_validation in ('validee','refusee'));
 ```
 
-### Demo data
+## Demo data
 
 ```bash
 php artisan db:seed --class=DemoSeeder
@@ -76,3 +143,8 @@ Adds 6 clubs, 60 students, 4 sponsors, 8 rooms and two academic years of activit
 | `etudiant@demo.enset.test` | Member of two clubs |
 
 To remove it later: delete the `@demo.enset.test` users and the clubs, activities, ADE rows and rooms the seeder created (or reset the database).
+
+## Known limitations
+
+- **Sign-up needs e-mail:** no mail service is configured in production yet, so new accounts never receive their confirmation link. Use the demo accounts.
+- **The schema is not in the migrations:** the domain tables (`club`, `activite`, `reservation`…) were created directly in Supabase, so a fresh database cannot be rebuilt from this repo yet.
