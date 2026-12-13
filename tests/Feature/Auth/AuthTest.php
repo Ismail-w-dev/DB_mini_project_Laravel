@@ -203,6 +203,7 @@ class AuthTest extends TestCase
         $this->postJson($oldPath)->assertForbidden();
 
         $user->refresh()->markEmailAsVerified();
+        $this->travel(61)->seconds(); // past the limit of two emails per minute
         $this->putJson('/api/email', ['email' => 'salma.autre-etu@etu.univh2c.ma'])->assertForbidden();
     }
 

@@ -14,6 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+
+        // Which proxies to trust is set in config/trustedproxy.php.
+        $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);
+
         $middleware->redirectGuestsTo(fn () => config('app.frontend_url').'/connexion');
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -27,7 +27,7 @@ export default function ForgotPassword() {
       {sentMessage ? (
         <>
           <Alert tone="success">{sentMessage}</Alert>
-          <p className="after-alert">Pensez à vérifier vos courriers indésirables. Le lien reste valable une heure.</p>
+          <p className="after-alert">Pensez à vérifier vos courriers indésirables.</p>
         </>
       ) : (
         <>

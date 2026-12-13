@@ -23,7 +23,7 @@ class RegisterRequest extends FormRequest
     }
 
     /**
-     * Rules for a student account address.
+     * Rules for an account address. Staff may use any address, students and new accounts a student one.
      *
      * @return array<int, mixed>
      */
@@ -31,9 +31,31 @@ class RegisterRequest extends FormRequest
     {
         return [
             'bail', 'required', 'string', 'email', 'max:150',
-            'regex:'.self::STUDENT_EMAIL,
+            ...($ignore === null || $ignore->role === User::ROLE_ETUDIANT ? ['regex:'.self::STUDENT_EMAIL] : []),
             Rule::unique('users', 'email')->ignore($ignore),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function profileRules(): array
+    {
+        return [
+            'prenom' => ['required', 'string', 'max:100'],
+            'nom' => ['required', 'string', 'max:100'],
+            'tel' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 .-]{9,20}$/'],
+        ];
+    }
+
+    /**
+     * Rules for choosing a password: at sign-up, from a reset link and in the account page.
+     *
+     * @return array<int, mixed>
+     */
+    public static function passwordRules(): array
+    {
+        return ['required', 'string', 'max:72', 'confirmed', Password::min(8)->letters()->numbers()];
     }
 
     /**
@@ -42,13 +64,11 @@ class RegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'prenom' => ['required', 'string', 'max:100'],
-            'nom' => ['required', 'string', 'max:100'],
+            ...self::profileRules(),
             'email' => self::emailRules(),
-            'tel' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 .-]{9,20}$/'],
             'apogee' => ['required', 'string', 'regex:/^[0-9]{5,12}$/', 'unique:etudiant,apogee'],
             'niveau' => ['required', 'string', Rule::in(self::NIVEAUX)],
-            'password' => ['required', 'string', 'max:72', 'confirmed', Password::min(8)->letters()->numbers()],
+            'password' => self::passwordRules(),
         ];
     }
 }

@@ -33,6 +33,7 @@ ENV PORT=80 \
     LOG_CHANNEL=stderr \
     CACHE_STORE=array \
     SESSION_DRIVER=database \
-    QUEUE_CONNECTION=sync
+    QUEUE_CONNECTION=sync \
+    TRUSTED_PROXIES=*
 USER www-data
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

@@ -1,0 +1,246 @@
+<?php
+
+namespace Tests\Feature\Auth;
+
+use App\Models\User;
+use App\Notifications\AccountAlert;
+use App\Notifications\ConfirmNewEmail;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class AccountTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const NEW_EMAIL = 'salma.nouveau-etu@etu.univh2c.ma';
+
+    private User $user;
+
+    protected function setUp(): void
+    {
+        if (! extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('Enable extension=pdo_sqlite in php.ini to run the database tests.');
+        }
+
+        parent::setUp();
+
+        // etudiant was created directly in Supabase, so no migration creates it here.
+        if (! Schema::hasTable('etudiant')) {
+            Schema::create('etudiant', function (Blueprint $table) {
+                $table->foreignUuid('id_utilisateur')->primary();
+                $table->string('apogee', 50);
+                $table->string('niveau', 50)->nullable();
+            });
+        }
+
+        Notification::fake();
+        $this->withHeader('Origin', 'http://localhost:5173');
+        $this->user = User::factory()->create(['email' => 'salma.alaoui-etu@etu.univh2c.ma']);
+    }
+
+    private function requestEmailChange(string $email = self::NEW_EMAIL): string
+    {
+        $this->postJson('/api/account/email', ['email' => $email, 'current_password' => 'password'])->assertOk();
+
+        $token = null;
+        Notification::assertSentOnDemand(ConfirmNewEmail::class, function ($mail, $channels, AnonymousNotifiable $to) use ($email, &$token) {
+            if ($to->routes['mail'] !== $email) {
+                return false;
+            }
+            $token = Str::afterLast($mail->toMail($to)->actionUrl, '/');
+
+            return true;
+        });
+
+        return $token;
+    }
+
+    public function test_every_change_needs_the_current_password(): void
+    {
+        $this->actingAs($this->user);
+        $wrong = ['current_password' => 'faux'];
+
+        $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y', ...$wrong])->assertJsonValidationErrors('current_password');
+        $this->postJson('/api/account/email', ['email' => self::NEW_EMAIL, ...$wrong])->assertJsonValidationErrors('current_password');
+        $this->putJson('/api/account/password', ['password' => 'nouveau123', 'password_confirmation' => 'nouveau123', ...$wrong])
+            ->assertJsonValidationErrors('current_password');
+        $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y'])->assertJsonValidationErrors('current_password');
+
+        Notification::assertNothingSent();
+        $this->assertSame($this->user->only('prenom', 'email', 'password'), $this->user->fresh()->only('prenom', 'email', 'password'));
+    }
+
+    public function test_guessing_the_current_password_is_blocked_after_five_failures(): void
+    {
+        $this->actingAs($this->user);
+        $data = ['prenom' => 'X', 'nom' => 'Y'];
+
+        foreach (range(1, 5) as $attempt) {
+            $this->putJson('/api/account/profile', [...$data, 'current_password' => 'faux'])->assertUnprocessable();
+        }
+        $this->putJson('/api/account/profile', [...$data, 'current_password' => 'password'])->assertTooManyRequests();
+
+        $this->travel(16)->minutes();
+        $this->putJson('/api/account/profile', [...$data, 'current_password' => 'password'])->assertOk();
+    }
+
+    public function test_profile_can_be_changed_but_not_the_role(): void
+    {
+        $this->actingAs($this->user)
+            ->putJson('/api/account/profile', [
+                'prenom' => 'Lina', 'nom' => 'Tazi', 'tel' => '', 'role' => 'administration', 'current_password' => 'password',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.prenom', 'Lina')
+            ->assertJsonPath('data.tel', null)
+            ->assertJsonPath('data.role', 'etudiant');
+    }
+
+    public function test_email_changes_only_after_the_new_address_is_confirmed(): void
+    {
+        $this->actingAs($this->user);
+        $token = $this->requestEmailChange();
+
+        $this->assertSame('salma.alaoui-etu@etu.univh2c.ma', $this->user->fresh()->email);
+        $this->postJson('/api/account/email/confirm/faux')->assertForbidden();
+
+        $this->postJson("/api/account/email/confirm/{$token}")->assertOk()->assertJsonPath('data.email', self::NEW_EMAIL);
+        $this->assertSame(self::NEW_EMAIL, $this->user->fresh()->email);
+        $this->postJson("/api/account/email/confirm/{$token}")->assertForbidden();
+
+        // The old address is warned twice: at the request and at the change.
+        $warned = Notification::sent(new AnonymousNotifiable, AccountAlert::class,
+            fn ($alert, $channels, $to) => $to->routes['mail'] === 'salma.alaoui-etu@etu.univh2c.ma');
+        $this->assertCount(2, $warned);
+    }
+
+    public function test_email_change_link_is_tied_to_the_account_and_expires(): void
+    {
+        $this->actingAs($this->user);
+        $token = $this->requestEmailChange();
+
+        $this->actingAs(User::factory()->create())->postJson("/api/account/email/confirm/{$token}")->assertForbidden();
+
+        $this->travel(31)->minutes();
+        $this->actingAs($this->user)->postJson("/api/account/email/confirm/{$token}")->assertForbidden();
+    }
+
+    public function test_a_second_email_change_cancels_the_first_link(): void
+    {
+        $this->actingAs($this->user);
+        $first = $this->requestEmailChange('salma.faute-etu@etu.univh2c.ma');
+        $this->requestEmailChange();
+
+        $this->postJson("/api/account/email/confirm/{$first}")->assertForbidden();
+    }
+
+    public function test_new_email_must_be_free_different_and_a_student_address(): void
+    {
+        User::factory()->create(['email' => self::NEW_EMAIL]);
+        $this->actingAs($this->user);
+
+        foreach ([self::NEW_EMAIL, $this->user->email, 'salma@gmail.com'] as $email) {
+            $this->postJson('/api/account/email', ['email' => $email, 'current_password' => 'password'])
+                ->assertJsonValidationErrors('email');
+        }
+    }
+
+    public function test_staff_may_use_another_domain(): void
+    {
+        $staff = User::factory()->create(['role' => User::ROLE_ADMINISTRATION]);
+
+        $this->actingAs($staff)
+            ->postJson('/api/account/email', ['email' => 'staff@example.com', 'current_password' => 'password'])
+            ->assertOk();
+    }
+
+    public function test_changing_the_password_logs_out_other_devices(): void
+    {
+        $login = ['email' => $this->user->email, 'password' => 'password'];
+        $this->postJson('/api/login', $login)->assertOk();
+        $this->getJson('/api/user')->assertOk();
+        $otherDevice = session()->all();
+
+        $this->app['auth']->forgetGuards();
+        $this->putJson('/api/account/password', [
+            'password' => 'nouveau123', 'password_confirmation' => 'nouveau123', 'current_password' => 'password',
+        ])->assertOk();
+        $this->assertTrue(Hash::check('nouveau123', $this->user->fresh()->password));
+
+        // This device stays logged in.
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/user')->assertOk();
+
+        // The other one still holds the old session.
+        $this->app['auth']->forgetGuards();
+        $this->withSession($otherDevice)->getJson('/api/user')->assertUnauthorized();
+
+        Notification::assertSentOnDemand(AccountAlert::class);
+    }
+
+    public function test_new_password_must_be_different(): void
+    {
+        $this->user->update(['password' => 'ancien123']);
+
+        $this->actingAs($this->user)->putJson('/api/account/password', [
+            'password' => 'ancien123', 'password_confirmation' => 'ancien123', 'current_password' => 'ancien123',
+        ])->assertJsonValidationErrors('password');
+    }
+
+    public function test_demo_accounts_cannot_be_changed(): void
+    {
+        $demo = User::factory()->create(['email' => 'responsable@demo.enset.test', 'role' => User::ROLE_RESPONSABLE]);
+
+        $this->actingAs($demo)->putJson('/api/account/password', [
+            'password' => 'nouveau123', 'password_confirmation' => 'nouveau123', 'current_password' => 'password',
+        ])->assertJsonValidationErrors('current_password');
+        $this->assertTrue(Hash::check('password', $demo->fresh()->password));
+    }
+
+    public function test_password_emails_cannot_be_spammed(): void
+    {
+        foreach ([$this->user->email, 'inconnu@example.com'] as $email) {
+            $ask = fn () => $this->postJson('/api/forgot-password', ['email' => $email]);
+
+            $ask()->assertOk();
+            $ask()->assertTooManyRequests()->assertHeader('Retry-After');
+            $this->travel(61)->seconds();
+            $ask()->assertOk();
+            $this->travel(61)->seconds();
+            $ask()->assertOk();
+            $this->travel(61)->seconds();
+            $ask()->assertTooManyRequests();
+        }
+
+        Notification::assertSentToTimes($this->user, ResetPassword::class, 3);
+    }
+
+    public function test_reset_link_expires_after_thirty_minutes(): void
+    {
+        $this->postJson('/api/forgot-password', ['email' => $this->user->email])->assertOk();
+        $token = Notification::sent($this->user, ResetPassword::class)->sole()->token;
+
+        $this->travel(31)->minutes();
+        $this->postJson('/api/reset-password', [
+            'email' => $this->user->email, 'token' => $token, 'password' => 'nouveau123', 'password_confirmation' => 'nouveau123',
+        ])->assertJsonValidationErrors('token');
+    }
+
+    public function test_visitors_behind_the_trusted_proxy_are_counted_separately(): void
+    {
+        config(['trustedproxy.proxies' => '*']);
+
+        foreach (range(1, 30) as $i) {
+            $this->postJson('/api/forgot-password', ['email' => "a{$i}@example.com"], ['X-Forwarded-For' => '203.0.113.1'])->assertOk();
+        }
+        $this->postJson('/api/forgot-password', ['email' => 'b@example.com'], ['X-Forwarded-For' => '203.0.113.1'])->assertTooManyRequests();
+        $this->postJson('/api/forgot-password', ['email' => 'c@example.com'], ['X-Forwarded-For' => '203.0.113.2'])->assertOk();
+    }
+}

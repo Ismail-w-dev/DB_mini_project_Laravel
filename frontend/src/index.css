@@ -262,10 +262,16 @@ h1 + .alert { margin-top: 1.5rem; }
 .card-body dt { font-size: 0.9375rem; color: #c5d8e8; }
 .card-body dd { font-size: 1.125rem; font-weight: 640; font-variant-numeric: tabular-nums; }
 .details h2 { font-size: 1.375rem; font-weight: 680; }
-.details dl { margin-top: 1rem; }
-.details dl div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1rem; padding-block: 0.875rem; border-top: 1px solid var(--line-soft); }
-.details dt { color: var(--grey-text); }
-.details dd { font-weight: 550; overflow-wrap: anywhere; }
+.details .alert { margin-top: 1rem; }
+.details h3 { color: var(--grey-text); font-size: 1rem; font-weight: 400; font-stretch: 100%; line-height: 1.5; }
+.details-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 0.875rem; border-bottom: 1px solid var(--line-soft); }
+.details-row > div { min-width: 0; }
+.details-row p { font-weight: 550; overflow-wrap: anywhere; }
+.details-edit { padding-block: 1.25rem 1.75rem; border-bottom: 1px solid var(--line-soft); }
+.details-edit h3 { color: var(--ink); font-size: 1.125rem; font-weight: 650; }
+.details-note { margin-top: 1rem; color: var(--grey-text); }
+.account-form { max-width: 30rem; margin-top: 1rem; }
+.form-actions { display: grid; gap: 0.5rem; }
 
 /* Signed-in navigation */
 .nav-link.active { background: var(--blue-tint); }
@@ -446,7 +452,6 @@ h1 + .alert { margin-top: 1.5rem; }
   .site-header img { width: 140px; height: auto; }
   .site-header .button { padding-inline: 0.5rem; }
   .hero-actions .button { width: 100%; }
-  .details dl div { grid-template-columns: 1fr; gap: 0.125rem; }
   .dashboard { padding-top: 2rem; }
   .year-select { width: 100%; }
   .panel { padding-inline: 1.125rem; }

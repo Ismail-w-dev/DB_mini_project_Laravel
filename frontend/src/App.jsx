@@ -4,6 +4,7 @@ import AuthLayout from './components/AuthLayout.jsx'
 import Account from './pages/Account.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import ConfirmEmailChange from './pages/ConfirmEmailChange.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
@@ -30,6 +31,7 @@ export default function App() {
       <Route element={<RequireAuth />}>
         <Route element={<AuthLayout />}>
           <Route path="/confirmer-email" element={<ConfirmEmail />} />
+          <Route path="/changer-email/:token" element={<ConfirmEmailChange />} />
         </Route>
         <Route element={<RequireVerifiedEmail />}>
           <Route path="/tableau-de-bord" element={<Dashboard />} />
