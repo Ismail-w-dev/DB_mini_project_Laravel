@@ -1,9 +1,6 @@
-import { LogOut } from 'lucide-react'
-import { useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import logo from '../assets/enset-logo.png'
-import Alert from '../components/Alert.jsx'
-import SiteHeader from '../components/SiteHeader.jsx'
+import AppHeader from '../components/AppHeader.jsx'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
 const ROLES = {
@@ -17,33 +14,14 @@ const formatDate = (date) => new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long
 
 export default function Account() {
   usePageTitle('Mon espace')
-  const { user, logout } = useAuth()
-  const [error, setError] = useState(null)
-  const [leaving, setLeaving] = useState(false)
-
-  const handleLogout = async () => {
-    setLeaving(true)
-    setError(null)
-    try {
-      await logout()
-    } catch (failure) {
-      setError(failure.message)
-      setLeaving(false)
-    }
-  }
+  const { user } = useAuth()
 
   return (
     <>
-      <SiteHeader>
-        <button type="button" className="button button-quiet" onClick={handleLogout} disabled={leaving}>
-          <LogOut size={18} aria-hidden="true" />
-          {leaving ? 'Déconnexion…' : 'Se déconnecter'}
-        </button>
-      </SiteHeader>
+      <AppHeader />
 
       <main className="account container">
         <h1>Bonjour {user.prenom}</h1>
-        <Alert>{error}</Alert>
         <div className="account-grid">
           <section className="card-enset" aria-label="Carte de membre">
             <div className="card-top">

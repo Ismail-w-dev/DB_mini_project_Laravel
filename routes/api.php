@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\DashboardController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:20,1');
@@ -18,6 +19,8 @@ Route::post('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'v
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
     Route::post('/logout', [AuthController::class, 'logout']);
+
+    Route::get('/dashboard', DashboardController::class)->middleware('verified');
 
     Route::middleware('throttle:6,1')->group(function () {
         Route::post('/email/resend', [EmailVerificationController::class, 'resend']);

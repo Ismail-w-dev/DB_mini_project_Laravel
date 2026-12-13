@@ -45,8 +45,8 @@ export default function VerifyEmail() {
       <div className="stack">
         <Alert tone={result.ok ? 'success' : 'error'}>{result.message}</Alert>
         {result.ok ? (
-          <Link to="/mon-espace" className="button button-primary button-wide">
-            {user ? 'Ouvrir mon espace' : 'Se connecter'}
+          <Link to="/tableau-de-bord" className="button button-primary button-wide">
+            {user ? 'Ouvrir mon tableau de bord' : 'Se connecter'}
           </Link>
         ) : (
           <Link to="/confirmer-email" className="button button-primary button-wide">

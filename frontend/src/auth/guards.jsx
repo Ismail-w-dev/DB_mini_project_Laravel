@@ -22,6 +22,6 @@ export function GuestOnly() {
   const location = useLocation()
 
   if (loading) return <LoadingScreen />
-  if (user) return <Navigate to={location.state?.from ?? '/mon-espace'} replace />
+  if (user) return <Navigate to={location.state?.from ?? '/tableau-de-bord'} replace />
   return <Outlet />
 }

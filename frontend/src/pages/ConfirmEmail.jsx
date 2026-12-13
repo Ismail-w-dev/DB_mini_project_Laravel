@@ -69,7 +69,7 @@ export default function ConfirmEmail() {
     }
   }, [refresh])
 
-  if (user.email_verified) return <Navigate to="/mon-espace" replace />
+  if (user.email_verified) return <Navigate to="/tableau-de-bord" replace />
 
   const run = async (action) => {
     if (pending) return

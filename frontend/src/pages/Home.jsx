@@ -13,7 +13,7 @@ export default function Home() {
     <>
       <SiteHeader>
         {!loading && (user ? (
-          <Link to="/mon-espace" className="button button-primary">Mon espace</Link>
+          <Link to="/tableau-de-bord" className="button button-primary">Tableau de bord</Link>
         ) : (
           <>
             <Link to="/connexion" className="button button-quiet">Se connecter</Link>
@@ -29,7 +29,7 @@ export default function Home() {
             <p>Rejoignez un club, participez aux activités et faites vivre le campus avec les autres étudiants.</p>
             <div className="hero-actions">
               {user ? (
-                <Link to="/mon-espace" className="button button-primary button-large">Ouvrir mon espace</Link>
+                <Link to="/tableau-de-bord" className="button button-primary button-large">Ouvrir mon tableau de bord</Link>
               ) : (
                 <>
                   <Link to="/inscription" className="button button-primary button-large">Créer un compte étudiant</Link>
