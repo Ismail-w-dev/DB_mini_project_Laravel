@@ -6,8 +6,14 @@ import { defineConfig } from 'vite'
 const laravel = process.env.LARAVEL_URL ?? 'http://127.0.0.1:8000'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  // In production Laravel serves the built app from public/spa, on the same origin as the API.
+  base: command === 'build' ? '/spa/' : '/',
+  build: {
+    outDir: '../public/spa',
+    emptyOutDir: true,
+  },
   server: {
     port: 5173,
     strictPort: true,
@@ -16,4 +22,4 @@ export default defineConfig({
       '/sanctum': laravel,
     },
   },
-})
+}))

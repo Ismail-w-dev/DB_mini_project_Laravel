@@ -3,6 +3,7 @@ import { GuestOnly, RequireAuth, RequireVerifiedEmail } from './auth/guards.jsx'
 import AuthLayout from './components/AuthLayout.jsx'
 import Account from './pages/Account.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
+import Dashboard from './pages/Dashboard.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
@@ -31,6 +32,7 @@ export default function App() {
           <Route path="/confirmer-email" element={<ConfirmEmail />} />
         </Route>
         <Route element={<RequireVerifiedEmail />}>
+          <Route path="/tableau-de-bord" element={<Dashboard />} />
           <Route path="/mon-espace" element={<Account />} />
         </Route>
       </Route>

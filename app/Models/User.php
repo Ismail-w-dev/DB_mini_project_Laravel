@@ -22,6 +22,12 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public const ROLE_ETUDIANT = 'etudiant';
 
+    public const ROLE_MARRAIN_PARRAIN = 'marrain_parrain';
+
+    public const ROLE_RESPONSABLE = 'responsable_vie_estudiantine';
+
+    public const ROLE_ADMINISTRATION = 'administration';
+
     protected $primaryKey = 'id_utilisateur';
 
     public function etudiant(): HasOne
