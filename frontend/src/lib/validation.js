@@ -8,6 +8,13 @@ export const PASSWORD_RULES = [
 
 export const required = (message) => (value) => (value.trim() ? null : message)
 
+export const personName = (missingMessage) => (value) => {
+  if (!value.trim()) return missingMessage
+  return /^[\p{L}\p{M} '\u2019-]+$/u.test(value.trim())
+    ? null
+    : 'Utilisez uniquement des lettres, espaces, tirets ou apostrophes.'
+}
+
 export const email = (value) => {
   if (!value.trim()) return 'Saisissez votre adresse e-mail.'
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? null : 'Saisissez une adresse e-mail valide.'
@@ -21,9 +28,17 @@ export const studentEmail = (value) =>
     : 'Utilisez votre adresse étudiante, sous la forme prenom.nom-etu@etu.univh2c.ma.')
 
 export const phone = (value) =>
-  !value.trim() || /^\+?[0-9 .-]{9,20}$/.test(value.trim())
+  !value.trim() || /^(?=(?:[^0-9]*[0-9]){9,})\+?[0-9 .-]{9,20}$/.test(value.trim())
     ? null
     : 'Saisissez un numéro valide, par exemple 06 12 34 56 78.'
+
+/** Masks an email as "a*************@domain.tld". */
+export function maskEmail(value) {
+  if (!value || !value.includes('@')) return value ?? ''
+  const [local, domain] = value.split('@')
+  if (local.length <= 1) return `${local}*@${domain}`
+  return `${local[0]}${'*'.repeat(local.length - 1)}@${domain}`
+}
 
 export const apogee = (value) => {
   if (!value.trim()) return 'Saisissez votre numéro Apogée.'
@@ -32,6 +47,7 @@ export const apogee = (value) => {
 
 export const newPassword = (value) => {
   if (!value) return 'Choisissez un mot de passe.'
+  if (value.length > 72) return 'Le mot de passe ne doit pas dépasser 72 caractères.'
   const missing = PASSWORD_RULES.filter((rule) => !rule.test(value)).map((rule) => rule.label)
   return missing.length ? `Il manque : ${missing.join(', ')}.` : null
 }

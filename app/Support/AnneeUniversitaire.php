@@ -9,6 +9,10 @@ use Carbon\CarbonInterface;
  */
 final readonly class AnneeUniversitaire
 {
+    private const MIN_YEAR = 1900;
+
+    private const MAX_YEAR = 2100;
+
     public function __construct(public int $debut) {}
 
     public static function current(?CarbonInterface $today = null): self
@@ -20,26 +24,31 @@ final readonly class AnneeUniversitaire
 
     public static function fromLabel(string $label): ?self
     {
-        if (! preg_match('/^(\d{4})-(\d{4})$/', $label, $match) || (int) $match[2] !== (int) $match[1] + 1) {
+        if (! preg_match('/^(\d{4})-(\d{4})$/', $label, $match)) {
             return null;
         }
 
-        return new self((int) $match[1]);
+        $debut = (int) $match[1];
+        if ((int) $match[2] !== $debut + 1 || $debut < self::MIN_YEAR || $debut > self::MAX_YEAR) {
+            return null;
+        }
+
+        return new self($debut);
     }
 
     public function label(): string
     {
-        return $this->debut.'-'.($this->debut + 1);
+        return sprintf('%04d-%04d', $this->debut, $this->debut + 1);
     }
 
     public function start(): string
     {
-        return $this->debut.'-09-01';
+        return sprintf('%04d-09-01', $this->debut);
     }
 
     public function end(): string
     {
-        return ($this->debut + 1).'-08-31';
+        return sprintf('%04d-08-31', $this->debut + 1);
     }
 
     /**

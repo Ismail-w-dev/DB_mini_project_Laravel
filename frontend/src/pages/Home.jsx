@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
-import logo from '../assets/enset-logo.png'
 import Arches from '../components/Arches.jsx'
+import EnsetLogo from '../components/EnsetLogo.jsx'
 import SiteHeader from '../components/SiteHeader.jsx'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
@@ -59,7 +59,7 @@ export default function Home() {
 
       <footer className="site-footer">
         <div className="container">
-          <img src={logo} alt="" width="192" height="78" />
+          <EnsetLogo alt="" width="192" height="78" />
           <p>École Normale Supérieure de l’Enseignement Technique de Mohammedia, Université Hassan II de Casablanca</p>
         </div>
       </footer>

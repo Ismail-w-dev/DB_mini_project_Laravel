@@ -2,6 +2,8 @@ const number = new Intl.NumberFormat('fr-FR')
 const oneDecimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const percent = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 })
 const dayMonth = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
+const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' })
+const longDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
 const fullDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
 const monthShort = new Intl.DateTimeFormat('fr-FR', { month: 'short' })
 const monthLong = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
@@ -18,6 +20,10 @@ export function parseDay(value) {
 }
 
 export const formatDay = (value) => dayMonth.format(parseDay(value))
+/** "lundi" */
+export const formatWeekday = (value) => weekday.format(parseDay(value))
+/** "4 janvier" */
+export const formatLongDay = (value) => longDay.format(parseDay(value))
 export const formatDate = (value) => fullDate.format(value.length > 10 ? new Date(value) : parseDay(value))
 export const formatTime = (value) => value?.slice(0, 5).replace(':', 'h') ?? ''
 

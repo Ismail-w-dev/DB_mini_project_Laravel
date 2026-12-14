@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../lib/api.js'
+import { api, setUnauthorizedHandler } from '../lib/api.js'
 import { AuthContext } from './useAuth.js'
 
 export default function AuthProvider({ children }) {
@@ -17,6 +17,11 @@ export default function AuthProvider({ children }) {
         }),
     [],
   )
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null))
+    return () => setUnauthorizedHandler(null)
+  }, [])
 
   useEffect(() => {
     refresh().finally(() => setLoading(false))

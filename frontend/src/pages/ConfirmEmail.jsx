@@ -7,7 +7,7 @@ import SubmitButton from '../components/SubmitButton.jsx'
 import { api, ApiError } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
-import { studentEmail } from '../lib/validation.js'
+import { email, studentEmail } from '../lib/validation.js'
 
 const mailFailure = (error) =>
   error.status >= 500
@@ -16,9 +16,10 @@ const mailFailure = (error) =>
 
 function ChangeEmail({ onDone, onCancel }) {
   const { user, updateEmail, refresh } = useAuth()
+  const isStudent = user.role === 'etudiant'
   const { field, handleSubmit, formError, pending } = useForm({
     initial: { email: user.email },
-    rules: { email: studentEmail },
+    rules: { email: isStudent ? studentEmail : email },
     onSubmit: async (form) => {
       try {
         await updateEmail(form.email.trim())
@@ -35,11 +36,11 @@ function ChangeEmail({ onDone, onCancel }) {
     <form onSubmit={handleSubmit} noValidate>
       <Alert>{formError}</Alert>
       <TextField
-        label="Adresse e-mail étudiante"
+        label={isStudent ? 'Adresse e-mail étudiante' : 'Adresse e-mail'}
         type="email"
         autoComplete="email"
         maxLength={150}
-        hint="prenom.nom-etu@etu.univh2c.ma"
+        hint={isStudent ? 'prenom.nom-etu@etu.univh2c.ma' : undefined}
         {...field('email')}
       />
       <SubmitButton pending={pending} pendingLabel="Envoi…">Enregistrer et renvoyer l’e-mail</SubmitButton>

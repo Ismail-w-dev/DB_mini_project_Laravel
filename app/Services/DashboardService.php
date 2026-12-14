@@ -32,7 +32,7 @@ class DashboardService
 
         return [
             'annee' => $annee->label(),
-            'annees' => $this->annees($scope, $annee),
+            'annees' => $this->annees($scope, $annee, $user),
             'scope' => $scope->toArray(),
             ...($scope->type === DashboardScope::ETUDIANT
                 ? $this->studentView($user, $annee)
@@ -74,7 +74,7 @@ class DashboardService
             return new DashboardScope(DashboardScope::BUREAU, array_values(array_unique(array_column($clubs, 'id'))), $clubs);
         }
 
-        return new DashboardScope(DashboardScope::ETUDIANT);
+        return new DashboardScope(DashboardScope::ETUDIANT, []);
     }
 
     /**
@@ -84,53 +84,27 @@ class DashboardService
      */
     private function managementView(DashboardScope $scope, AnneeUniversitaire $annee): array
     {
-        $inYear = fn () => $this->activites($scope)->whereBetween('a.date_activite', [$annee->start(), $annee->end()]);
-        $realisees = StatutActivite::realisees();
-
         return [
             'kpis' => [
-                'activites_realisees' => $inYear()->whereIn('a.statut', $realisees)->count(),
+                // Every year: the page says so when requests wait in another year than the selected one.
                 'activites_en_attente' => $this->activites($scope)->where('a.statut', StatutActivite::EnAttente->value)->count(),
-                'activites_a_venir' => $this->activites($scope)
-                    ->where('a.statut', StatutActivite::Validee->value)
-                    ->whereDate('a.date_activite', '>=', today())
-                    ->count(),
                 'clubs' => $scope->isGlobal() ? DB::table('club')->count() : count($scope->clubIds),
                 'membres' => DB::table('adherer')
                     ->when(! $scope->isGlobal(), fn (Builder $q) => $q->whereIn('id_club', $scope->clubIds))
                     ->distinct()
                     ->count('id_utilisateur'),
-                'reservations_en_attente' => $this->reservations($scope)
-                    ->where('r.statut_reservation', StatutReservation::EnAttente->value)
-                    ->count(),
                 'documents' => DB::table('document as d')
                     ->whereBetween('d.date_creation', [$annee->start(), $annee->end().' 23:59:59'])
                     ->whereExists(fn (Builder $q) => $this->restrictToScope($q->from('activite as a')->whereColumn('a.id_activite', 'd.id_activite'), $scope))
                     ->count(),
             ],
-            'budget' => [
-                // Like for like: what the carried-out activities planned to spend, and what they spent.
-                'prevu_realisees' => (float) $inYear()->whereIn('a.statut', $realisees)->sum('a.budget'),
-                'depense_realisees' => (float) $inYear()->whereIn('a.statut', $realisees)->sum('a.cout_reel'),
-                'engage_a_venir' => (float) $this->activites($scope)
-                    ->whereIn('a.statut', StatutActivite::prevues())
-                    ->whereDate('a.date_activite', '>=', today())
-                    ->sum('a.budget'),
-            ],
-            'par_mois' => $this->parMois($scope, $annee),
+            'mois' => $annee->months(),
+            'activites' => $this->activitesDeLAnnee($scope, $annee),
             'par_statut' => $this->parStatut($scope, $annee),
             // A comparison between clubs only makes sense with more than one club.
             'par_club' => $scope->isGlobal() || count($scope->clubIds) > 1 ? $this->parClub($scope, $annee) : [],
             'espaces' => $this->espaces($scope, $annee),
-            'en_attente' => $this->withClubs($this->activites($scope))
-                ->where('a.statut', StatutActivite::EnAttente->value)
-                ->orderBy('a.date_activite')
-                ->limit(self::LIST_SIZE)
-                ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.budget'])
-                ->get()
-                ->map(fn ($row) => [...(array) $row, 'budget' => $row->budget === null ? null : (float) $row->budget]),
-            'a_venir' => $this->upcoming($this->activites($scope)),
-            'reservations_en_attente' => $this->pendingReservations($scope),
+            'salles_a_confirmer' => $this->roomsToConfirm($scope),
             'decisions' => $this->decisions($scope),
         ];
     }
@@ -165,20 +139,12 @@ class DashboardService
             ->whereIn('a.statut', StatutActivite::realisees());
 
         return [
-            'kpis' => [
-                'clubs' => count($clubIds),
-                'participations' => (clone $participations)->count(),
-                'activites_a_venir' => (clone $mine)
-                    ->where('a.statut', StatutActivite::Validee->value)
-                    ->whereDate('a.date_activite', '>=', today())
-                    ->count(),
-            ],
+            'mois' => $annee->months(),
             'mes_clubs' => $clubs->map(fn ($club) => [...(array) $club, 'id' => (int) $club->id, 'membres' => (int) $club->membres]),
             'a_venir' => $this->upcoming($mine, $id),
             'participations' => $this->withClubs($participations)
                 ->orderByDesc('a.date_activite')
-                ->limit(self::LIST_SIZE)
-                ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date'])
+                ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin'])
                 ->get(),
         ];
     }
@@ -199,7 +165,7 @@ class DashboardService
         return $query->when(! $scope->isGlobal(), fn (Builder $q) => $q->whereExists(fn (Builder $s) => $s
             ->from('proposer as p')
             ->whereColumn('p.id_activite', 'a.id_activite')
-            ->whereIn('p.id_club', $scope->clubIds)));
+            ->whereIn('p.id_club', $scope->clubIds ?? [])));
     }
 
     private function reservations(DashboardScope $scope): Builder
@@ -207,7 +173,7 @@ class DashboardService
         return DB::table('reservation as r')->when(! $scope->isGlobal(), fn (Builder $q) => $q->whereExists(fn (Builder $s) => $s
             ->from('effectuer as ef')
             ->whereColumn('ef.id_reservation', 'r.id_reservation')
-            ->whereIn('ef.id_club', $scope->clubIds)));
+            ->whereIn('ef.id_club', $scope->clubIds ?? [])));
     }
 
     /**
@@ -235,7 +201,6 @@ class DashboardService
             ->whereDate('a.date_activite', '>=', today())
             ->orderBy('a.date_activite')
             ->orderBy('a.heure_debut')
-            ->limit(self::LIST_SIZE)
             ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin'])
             ->selectRaw(<<<'SQL'
                 coalesce(a.lieu,
@@ -256,28 +221,37 @@ class DashboardService
     }
 
     /**
-     * Activities per month of the academic year: carried out, and still planned (refused and cancelled left out).
-     *
-     * @return list<array{mois: string, realisees: int, prevues: int}>
+     * Every activity of the year that is carried out or still planned, in date order, with its place and whether
+     * the room is still only requested. The page draws the year and its lists from these rows.
      */
-    private function parMois(DashboardScope $scope, AnneeUniversitaire $annee): array
+    private function activitesDeLAnnee(DashboardScope $scope, AnneeUniversitaire $annee)
     {
-        [$realisees, $prevues] = [StatutActivite::realisees(), StatutActivite::prevues()];
+        $open = [StatutReservation::EnAttente->value, StatutReservation::Acceptee->value];
 
-        $rows = $this->activites($scope)
+        return $this->withClubs($this->activites($scope))
             ->whereBetween('a.date_activite', [$annee->start(), $annee->end()])
-            ->selectRaw("to_char(a.date_activite, 'YYYY-MM') as mois")
-            ->selectRaw('count(*) filter (where a.statut in (?, ?)) as realisees', $realisees)
-            ->selectRaw('count(*) filter (where a.statut in (?, ?)) as prevues', $prevues)
-            ->groupByRaw("to_char(a.date_activite, 'YYYY-MM')")
+            ->whereIn('a.statut', [...StatutActivite::realisees(), ...StatutActivite::prevues()])
+            ->orderBy('a.date_activite')
+            ->orderBy('a.heure_debut')
+            ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin', 'a.statut', 'a.budget', 'a.cout_reel'])
+            ->selectRaw(<<<'SQL'
+                coalesce(a.lieu,
+                    (select string_agg(distinct ps.num_espace, ', ')
+                     from reservation r join porter_sur ps on ps.id_reservation = r.id_reservation
+                     where r.id_activite = a.id_activite and r.statut_reservation in (?, ?))
+                ) as lieu
+                SQL, $open)
+            ->selectRaw(
+                'exists (select 1 from reservation r where r.id_activite = a.id_activite and r.statut_reservation = ?) as salle_demandee',
+                [StatutReservation::EnAttente->value],
+            )
             ->get()
-            ->keyBy('mois');
-
-        return array_map(fn (string $mois) => [
-            'mois' => $mois,
-            'realisees' => (int) ($rows[$mois]->realisees ?? 0),
-            'prevues' => (int) ($rows[$mois]->prevues ?? 0),
-        ], $annee->months());
+            ->map(fn ($row) => [
+                ...(array) $row,
+                'id' => (int) $row->id,
+                'budget' => $row->budget === null ? null : (float) $row->budget,
+                'cout_reel' => $row->cout_reel === null ? null : (float) $row->cout_reel,
+            ]);
     }
 
     /**
@@ -319,10 +293,10 @@ class DashboardService
             ->groupBy('c.id_club', 'c.nom')
             ->select(['c.id_club as id', 'c.nom'])
             ->selectRaw('count(a.id_activite) filter (where a.statut in (?, ?)) as realisees', StatutActivite::realisees())
-            ->selectRaw('count(a.id_activite) filter (where a.statut in (?, ?)) as prevues', StatutActivite::prevues())
+            ->selectRaw('count(a.id_activite) filter (where a.statut = ?) as validees', [StatutActivite::Validee->value])
+            ->selectRaw('count(a.id_activite) filter (where a.statut = ?) as en_attente', [StatutActivite::EnAttente->value])
             ->selectRaw('coalesce(sum(a.cout_reel) filter (where a.statut in (?, ?)), 0) as depense', StatutActivite::realisees())
-            ->orderByDesc('realisees')
-            ->orderByDesc('prevues')
+            ->orderByRaw('count(a.id_activite) filter (where a.statut in (?, ?, ?, ?)) desc', [...StatutActivite::realisees(), ...StatutActivite::prevues()])
             ->orderBy('c.nom')
             ->limit(10);
 
@@ -330,26 +304,31 @@ class DashboardService
             'id' => (int) $row->id,
             'nom' => $row->nom,
             'realisees' => (int) $row->realisees,
-            'prevues' => (int) $row->prevues,
+            'validees' => (int) $row->validees,
+            'en_attente' => (int) $row->en_attente,
             'depense' => (float) $row->depense,
         ])->all();
     }
 
     /**
-     * Hours booked per room over the year (accepted bookings only), busiest first.
+     * Hours per room over the year, busiest first: past and coming hours of accepted bookings, and hours still requested.
      *
      * @return list<array<string, mixed>>
      */
     private function espaces(DashboardScope $scope, AnneeUniversitaire $annee): array
     {
+        $hours = 'extract(epoch from (r.heure_fin - r.heure_debut)) / 3600';
         $booked = $this->reservations($scope)
             ->join('porter_sur as ps', 'ps.id_reservation', '=', 'r.id_reservation')
-            ->where('r.statut_reservation', StatutReservation::Acceptee->value)
+            ->whereIn('r.statut_reservation', [StatutReservation::Acceptee->value, StatutReservation::EnAttente->value])
             ->whereBetween('r.date_reservation', [$annee->start(), $annee->end()])
             ->groupBy('ps.num_espace')
             ->select('ps.num_espace')
             ->selectRaw('count(*) as reservations')
-            ->selectRaw('sum(extract(epoch from (r.heure_fin - r.heure_debut))) / 3600 as heures');
+            ->selectRaw("sum({$hours}) as total")
+            ->selectRaw("sum({$hours}) filter (where r.statut_reservation = ? and r.date_reservation < ?) as passees", [StatutReservation::Acceptee->value, today()->toDateString()])
+            ->selectRaw("sum({$hours}) filter (where r.statut_reservation = ? and r.date_reservation >= ?) as a_venir", [StatutReservation::Acceptee->value, today()->toDateString()])
+            ->selectRaw("sum({$hours}) filter (where r.statut_reservation = ?) as demandees", [StatutReservation::EnAttente->value]);
 
         $query = DB::table('espace as e');
 
@@ -361,28 +340,33 @@ class DashboardService
         }
 
         return $query
-            ->orderByRaw('coalesce(b.heures, 0) desc')
+            ->orderByRaw('coalesce(b.total, 0) desc')
             ->orderBy('e.num_espace')
             ->limit(10)
-            ->get(['e.num_espace', 'e.type_espace', 'e.capacite', 'b.reservations', 'b.heures'])
+            ->get(['e.num_espace', 'e.type_espace', 'e.capacite', 'b.reservations', 'b.passees', 'b.a_venir', 'b.demandees'])
             ->map(fn ($row) => [
                 'num_espace' => $row->num_espace,
                 'type_espace' => $row->type_espace,
                 'capacite' => (int) $row->capacite,
                 'reservations' => (int) ($row->reservations ?? 0),
-                'heures' => round((float) ($row->heures ?? 0), 1),
+                'passees' => round((float) ($row->passees ?? 0), 1),
+                'a_venir' => round((float) ($row->a_venir ?? 0), 1),
+                'demandees' => round((float) ($row->demandees ?? 0), 1),
             ])
             ->all();
     }
 
-    private function pendingReservations(DashboardScope $scope)
+    /**
+     * Rooms still requested while their activity is not itself waiting: the others show on the activity's own row.
+     */
+    private function roomsToConfirm(DashboardScope $scope)
     {
         return $this->reservations($scope)
-            ->join('activite as a', 'a.id_activite', '=', 'r.id_activite')
+            ->leftJoin('activite as a', 'a.id_activite', '=', 'r.id_activite')
             ->where('r.statut_reservation', StatutReservation::EnAttente->value)
+            ->where(fn (Builder $q) => $q->whereNull('a.statut')->orWhere('a.statut', '<>', StatutActivite::EnAttente->value))
             ->orderBy('r.date_reservation')
             ->orderBy('r.heure_debut')
-            ->limit(self::LIST_SIZE)
             ->select(['r.id_reservation as id', 'r.date_reservation as date', 'r.heure_debut', 'r.heure_fin', 'a.nom as activite'])
             ->selectRaw("(select string_agg(ps.num_espace, ', ' order by ps.num_espace) from porter_sur ps where ps.id_reservation = r.id_reservation) as espaces")
             ->selectRaw("(select string_agg(c.nom, ', ' order by c.nom) from effectuer ef join club c on c.id_club = ef.id_club where ef.id_reservation = r.id_reservation) as clubs")
@@ -411,13 +395,27 @@ class DashboardService
     }
 
     /**
-     * The years that have activities, plus the current and selected ones, newest first.
+     * The years that have activities in the user's scope, plus the current and selected ones, newest first.
      *
      * @return list<string>
      */
-    private function annees(DashboardScope $scope, AnneeUniversitaire $selected): array
+    private function annees(DashboardScope $scope, AnneeUniversitaire $selected, User $user): array
     {
-        $debuts = $this->activites($scope)
+        $query = $scope->type === DashboardScope::ETUDIANT
+            ? DB::table('activite as a')->where(fn (Builder $q) => $q
+                ->whereExists(fn (Builder $s) => $s
+                    ->from('proposer as p')
+                    ->join('adherer as ad', 'ad.id_club', '=', 'p.id_club')
+                    ->whereColumn('p.id_activite', 'a.id_activite')
+                    ->where('ad.id_utilisateur', $user->id_utilisateur))
+                ->orWhereExists(fn (Builder $s) => $s
+                    ->from('participer as pa')
+                    ->whereColumn('pa.id_activite', 'a.id_activite')
+                    ->where('pa.id_utilisateur', $user->id_utilisateur)))
+            : $this->activites($scope);
+
+        $debuts = $query
+            ->whereNotNull('a.date_activite')
             ->selectRaw('distinct extract(year from a.date_activite)::int - case when extract(month from a.date_activite) < 9 then 1 else 0 end as debut')
             ->pluck('debut')
             ->map(fn ($debut) => (int) $debut)

@@ -36,15 +36,20 @@ class RegisterRequest extends FormRequest
         ];
     }
 
+    /** Letters, spaces, hyphens and apostrophes only (blocks Markdown/HTML injection in emails). */
+    private const PERSON_NAME = '/^[\p{L}\p{M} \'\x{2019}-]+$/u';
+
+    private const PHONE_REGEX = '/^(?=(?:[^0-9]*[0-9]){9,})\+?[0-9 .-]{9,20}$/';
+
     /**
      * @return array<string, mixed>
      */
     public static function profileRules(): array
     {
         return [
-            'prenom' => ['required', 'string', 'max:100'],
-            'nom' => ['required', 'string', 'max:100'],
-            'tel' => ['nullable', 'string', 'max:20', 'regex:/^\+?[0-9 .-]{9,20}$/'],
+            'prenom' => ['required', 'string', 'max:100', 'regex:'.self::PERSON_NAME],
+            'nom' => ['required', 'string', 'max:100', 'regex:'.self::PERSON_NAME],
+            'tel' => ['nullable', 'string', 'max:20', 'regex:'.self::PHONE_REGEX],
         ];
     }
 

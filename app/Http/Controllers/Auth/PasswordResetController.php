@@ -25,7 +25,9 @@ class PasswordResetController extends Controller
 
         // Sent after the response, so neither its duration nor a mail error reveals that the account exists.
         $email = Str::lower($request->input('email'));
-        defer(fn () => Password::sendResetLink(['email' => $email]));
+        if (! User::isDemoEmail($email)) {
+            defer(fn () => Password::sendResetLink(['email' => $email]));
+        }
 
         return response()->json(['message' => __('passwords.sent', ['minutes' => config('auth.passwords.users.expire')])]);
     }
@@ -38,8 +40,14 @@ class PasswordResetController extends Controller
             'password' => RegisterRequest::passwordRules(),
         ]);
 
+        $email = Str::lower($data['email']);
+
+        if (User::isDemoEmail($email)) {
+            throw ValidationException::withMessages(['token' => __('auth.demo_account')]);
+        }
+
         $status = Password::reset(
-            ['email' => Str::lower($data['email']), 'token' => $data['token'], 'password' => $data['password']],
+            ['email' => $email, 'token' => $data['token'], 'password' => $data['password']],
             function (User $user, string $password) {
                 $user->password = $password;
                 $user->setRememberToken(Str::random(60));

@@ -18,7 +18,16 @@ export default defineConfig(({ command }) => ({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': laravel,
+      '/api': {
+        target: laravel,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if (err.code === 'ECONNREFUSED') {
+              console.error(`\n[vite] Laravel API unreachable at ${laravel}. Start it with: php artisan serve --host=127.0.0.1 --port=8000 (or run "npm run dev:all" from the repo root)\n`)
+            }
+          })
+        },
+      },
       '/sanctum': laravel,
     },
   },

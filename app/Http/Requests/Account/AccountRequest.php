@@ -40,8 +40,9 @@ abstract class AccountRequest extends FormRequest
 
         // Counted per account, not per IP address: all guesses add up wherever they come from.
         $key = 'current-password:'.$user->getKey();
+        $attempts = RateLimiter::attempts($key);
 
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
+        if ($attempts >= self::MAX_ATTEMPTS && RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
             $this->refuse(__('auth.password_throttle', [
                 'minutes' => (int) ceil(RateLimiter::availableIn($key) / 60),
             ]), 429);
@@ -53,7 +54,9 @@ abstract class AccountRequest extends FormRequest
             $this->refuse(__('auth.password'));
         }
 
-        RateLimiter::clear($key);
+        if ($attempts > 0) {
+            RateLimiter::clear($key);
+        }
     }
 
     private function refuse(string $message, int $status = 422): never

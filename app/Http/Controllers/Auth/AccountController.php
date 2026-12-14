@@ -4,13 +4,14 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\ChangeEmailRequest;
-use App\Http\Requests\Account\ChangePasswordRequest;
 use App\Http\Requests\Account\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Notifications\AccountAlert;
 use App\Notifications\ConfirmNewEmail;
 use App\Support\EmailChange;
+use App\Support\EmailMask;
+use App\Support\NameChangeCooldown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -19,19 +20,36 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Changes a user makes to their own account. The current password is checked by AccountRequest.
+ * Changes a user makes to their own account. Profile and email changes require the current password;
+ * password updates must go through a 15-minute emailed reset link.
  */
 class AccountController extends Controller
 {
     public function updateProfile(UpdateProfileRequest $request): UserResource
     {
-        $request->user()->update($request->safe(['prenom', 'nom', 'tel']));
+        $user = $request->user();
+        $data = $request->safe(['prenom', 'nom', 'tel']);
+        $nameChanged = $data['prenom'] !== $user->prenom || $data['nom'] !== $user->nom;
 
-        return new UserResource($request->user());
+        if ($nameChanged && ($nextAllowed = NameChangeCooldown::nextAllowedAt($user)) !== null) {
+            $hours = max(1, (int) ceil(now()->diffInSeconds($nextAllowed) / 3600));
+
+            throw ValidationException::withMessages([
+                'prenom' => __('auth.name_change_cooldown', ['hours' => $hours]),
+            ]);
+        }
+
+        $user->update($data);
+
+        if ($nameChanged) {
+            NameChangeCooldown::record($user);
+        }
+
+        return new UserResource($user);
     }
 
     /**
-     * Send a link to the new address. The current one stays in use until the link is confirmed.
+     * Send a link to the new address. Only student accounts may self-change their email.
      */
     public function requestEmailChange(ChangeEmailRequest $request): JsonResponse
     {
@@ -44,10 +62,24 @@ class AccountController extends Controller
         $this->alert($user->email, $user, 'Demande de changement d’adresse e-mail',
             "Une demande a été faite pour remplacer l’adresse de votre compte par {$email}.");
 
-        return response()->json(['message' => __('auth.email_change_sent', [
-            'email' => $email,
-            'minutes' => EmailChange::MINUTES,
-        ])]);
+        return response()->json([
+            'message' => __('auth.email_change_sent', [
+                'email' => EmailMask::format($email),
+                'minutes' => EmailChange::MINUTES,
+            ]),
+            'data' => (new UserResource($user))->resolve($request),
+        ]);
+    }
+
+    /**
+     * Cancel an in-progress email change request before it is confirmed.
+     */
+    public function cancelEmailChange(Request $request): UserResource
+    {
+        $user = $request->user();
+        EmailChange::forget($user);
+
+        return new UserResource($user);
     }
 
     /**
@@ -56,6 +88,9 @@ class AccountController extends Controller
     public function confirmEmailChange(Request $request, string $token): UserResource
     {
         $user = $request->user();
+
+        abort_if($user->isInstitutional(), 403, __('auth.institutional_email_locked'));
+
         $email = EmailChange::find($user, $token);
 
         abort_if($email === null, 403);
@@ -76,25 +111,32 @@ class AccountController extends Controller
     }
 
     /**
-     * Change the password. Every other device is logged out: Sanctum compares the password hash kept in each session.
+     * Users cannot change their password directly in account settings: they must confirm their email
+     * address to receive a 15-minute reset link that opens the password reset modal.
      */
-    public function updatePassword(ChangePasswordRequest $request): JsonResponse
+    public function requestPasswordResetLink(Request $request): JsonResponse
     {
         $user = $request->user();
+        $data = $request->validate([
+            'email' => ['required', 'string', 'email'],
+        ]);
 
-        $user->password = $request->validated('password');
-        $user->setRememberToken(Str::random(60));
-        $user->save();
+        if ($user->isDemo()) {
+            throw ValidationException::withMessages(['email' => __('auth.demo_account')]);
+        }
 
-        // Links requested before the change must not work any more.
-        Password::deleteToken($user);
-        EmailChange::forget($user);
-        $request->session()->regenerate();
+        $submitted = Str::lower(trim($data['email']));
+        if ($submitted !== Str::lower($user->email)) {
+            throw ValidationException::withMessages(['email' => __('auth.email_mismatch')]);
+        }
 
-        $this->alert($user->email, $user, 'Votre mot de passe a été modifié',
-            'Le mot de passe de votre compte vient d’être modifié. Vos autres appareils ont été déconnectés.');
+        defer(fn () => Password::sendResetLink(['email' => $user->email]));
 
-        return response()->json(['message' => __('auth.password_changed')]);
+        return response()->json([
+            'message' => __('auth.password_reset_link_sent', [
+                'minutes' => config('auth.passwords.users.expire'),
+            ]),
+        ]);
     }
 
     /**

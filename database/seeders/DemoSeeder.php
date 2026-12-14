@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
+use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Support\AnneeUniversitaire;
 use Carbon\CarbonImmutable;
@@ -70,7 +71,7 @@ class DemoSeeder extends Seeder
         'Ouazzani', 'Sefrioui', 'Kettani', 'Naciri', 'Bouzidi', 'El Mansouri', 'Zniber', 'Hajji', 'Rachidi', 'Saidi',
         'Moussaoui', 'Filali', 'Belkadi', 'Skalli', 'Bakkali', 'Tahiri', 'Guessous', 'Squalli', 'Jabri', 'Ziani'];
 
-    private const NIVEAUX = ['DUT 1', 'DUT 2', 'LP', 'Cycle ingénieur 1', 'Cycle ingénieur 2', 'Cycle ingénieur 3'];
+    private const NIVEAUX = RegisterRequest::NIVEAUX;
 
     private const MOTIFS_REFUS = [
         'Budget trop élevé par rapport aux activités prévues ce mois-ci.',

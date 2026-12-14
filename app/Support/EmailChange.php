@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -20,8 +21,13 @@ final class EmailChange
     public static function start(User $user, string $email): string
     {
         $token = Str::random(64);
+        $expiresAt = now()->addMinutes(self::MINUTES);
 
-        Cache::put(self::key($user), ['email' => $email, 'token' => hash('sha256', $token)], now()->addMinutes(self::MINUTES));
+        Cache::put(self::key($user), [
+            'email' => $email,
+            'token' => hash('sha256', $token),
+            'expires_at' => $expiresAt->toIso8601String(),
+        ], $expiresAt);
 
         return $token;
     }
@@ -34,6 +40,28 @@ final class EmailChange
         $pending = Cache::get(self::key($user));
 
         return $pending && hash_equals($pending['token'], hash('sha256', $token)) ? $pending['email'] : null;
+    }
+
+    /**
+     * Metadata about the user's active pending email change, if any.
+     *
+     * @return array{masked_email: string, expires_at: string}|null
+     */
+    public static function pendingFor(User $user): ?array
+    {
+        $pending = Cache::get(self::key($user));
+        if (! is_array($pending) || ! isset($pending['email'], $pending['expires_at'])) {
+            return null;
+        }
+
+        if (CarbonImmutable::parse($pending['expires_at'])->isPast()) {
+            return null;
+        }
+
+        return [
+            'masked_email' => (string) EmailMask::format($pending['email']),
+            'expires_at' => $pending['expires_at'],
+        ];
     }
 
     public static function forget(User $user): void

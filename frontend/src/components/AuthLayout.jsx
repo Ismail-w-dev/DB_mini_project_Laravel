@@ -1,6 +1,6 @@
 import { Link, Outlet } from 'react-router'
-import logo from '../assets/enset-logo.png'
 import Arches from './Arches.jsx'
+import EnsetLogo from './EnsetLogo.jsx'
 
 export default function AuthLayout() {
   return (
@@ -8,7 +8,7 @@ export default function AuthLayout() {
       <div className="auth-side">
         <header className="auth-header">
           <Link to="/" className="logo-link">
-            <img src={logo} alt="ENSET Mohammedia, accueil" width="192" height="78" />
+            <EnsetLogo alt="ENSET Mohammedia, accueil" width="192" height="78" />
           </Link>
         </header>
         <main className="auth-main">
