@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Enums\SanctionCapability;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\ChangeEmailRequest;
 use App\Http\Requests\Account\UpdateProfileRequest;
@@ -28,6 +29,13 @@ class AccountController extends Controller
     public function updateProfile(UpdateProfileRequest $request): UserResource
     {
         $user = $request->user();
+
+        if ($user->hasRestriction(SanctionCapability::EditProfile)) {
+            throw ValidationException::withMessages([
+                'prenom' => __('auth.capability_restricted', ['capability' => SanctionCapability::EditProfile->label()]),
+            ])->status(403);
+        }
+
         $data = $request->safe(['prenom', 'nom', 'tel']);
         $nameChanged = $data['prenom'] !== $user->prenom || $data['nom'] !== $user->nom;
 
@@ -54,6 +62,13 @@ class AccountController extends Controller
     public function requestEmailChange(ChangeEmailRequest $request): JsonResponse
     {
         $user = $request->user();
+
+        if ($user->hasRestriction(SanctionCapability::EditProfile)) {
+            throw ValidationException::withMessages([
+                'email' => __('auth.capability_restricted', ['capability' => SanctionCapability::EditProfile->label()]),
+            ])->status(403);
+        }
+
         $email = $request->validated('email');
 
         $token = EmailChange::start($user, $email);

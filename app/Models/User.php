@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Enums\SanctionCapability;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -34,6 +37,56 @@ class User extends Authenticatable implements MustVerifyEmail
     public function etudiant(): HasOne
     {
         return $this->hasOne(Etudiant::class, 'id_utilisateur', 'id_utilisateur');
+    }
+
+    public function sanctions(): HasMany
+    {
+        return $this->hasMany(UserSanction::class, 'user_id', 'id_utilisateur');
+    }
+
+    public function receivedMessages(): HasMany
+    {
+        return $this->hasMany(AdminMessageRecipient::class, 'recipient_id', 'id_utilisateur');
+    }
+
+    public function isAdministration(): bool
+    {
+        return $this->role === self::ROLE_ADMINISTRATION;
+    }
+
+    public function activeSuspension(): ?UserSanction
+    {
+        return $this->sanctions()
+            ->active()
+            ->where('type', UserSanction::TYPE_SUSPENSION)
+            ->latest('id')
+            ->first();
+    }
+
+    public function isSuspended(): bool
+    {
+        return $this->activeSuspension() !== null;
+    }
+
+    /**
+     * @return Collection<int, UserSanction>
+     */
+    public function activeRestrictions(): Collection
+    {
+        return $this->sanctions()
+            ->active()
+            ->where('type', UserSanction::TYPE_RESTRICTION)
+            ->latest('id')
+            ->get();
+    }
+
+    public function hasRestriction(SanctionCapability|string $capability): bool
+    {
+        $key = $capability instanceof SanctionCapability ? $capability->value : $capability;
+
+        return $this->activeRestrictions()->contains(
+            fn (UserSanction $sanction) => in_array($key, $sanction->capabilities ?? [], true),
+        );
     }
 
     public const DEMO_DOMAIN = '@demo.enset.test';

@@ -1,5 +1,6 @@
-import { RotateCw, Search, X } from 'lucide-react'
+import { Building2, ClipboardList, Mail, RotateCw, Search, Shield, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import AppHeader from '../components/AppHeader.jsx'
@@ -54,8 +55,9 @@ function inDays(date, today) {
 }
 
 export default function Dashboard() {
-  usePageTitle('Tableau de bord')
   const { user } = useAuth()
+  const pageLabel = user?.is_administration ? 'Espace Administration' : 'Tableau de bord'
+  usePageTitle(pageLabel)
   const [annee, setAnnee] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
@@ -85,7 +87,7 @@ export default function Dashboard() {
 
         {!loading && result?.error && (
           <div className="container dash-failed">
-            <h1>Tableau de bord</h1>
+            <h1>{pageLabel}</h1>
             <Alert>{result.error}</Alert>
             <button type="button" className="button button-outline" onClick={() => setAttempt((n) => n + 1)}>
               <RotateCw size={18} aria-hidden="true" /> Réessayer
@@ -94,6 +96,30 @@ export default function Dashboard() {
         )}
 
         {/* The key clears the chosen month and the filter when the year changes. */}
+        {user?.is_administration && (
+          <div className="admin-quickbar">
+            <div className="container admin-quickbar-inner">
+              <span className="admin-quickbar-label">
+                <Shield size={16} aria-hidden="true" /> Contrôle administratif
+              </span>
+              <div className="admin-quickbar-links">
+                <Link to="/administration?tab=users" className="button button-outline button-sm">
+                  <Users size={15} aria-hidden="true" /> Utilisateurs &amp; sanctions
+                </Link>
+                <Link to="/administration?tab=clubs" className="button button-outline button-sm">
+                  <Building2 size={15} aria-hidden="true" /> Gouvernance clubs
+                </Link>
+                <Link to="/administration?tab=messages" className="button button-primary button-sm">
+                  <Mail size={15} aria-hidden="true" /> Diffuser e-mail + message
+                </Link>
+                <Link to="/administration?tab=audit" className="button button-quiet button-sm">
+                  <ClipboardList size={15} aria-hidden="true" /> Annonce &amp; audit
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
         {data && (
           <View
             key={data.annee}

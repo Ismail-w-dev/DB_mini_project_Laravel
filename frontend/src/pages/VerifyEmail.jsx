@@ -46,7 +46,7 @@ export default function VerifyEmail() {
         <Alert tone={result.ok ? 'success' : 'error'}>{result.message}</Alert>
         {result.ok ? (
           <Link to="/tableau-de-bord" className="button button-primary button-wide">
-            {user ? 'Ouvrir mon tableau de bord' : 'Se connecter'}
+            {user ? (user.is_administration ? 'Ouvrir l’Espace Administration' : 'Ouvrir mon tableau de bord') : 'Se connecter'}
           </Link>
         ) : (
           <Link to="/confirmer-email" className="button button-primary button-wide">

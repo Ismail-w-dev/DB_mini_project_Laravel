@@ -15,4 +15,8 @@ return [
 
     'verified' => 'Votre adresse e-mail est confirmée.',
     'verification_sent' => 'Un nouvel e-mail de confirmation vient de vous être envoyé.',
+
+    'account_suspended_temp' => 'Votre compte est temporairement suspendu jusqu’au :until. Motif : :reason',
+    'account_suspended_perm' => 'Votre compte a été suspendu définitivement par l’administration. Motif : :reason',
+    'capability_restricted' => 'L’administration a temporairement restreint cette action sur votre compte (:capability).',
 ];
