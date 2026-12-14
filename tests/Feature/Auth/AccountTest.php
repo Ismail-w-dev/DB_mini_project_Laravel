@@ -69,8 +69,6 @@ class AccountTest extends TestCase
 
         $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y', ...$wrong])->assertJsonValidationErrors('current_password');
         $this->postJson('/api/account/email', ['email' => self::NEW_EMAIL, ...$wrong])->assertJsonValidationErrors('current_password');
-        $this->putJson('/api/account/password', ['password' => 'nouveau123', 'password_confirmation' => 'nouveau123', ...$wrong])
-            ->assertJsonValidationErrors('current_password');
         $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y'])->assertJsonValidationErrors('current_password');
 
         Notification::assertNothingSent();
@@ -103,6 +101,32 @@ class AccountTest extends TestCase
             ->assertJsonPath('data.role', 'etudiant');
     }
 
+    public function test_name_can_only_be_changed_once_every_48_hours(): void
+    {
+        $this->actingAs($this->user);
+
+        // First name change succeeds and activates the 48-hour cooldown.
+        $this->putJson('/api/account/profile', [
+            'prenom' => 'Lina', 'nom' => 'Tazi', 'tel' => '06 11 22 33 44', 'current_password' => 'password',
+        ])->assertOk()->assertJsonPath('data.prenom', 'Lina');
+
+        // A second name change within 48 hours is refused.
+        $this->putJson('/api/account/profile', [
+            'prenom' => 'Sara', 'nom' => 'Tazi', 'tel' => '06 11 22 33 44', 'current_password' => 'password',
+        ])->assertUnprocessable()->assertJsonValidationErrors('prenom');
+
+        // Phone-only change is still allowed during the 48-hour name cooldown.
+        $this->putJson('/api/account/profile', [
+            'prenom' => 'Lina', 'nom' => 'Tazi', 'tel' => '06 55 66 77 88', 'current_password' => 'password',
+        ])->assertOk()->assertJsonPath('data.tel', '06 55 66 77 88');
+
+        // After 48 hours, changing the name is allowed again.
+        $this->travel(49)->hours();
+        $this->putJson('/api/account/profile', [
+            'prenom' => 'Sara', 'nom' => 'Tazi', 'tel' => '06 55 66 77 88', 'current_password' => 'password',
+        ])->assertOk()->assertJsonPath('data.prenom', 'Sara');
+    }
+
     public function test_email_changes_only_after_the_new_address_is_confirmed(): void
     {
         $this->actingAs($this->user);
@@ -119,6 +143,22 @@ class AccountTest extends TestCase
         $warned = Notification::sent(new AnonymousNotifiable, AccountAlert::class,
             fn ($alert, $channels, $to) => $to->routes['mail'] === 'salma.alaoui-etu@etu.univh2c.ma');
         $this->assertCount(2, $warned);
+    }
+
+    public function test_student_email_change_tracks_pending_progress_and_can_be_cancelled(): void
+    {
+        $this->actingAs($this->user);
+        $token = $this->requestEmailChange();
+
+        $this->getJson('/api/user')
+            ->assertOk()
+            ->assertJsonPath('data.pending_email_change.masked_email', 's****************@etu.univh2c.ma');
+
+        $this->deleteJson('/api/account/email')
+            ->assertOk()
+            ->assertJsonPath('data.pending_email_change', null);
+
+        $this->postJson("/api/account/email/confirm/{$token}")->assertForbidden();
     }
 
     public function test_email_change_link_is_tied_to_the_account_and_expires(): void
@@ -152,56 +192,74 @@ class AccountTest extends TestCase
         }
     }
 
-    public function test_staff_may_use_another_domain(): void
+    public function test_institutional_staff_accounts_cannot_self_change_email(): void
     {
-        $staff = User::factory()->create(['role' => User::ROLE_ADMINISTRATION]);
+        foreach ([User::ROLE_ADMINISTRATION, User::ROLE_RESPONSABLE, User::ROLE_MARRAIN_PARRAIN] as $role) {
+            $staff = User::factory()->create(['role' => $role]);
 
-        $this->actingAs($staff)
-            ->postJson('/api/account/email', ['email' => 'staff@example.com', 'current_password' => 'password'])
-            ->assertOk();
+            $this->actingAs($staff)
+                ->getJson('/api/user')
+                ->assertOk()
+                ->assertJsonPath('data.is_institutional', true)
+                ->assertJsonPath('data.can_change_email', false);
+
+            $this->actingAs($staff)
+                ->postJson('/api/account/email', ['email' => 'staff@example.com', 'current_password' => 'password'])
+                ->assertForbidden();
+        }
     }
 
-    public function test_changing_the_password_logs_out_other_devices(): void
+    public function test_password_cannot_be_changed_directly_from_account(): void
     {
-        $login = ['email' => $this->user->email, 'password' => 'password'];
-        $this->postJson('/api/login', $login)->assertOk();
+        $this->actingAs($this->user)
+            ->putJson('/api/account/password', [
+                'password' => 'nouveau123', 'password_confirmation' => 'nouveau123', 'current_password' => 'password',
+            ])
+            ->assertNotFound();
+    }
+
+    public function test_account_password_reset_link_requires_matching_email_and_logs_out_other_devices(): void
+    {
+        $this->postJson('/api/login', ['email' => $this->user->email, 'password' => 'password'])->assertOk();
         $this->getJson('/api/user')->assertOk();
         $otherDevice = session()->all();
 
-        $this->app['auth']->forgetGuards();
-        $this->putJson('/api/account/password', [
-            'password' => 'nouveau123', 'password_confirmation' => 'nouveau123', 'current_password' => 'password',
+        // Wrong email does not send a reset link.
+        $this->postJson('/api/account/password-reset-link', ['email' => 'autre.etu-etu@etu.univh2c.ma'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+        Notification::assertNothingSent();
+
+        // Matching email sends a 15-minute reset link.
+        $this->postJson('/api/account/password-reset-link', ['email' => $this->user->email])->assertOk();
+        $token = Notification::sent($this->user, ResetPassword::class)->sole()->token;
+
+        // Completing the reset updates the password and invalidates other active sessions.
+        $this->postJson('/api/reset-password', [
+            'email' => $this->user->email,
+            'token' => $token,
+            'password' => 'nouveau123',
+            'password_confirmation' => 'nouveau123',
         ])->assertOk();
         $this->assertTrue(Hash::check('nouveau123', $this->user->fresh()->password));
 
-        // This device stays logged in.
-        $this->app['auth']->forgetGuards();
-        $this->getJson('/api/user')->assertOk();
-
-        // The other one still holds the old session.
         $this->app['auth']->forgetGuards();
         $this->withSession($otherDevice)->getJson('/api/user')->assertUnauthorized();
-
-        Notification::assertSentOnDemand(AccountAlert::class);
-    }
-
-    public function test_new_password_must_be_different(): void
-    {
-        $this->user->update(['password' => 'ancien123']);
-
-        $this->actingAs($this->user)->putJson('/api/account/password', [
-            'password' => 'ancien123', 'password_confirmation' => 'ancien123', 'current_password' => 'ancien123',
-        ])->assertJsonValidationErrors('password');
     }
 
     public function test_demo_accounts_cannot_be_changed(): void
     {
         $demo = User::factory()->create(['email' => 'responsable@demo.enset.test', 'role' => User::ROLE_RESPONSABLE]);
 
-        $this->actingAs($demo)->putJson('/api/account/password', [
-            'password' => 'nouveau123', 'password_confirmation' => 'nouveau123', 'current_password' => 'password',
+        $this->actingAs($demo)->putJson('/api/account/profile', [
+            'prenom' => 'Autre', 'nom' => 'Nom', 'current_password' => 'password',
         ])->assertJsonValidationErrors('current_password');
-        $this->assertTrue(Hash::check('password', $demo->fresh()->password));
+
+        $this->actingAs($demo)->postJson('/api/account/password-reset-link', [
+            'email' => $demo->email,
+        ])->assertJsonValidationErrors('email');
+
+        Notification::assertNothingSent();
     }
 
     public function test_password_emails_cannot_be_spammed(): void
@@ -222,12 +280,12 @@ class AccountTest extends TestCase
         Notification::assertSentToTimes($this->user, ResetPassword::class, 3);
     }
 
-    public function test_reset_link_expires_after_thirty_minutes(): void
+    public function test_reset_link_expires_after_fifteen_minutes(): void
     {
         $this->postJson('/api/forgot-password', ['email' => $this->user->email])->assertOk();
         $token = Notification::sent($this->user, ResetPassword::class)->sole()->token;
 
-        $this->travel(31)->minutes();
+        $this->travel(16)->minutes();
         $this->postJson('/api/reset-password', [
             'email' => $this->user->email, 'token' => $token, 'password' => 'nouveau123', 'password_confirmation' => 'nouveau123',
         ])->assertJsonValidationErrors('token');

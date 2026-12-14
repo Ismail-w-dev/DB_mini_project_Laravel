@@ -32,8 +32,14 @@ return [
             'regex' => 'Utilisez votre adresse étudiante, sous la forme prenom.nom-etu@etu.univh2c.ma.',
             'unique' => 'Un compte existe déjà avec cette adresse e-mail.',
         ],
+        'nom' => [
+            'regex' => 'Le nom ne doit contenir que des lettres, espaces, tirets ou apostrophes.',
+        ],
         'password' => [
             'different' => 'Choisissez un mot de passe différent de l’actuel.',
+        ],
+        'prenom' => [
+            'regex' => 'Le prénom ne doit contenir que des lettres, espaces, tirets ou apostrophes.',
         ],
         'tel' => [
             'regex' => 'Saisissez un numéro de téléphone valide, par exemple 06 12 34 56 78.',

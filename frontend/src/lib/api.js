@@ -6,15 +6,30 @@ export class ApiError extends Error {
   }
 }
 
+let unauthorizedHandler = null
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler
+}
+
+const AUTH_ENDPOINTS = new Set(['/user', '/login', '/register', '/logout'])
+
 function readXsrfToken() {
   const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)
   return match ? decodeURIComponent(match[1]) : null
 }
 
 async function send(path, options) {
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.timeout(15000)
+    : undefined
+
   try {
-    return await fetch(path, { credentials: 'same-origin', ...options })
-  } catch {
+    return await fetch(path, { credentials: 'same-origin', signal, ...options })
+  } catch (error) {
+    if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+      throw new ApiError('Le serveur met trop de temps à répondre. Vérifiez votre connexion, puis réessayez.', 0)
+    }
     throw new ApiError('Connexion au serveur impossible. Vérifiez votre connexion, puis réessayez.', 0)
   }
 }
@@ -58,7 +73,12 @@ async function request(method, path, body) {
     Object.entries(data?.errors ?? {}).map(([field, messages]) => [field, messages[0]]),
   )
   let message = 'Le serveur a rencontré un problème. Réessayez dans un instant.'
-  if (response.status === 429) {
+  if (response.status === 401) {
+    message = 'Votre session a expiré. Reconnectez-vous.'
+    if (!AUTH_ENDPOINTS.has(path)) unauthorizedHandler?.()
+  } else if (response.status === 403) {
+    message = Object.values(errors)[0] ?? data?.message ?? 'Action non autorisée.'
+  } else if (response.status === 429) {
     message = Object.values(errors)[0] ?? `Trop de demandes. Réessayez dans ${waitTime(response)}.`
   } else if (response.status === 422) {
     message = Object.values(errors)[0] ?? 'Certaines informations sont incorrectes.'
@@ -70,4 +90,5 @@ export const api = {
   get: (path) => request('GET', path),
   post: (path, body) => request('POST', path, body),
   put: (path, body) => request('PUT', path, body),
+  delete: (path, body) => request('DELETE', path, body),
 }

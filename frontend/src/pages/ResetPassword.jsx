@@ -1,25 +1,36 @@
+import { KeyRound, ShieldCheck } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import { PasswordField } from '../components/Field.jsx'
+import Modal from '../components/Modal.jsx'
 import PasswordRules from '../components/PasswordRules.jsx'
 import SubmitButton from '../components/SubmitButton.jsx'
+import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
-import { newPassword, samePassword } from '../lib/validation.js'
+import { maskEmail, newPassword, samePassword } from '../lib/validation.js'
 
 export default function ResetPassword() {
   usePageTitle('Nouveau mot de passe')
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const { user, setUser } = useAuth()
+  const { notify } = useToast()
   const token = params.get('token')
   const email = params.get('email')
+
+  const closeTarget = user ? '/mon-espace' : '/connexion'
 
   const { values, field, handleSubmit, formError, pending } = useForm({
     initial: { password: '', password_confirmation: '' },
     rules: { password: newPassword, password_confirmation: samePassword },
     onSubmit: async (form) => {
       const { message } = await api.post('/reset-password', { ...form, token, email })
+      // Resetting the password invalidates existing sessions; send user to login with confirmation.
+      if (user) setUser(null)
+      notify(message, 'success')
       navigate('/connexion', { replace: true, state: { notice: message, email } })
     },
   })
@@ -28,32 +39,71 @@ export default function ResetPassword() {
     return (
       <>
         <h1>Lien incomplet</h1>
-        <Alert>Ce lien de réinitialisation est incomplet. Ouvrez-le depuis l’e-mail reçu ou demandez-en un nouveau.</Alert>
-        <p className="switch"><Link to="/mot-de-passe-oublie">Demander un nouveau lien</Link></p>
+        <Alert>Ce lien de réinitialisation est incomplet ou expiré (valable 15 minutes). Ouvrez-le depuis l’e-mail reçu ou demandez-en un nouveau.</Alert>
+        <p className="switch">
+          <Link to={user ? '/mon-espace' : '/mot-de-passe-oublie'}>
+            {user ? 'Retourner à mon espace' : 'Demander un nouveau lien'}
+          </Link>
+        </p>
       </>
     )
   }
 
   return (
     <>
-      <h1>Nouveau mot de passe</h1>
-      <p className="lead">Pour le compte <strong>{email}</strong></p>
-      <form onSubmit={handleSubmit} noValidate>
-        <Alert>{formError}</Alert>
-        <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
-        <div>
-          <PasswordField label="Nouveau mot de passe" autoComplete="new-password" maxLength={72} {...field('password')} />
-          <PasswordRules value={values.password} />
+      <h1>Réinitialisation sécurisée</h1>
+      <p className="lead">
+        Complétez la fenêtre de réinitialisation pour définir un nouveau mot de passe pour <strong>{maskEmail(email)}</strong>.
+      </p>
+
+      <Modal
+        open
+        title="Définir un nouveau mot de passe"
+        description={`Compte : ${maskEmail(email)}`}
+        onClose={() => navigate(closeTarget, { replace: true })}
+      >
+        <div className="modal-pill-row">
+          <span className="badge badge-neutral">
+            <KeyRound size={14} aria-hidden="true" /> Lien valable 15 minutes
+          </span>
+          <span className="badge badge-success">
+            <ShieldCheck size={14} aria-hidden="true" /> Déconnecte les autres appareils
+          </span>
         </div>
-        <PasswordField
-          label="Confirmer le mot de passe"
-          autoComplete="new-password"
-          maxLength={72}
-          {...field('password_confirmation')}
-        />
-        <SubmitButton pending={pending} pendingLabel="Enregistrement…">Enregistrer le mot de passe</SubmitButton>
-      </form>
-      <p className="switch"><Link to="/mot-de-passe-oublie">Demander un nouveau lien</Link></p>
+
+        <form className="modal-form" onSubmit={handleSubmit} noValidate>
+          <Alert>{formError}</Alert>
+          <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
+          <div>
+            <PasswordField
+              label="Nouveau mot de passe"
+              autoComplete="new-password"
+              maxLength={72}
+              autoFocus
+              {...field('password')}
+            />
+            <PasswordRules value={values.password} />
+          </div>
+          <PasswordField
+            label="Confirmer le mot de passe"
+            autoComplete="new-password"
+            maxLength={72}
+            {...field('password_confirmation')}
+          />
+          <div className="modal-actions">
+            <SubmitButton pending={pending} pendingLabel="Enregistrement…">
+              Enregistrer le nouveau mot de passe
+            </SubmitButton>
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => navigate(closeTarget, { replace: true })}
+            >
+              Annuler
+            </button>
+          </div>
+        </form>
+      </Modal>
     </>
   )
 }

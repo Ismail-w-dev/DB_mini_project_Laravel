@@ -4,6 +4,7 @@ namespace App\Http\Requests\Auth;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -11,6 +12,12 @@ use Illuminate\Validation\ValidationException;
 class LoginRequest extends FormRequest
 {
     private const MAX_ATTEMPTS = 5;
+
+    private const MAX_ACCOUNT_ATTEMPTS = 15;
+
+    private const MAX_IP_ATTEMPTS = 30;
+
+    private const ACCOUNT_LOCK_SECONDS = 15 * 60;
 
     protected function prepareForValidation(): void
     {
@@ -32,24 +39,42 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Log the user in, allowing five failed attempts per minute for an email and IP address.
+     * Log the user in, checking per-(email, IP), per-account, and per-IP spray limits in one cache read.
      */
     public function authenticate(): void
     {
-        $key = 'login:'.$this->string('email').'|'.$this->ip();
+        $email = (string) $this->string('email');
+        $ip = (string) $this->ip();
 
-        if (RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS)) {
-            throw ValidationException::withMessages([
-                'email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($key)]),
-            ])->status(429);
+        $limits = [
+            [RateLimiter::cleanRateLimiterKey('login:'.$email.'|'.$ip), self::MAX_ATTEMPTS, 60],
+            [RateLimiter::cleanRateLimiterKey('login-account:'.$email), self::MAX_ACCOUNT_ATTEMPTS, self::ACCOUNT_LOCK_SECONDS],
+            [RateLimiter::cleanRateLimiterKey('login-ip:'.$ip), self::MAX_IP_ATTEMPTS, 60],
+        ];
+
+        $counts = Cache::many(array_column($limits, 0));
+
+        foreach ($limits as [$key, $max]) {
+            if ((int) ($counts[$key] ?? 0) >= $max && RateLimiter::tooManyAttempts($key, $max)) {
+                throw ValidationException::withMessages([
+                    'email' => __('auth.throttle', ['seconds' => RateLimiter::availableIn($key)]),
+                ])->status(429);
+            }
         }
 
         if (! Auth::guard('web')->attempt($this->only('email', 'password'), $this->boolean('remember'))) {
-            RateLimiter::hit($key);
+            foreach ($limits as [$key, , $decay]) {
+                RateLimiter::hit($key, $decay);
+            }
 
             throw ValidationException::withMessages(['email' => __('auth.failed')]);
         }
 
-        RateLimiter::clear($key);
+        // Skip cache DELETE round-trips when there were no prior failed attempts.
+        foreach (array_slice($limits, 0, 2) as [$key]) {
+            if ((int) ($counts[$key] ?? 0) > 0) {
+                RateLimiter::clear($key);
+            }
+        }
     }
 }

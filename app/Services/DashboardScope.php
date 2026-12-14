@@ -29,7 +29,7 @@ final readonly class DashboardScope
 
     public function isGlobal(): bool
     {
-        return $this->clubIds === null;
+        return $this->type === self::GLOBAL;
     }
 
     /**

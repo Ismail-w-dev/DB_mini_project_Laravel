@@ -31,8 +31,9 @@ ENV PORT=80 \
     APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
-    CACHE_STORE=array \
-    SESSION_DRIVER=database \
+    CACHE_STORE=database \
+    SESSION_DRIVER=cookie \
+    BCRYPT_ROUNDS=10 \
     QUEUE_CONNECTION=sync \
     TRUSTED_PROXIES=*
 USER www-data

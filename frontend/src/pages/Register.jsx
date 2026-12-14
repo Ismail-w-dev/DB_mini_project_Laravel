@@ -4,13 +4,24 @@ import Alert from '../components/Alert.jsx'
 import { PasswordField, SelectField, TextField } from '../components/Field.jsx'
 import PasswordRules from '../components/PasswordRules.jsx'
 import SubmitButton from '../components/SubmitButton.jsx'
+import { useToast } from '../components/useToast.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
-import { apogee, newPassword, NIVEAUX, phone, required, samePassword, studentEmail } from '../lib/validation.js'
+import {
+  apogee,
+  newPassword,
+  NIVEAUX,
+  personName,
+  phone,
+  required,
+  samePassword,
+  studentEmail,
+} from '../lib/validation.js'
 
 export default function Register() {
   usePageTitle('Créer un compte')
   const { register } = useAuth()
+  const { notify } = useToast()
   const location = useLocation()
 
   const { values, field, handleSubmit, formError, pending } = useForm({
@@ -18,8 +29,8 @@ export default function Register() {
       prenom: '', nom: '', apogee: '', niveau: '', email: '', tel: '', password: '', password_confirmation: '',
     },
     rules: {
-      prenom: required('Saisissez votre prénom.'),
-      nom: required('Saisissez votre nom.'),
+      prenom: personName('Saisissez votre prénom.'),
+      nom: personName('Saisissez votre nom.'),
       apogee,
       niveau: required('Choisissez votre niveau.'),
       email: studentEmail,
@@ -27,7 +38,10 @@ export default function Register() {
       password: newPassword,
       password_confirmation: samePassword,
     },
-    onSubmit: (form) => register({ ...form, email: form.email.trim(), apogee: form.apogee.trim() }),
+    onSubmit: async (form) => {
+      await register({ ...form, email: form.email.trim(), apogee: form.apogee.trim() })
+      notify('Bienvenue ! Votre compte étudiant a été créé.', 'success')
+    },
   })
 
   return (

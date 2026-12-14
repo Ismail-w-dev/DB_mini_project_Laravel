@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "dev:all": "concurrently -k -n api,web -c blue,green \"php artisan serve --host=127.0.0.1 --port=8000\" \"npm --prefix frontend run dev\""
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",

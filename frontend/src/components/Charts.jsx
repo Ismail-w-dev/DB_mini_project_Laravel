@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { formatNumber, formatPercent } from '../lib/format.js'
 import { useElementWidth } from '../lib/useElementWidth.js'
@@ -35,10 +36,36 @@ export function Legend({ items }) {
   )
 }
 
-function DataTable({ caption, columns, rows }) {
+function exportCsv(caption, columns, rows) {
+  const escape = (cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`
+  const lines = [columns.map(escape).join(';'), ...rows.map((row) => row.map(escape).join(';'))]
+  const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${caption.toLowerCase().replace(/[^a-z0-9]+/gi, '-')}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+export function DataTable({ label = 'Voir les données', caption, columns, rows }) {
   return (
     <details className="data-table">
-      <summary>Voir les données</summary>
+      <summary>
+        <span>{label}</span>
+        {rows.length > 0 && (
+          <button
+            type="button"
+            className="csv-button"
+            onClick={(event) => {
+              event.preventDefault()
+              exportCsv(caption, columns, rows)
+            }}
+          >
+            <Download size={14} aria-hidden="true" /> CSV
+          </button>
+        )}
+      </summary>
       <div className="data-table-scroll">
         <table>
           <caption className="sr-only">{caption}</caption>
@@ -161,7 +188,7 @@ export function ColumnChart({ data, series, height = 232, formatValue = formatNu
           )
         })}
       </svg>
-      {active !== null && (
+      {active !== null && data[active] && (
         <Tooltip
           title={data[active].title}
           lines={series.map((s) => ({ label: s.label, color: s.color, value: formatValue(data[active].values[s.key] ?? 0) }))}
@@ -202,7 +229,10 @@ export function BarChart({ rows, series, formatValue = formatNumber, formatTotal
           >
             <span className="bar-label">{row.label}</span>
             <span className="bar-track">
-              <span className="bar-fill" style={{ width: `${(totals[i] / max) * 100}%` }}>
+              <span
+                className={totals[i] === 0 ? 'bar-fill is-zero' : 'bar-fill'}
+                style={{ width: `${(totals[i] / max) * 100}%` }}
+              >
                 {visible.map((s) => (
                   <span key={s.key} className="bar-segment" style={{ flexGrow: row.values[s.key], background: s.color }} />
                 ))}
@@ -232,35 +262,40 @@ export function SegmentedBar({ parts, emptyText }) {
   const [active, setActive] = useState(null)
   const shown = parts.filter((part) => part.value > 0)
   const total = shown.reduce((sum, part) => sum + part.value, 0)
+  const activePart = active !== null ? shown.find((part) => part.key === active) : null
 
   if (total === 0) return <p className="chart-empty">{emptyText}</p>
 
   return (
     <div className="segmented" onMouseLeave={() => setActive(null)}>
       <div className="segmented-bar">
-        {shown.map((part, i) => {
+        {shown.map((part) => {
           const share = part.value / total
           return (
             <span
               key={part.key}
-              className={`segment${active === null || active === i ? '' : ' dimmed'}`}
+              className={`segment${!activePart || activePart.key === part.key ? '' : ' dimmed'}`}
               style={{ flexGrow: part.value, background: part.color }}
               tabIndex={0}
               aria-label={`${part.label} : ${formatNumber(part.value)} (${formatPercent(share)})`}
-              onMouseEnter={() => setActive(i)}
-              onFocus={() => setActive(i)}
+              onMouseEnter={() => setActive(part.key)}
+              onFocus={() => setActive(part.key)}
               onBlur={() => setActive(null)}
             >
-              {share >= 0.1 && <span className="segment-share">{formatPercent(share)}</span>}
+              {share >= 0.1 && (
+                <span className="segment-share" style={{ color: part.textColor ?? 'var(--ink)' }}>
+                  {formatPercent(share)}
+                </span>
+              )}
             </span>
           )
         })}
-        {active !== null && (
+        {activePart && (
           <Tooltip
-            title={shown[active].label}
+            title={activePart.label}
             lines={[
-              { label: 'Activités', value: formatNumber(shown[active].value) },
-              { label: 'Part', value: formatPercent(shown[active].value / total) },
+              { label: 'Activités', value: formatNumber(activePart.value) },
+              { label: 'Part', value: formatPercent(activePart.value / total) },
             ]}
             style={{ left: '50%', top: 'calc(100% + 6px)' }}
           />

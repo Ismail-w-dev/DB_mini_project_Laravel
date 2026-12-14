@@ -1,45 +1,56 @@
-import { CalendarClock, CircleCheck, CircleX, Clock, MapPin, RotateCw, Users } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { RotateCw, Search, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import AppHeader from '../components/AppHeader.jsx'
-import { BarChart, ChartCard, ColumnChart, SegmentedBar } from '../components/Charts.jsx'
+import { DataTable } from '../components/Charts.jsx'
+import YearArches, { YearArchesSkeleton } from '../components/YearArches.jsx'
+import '../dashboard.css'
 import { api } from '../lib/api.js'
 import {
   formatDate,
-  formatDay,
   formatHours,
+  formatLongDay,
   formatMoney,
   formatMonthLong,
   formatMonthShort,
   formatNumber,
-  formatPercent,
   formatTimeRange,
+  formatWeekday,
   parseDay,
 } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
-/* Colours checked with a colour-blindness validator, in this order (adjacent parts stay distinct). */
-const STATUTS = {
-  en_attente: { label: 'En attente', color: '#f2a600' },
-  validee: { label: 'Validée', color: '#00b894' },
-  refusee: { label: 'Refusée', color: '#ec4647' },
-  realisee: { label: 'Réalisée', color: '#257de0' },
-  archivee: { label: 'Archivée', color: '#ee7fac' },
-  annulee: { label: 'Annulée', color: '#6a4ce2' },
-}
-const OTHER_STATUT = '#8a9099'
-
-/* Done and still planned: one hue, dark then light. */
-const PROGRESS = [
-  { key: 'realisees', label: 'Réalisées', color: '#257de0' },
-  { key: 'prevues', label: 'Prévues', color: '#84b9f3' },
-]
-const HOURS = [{ key: 'heures', label: 'Heures réservées', color: '#257de0' }]
+/* How an activity is drawn: solid when done, light when validated, dashed while it waits for a decision. */
+const KIND_OF_STATUT = { realisee: 'done', archivee: 'done', validee: 'planned', en_attente: 'waiting' }
+const KINDS = ['done', 'planned', 'waiting']
 
 const ROLE_LABELS = {
   responsable_vie_estudiantine: 'Responsable Vie Estudiantine',
   administration: 'Administration',
+}
+
+// Spending a little more than planned is not worth a red figure.
+const OVERRUN_TOLERANCE = 1.05
+const DECISIONS_SHOWN = 4
+const MAX_LINES = 24
+
+// The no-break space keeps a number and its noun on the same line.
+const plural = (count, one, many = `${one}s`) => `${formatNumber(count)}\u00a0${count > 1 ? many : one}`
+const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0)
+const add = (counts) => counts.reduce((a, b) => a + b, 0)
+const countByKind = (rows) => KINDS.map((kind) => rows.filter((row) => row.kind === kind).length)
+
+/** Today as "2026-12-14", in local time. */
+function localToday() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+}
+
+function inDays(date, today) {
+  const days = Math.round((parseDay(date) - parseDay(today)) / 86_400_000)
+  if (days === 0) return 'aujourd’hui'
+  return days === 1 ? 'demain' : `dans ${days} jours`
 }
 
 export default function Dashboard() {
@@ -64,28 +75,17 @@ export default function Dashboard() {
   const loading = result?.key !== requestKey
   // While another year loads, result still holds the previous year, which stays on screen (dimmed).
   const data = result?.data
+  const View = data?.scope.type === 'etudiant' ? StudentView : ManagementView
 
   return (
     <>
       <AppHeader />
-      <main className="dashboard container" aria-busy={loading}>
-        <div className="dash-top">
-          <div>
-            <h1>Tableau de bord</h1>
-            {data && <p className="dash-scope">{scopeText(data.scope, user)}</p>}
-          </div>
-          {data && (
-            <div className="field year-select">
-              <label htmlFor="annee">Année universitaire</label>
-              <select id="annee" value={annee || data.annee} onChange={(event) => setAnnee(event.target.value)}>
-                {data.annees.map((label) => <option key={label} value={label}>{label}</option>)}
-              </select>
-            </div>
-          )}
-        </div>
+      <main className={loading && data ? 'dash is-loading' : 'dash'} aria-busy={loading}>
+        {!data && loading && <DashboardSkeleton />}
 
         {!loading && result?.error && (
-          <div className="dash-error">
+          <div className="container dash-failed">
+            <h1>Tableau de bord</h1>
             <Alert>{result.error}</Alert>
             <button type="button" className="button button-outline" onClick={() => setAttempt((n) => n + 1)}>
               <RotateCw size={18} aria-hidden="true" /> Réessayer
@@ -93,344 +93,509 @@ export default function Dashboard() {
           </div>
         )}
 
-        {!data && loading && <DashboardSkeleton />}
-
+        {/* The key clears the chosen month and the filter when the year changes. */}
         {data && (
-          <div className={loading ? 'dash-body is-loading' : 'dash-body'}>
-            {data.scope.type === 'etudiant' ? <StudentView data={data} /> : <ManagementView data={data} />}
-          </div>
+          <View
+            key={data.annee}
+            data={data}
+            user={user}
+            yearSelect={<YearSelect annees={data.annees} value={annee || data.annee} onChange={setAnnee} />}
+          />
         )}
       </main>
     </>
   )
 }
 
+function YearSelect({ annees, value, onChange }) {
+  return (
+    <div className="year-field">
+      <label htmlFor="annee">Année universitaire</label>
+      <select id="annee" value={value} onChange={(event) => onChange(event.target.value)}>
+        {annees.map((label) => <option key={label} value={label}>{label}</option>)}
+      </select>
+    </div>
+  )
+}
+
 function scopeText(scope, user) {
   switch (scope.type) {
     case 'global':
-      return `${ROLE_LABELS[user.role] ?? 'Vie étudiante'} · tous les clubs et l’ADE`
+      return `${ROLE_LABELS[user.role] ?? 'Vie étudiante'}, tous les clubs et l’ADE`
     case 'parrain':
       return scope.clubs.length
-        ? `Clubs parrainés : ${scope.clubs.map((club) => club.nom).join(', ')}`
-        : 'Vous ne parrainez aucun club pour le moment.'
+        ? `Marraine ou parrain : ${scope.clubs.map((club) => club.nom).join(', ')}`
+        : 'Marraine ou parrain, aucun club pour le moment'
     case 'bureau':
-      return scope.clubs.map((club) => `${club.nom} · ${club.fonction}`).join(' · ')
+      return scope.clubs.map((club) => `${club.nom}, ${club.fonction}`).join(' · ')
     default:
-      return 'Vos clubs et vos activités'
+      return `Bonjour ${user.prenom}`
   }
 }
 
+/** The blue block: what matters now as a title, then the year drawn as arches. */
+function YearHero({ scope, title, yearSelect, months, activities, month, onMonth, today, legend, children }) {
+  const chosen = month ? activities.filter((activity) => activity.date.startsWith(month)) : []
+  const waiting = chosen.filter((activity) => activity.kind === 'waiting').length
+
+  return (
+    <section className="year-hero">
+      <div className="container">
+        <div className="year-top">
+          <div>
+            <p className="year-scope">{scope}</p>
+            <h1>{title}</h1>
+            <p className="year-lead">{children}</p>
+          </div>
+          {yearSelect}
+        </div>
+        <YearArches months={months} activities={activities} selected={month} onSelect={onMonth} today={today} />
+        <div className="year-key">
+          <ul>
+            {legend.filter((item) => item.count > 0).map((item) => (
+              <li key={item.kind}><span className={`key-line key-${item.kind}`} aria-hidden="true" />{item.label}</li>
+            ))}
+          </ul>
+          <p aria-live="polite">
+            {month
+              ? `${formatMonthLong(month)} : ${plural(chosen.length, 'activité')}${waiting > 0 ? `, dont ${waiting} en attente` : ''}`
+              : activities.length > 0 && 'Une ligne = une activité. Choisissez un mois pour filtrer.'}
+          </p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function MonthReset({ month, onClear }) {
+  if (!month) return null
+  return (
+    <button type="button" className="month-reset" onClick={onClear} aria-label={`Retirer le filtre ${formatMonthLong(month)}`}>
+      {formatMonthLong(month)} <X size={16} aria-hidden="true" />
+    </button>
+  )
+}
+
+/** Title and first sentences for staff, sponsors and bureau members, from the most to the least pressing. */
+function managementHeadline({ waiting, planned, done, annee, today }) {
+  const next = (rows) => rows.find((activity) => activity.date.slice(0, 10) >= today)
+
+  if (waiting.length > 0) {
+    const first = next(waiting)
+    const rooms = waiting.filter((activity) => activity.salle_demandee).length
+    if (waiting.length === 1) {
+      const [only] = waiting
+      return [
+        'Une activité attend une décision',
+        `${only.nom}, prévue le ${formatLongDay(only.date)}${first ? `, ${inDays(only.date, today)}` : ''}.${rooms ? ' La salle est aussi à confirmer.' : ''}`,
+      ]
+    }
+    return [
+      `${waiting.length} activités attendent une décision`,
+      [
+        first && `La plus proche, ${first.nom}, est prévue le ${formatLongDay(first.date)}, ${inDays(first.date, today)}.`,
+        rooms > 0 && `${plural(rooms, 'demande porte', 'demandes portent')} aussi sur une salle.`,
+      ].filter(Boolean).join(' '),
+    ]
+  }
+
+  const first = next(planned)
+  if (first) {
+    return [
+      'Aucune décision en attente',
+      `Prochaine activité : ${first.nom}, le ${formatLongDay(first.date)}, ${inDays(first.date, today)}.`,
+    ]
+  }
+
+  return done.length > 0
+    ? [`${plural(done.length, 'activité réalisée', 'activités réalisées')} en ${annee}`, 'Aucune autre activité n’est prévue pour cette année.']
+    : [`Aucune activité en ${annee}`, 'Les activités proposées par les clubs apparaîtront ici.']
+}
+
 /* Staff, sponsors and bureau members. */
-function ManagementView({ data }) {
-  const { kpis, budget, annee } = data
-  const months = data.par_mois.map((month) => ({
-    key: month.mois,
-    label: formatMonthShort(month.mois),
-    title: formatMonthLong(month.mois),
-    values: month,
-  }))
-  const statuts = data.par_statut.map((row) => ({
-    key: row.statut || 'aucun',
-    label: STATUTS[row.statut]?.label ?? row.label,
-    value: row.total,
-    color: STATUTS[row.statut]?.color ?? OTHER_STATUT,
-  }))
-  const oneClub = data.scope.type === 'bureau' && data.scope.clubs.length === 1
+function ManagementView({ data, user, yearSelect }) {
+  const [month, setMonth] = useState(null)
+  const [query, setQuery] = useState('')
+  const today = localToday()
+
+  const activities = data.activites.map((activity) => ({ ...activity, kind: KIND_OF_STATUT[activity.statut] }))
+  const [done, planned, waiting] = KINDS.map((kind) => activities.filter((activity) => activity.kind === kind))
+  const [title, lead] = managementHeadline({ waiting, planned, done, annee: data.annee, today })
+  const elsewhere = data.kpis.activites_en_attente - waiting.length
+
+  const needle = query.trim().toLowerCase()
+  const matches = (...fields) =>
+    !needle || fields.some((value) => String(value ?? '').toLowerCase().includes(needle))
+  const visible = (rows) =>
+    rows.filter((row) => (!month || row.date.startsWith(month)) && matches(row.nom, row.clubs, row.lieu))
+  const filtered = Boolean(month || needle)
+
+  const rooms = visible(data.salles_a_confirmer.map((r) => ({
+    ...r,
+    nom: r.activite ?? 'Réservation sans activité',
+    lieu: r.espaces,
+    salle_demandee: true,
+  })))
+  const carriedOut = visible(done)
+  const decisions = data.decisions
+    .filter((d) => matches(d.activite, d.par, d.commentaire, d.label))
+    .slice(0, DECISIONS_SHOWN)
 
   return (
     <>
-      <section className="kpis" aria-label="Chiffres clés">
-        <div className="kpi kpi-hero">
-          <p className="kpi-label">Activités réalisées</p>
-          <p className="kpi-value">{formatNumber(kpis.activites_realisees)}</p>
-          <p className="kpi-note">en {annee}</p>
-        </div>
-        <Kpi label="En attente de validation" value={kpis.activites_en_attente} note="à traiter" />
-        <Kpi label="Activités à venir" value={kpis.activites_a_venir} note="validées" />
-        <Kpi label="Réservations en attente" value={kpis.reservations_en_attente} note="salles et espaces" />
-        <Kpi
-          label={oneClub ? 'Membres du club' : 'Membres'}
-          value={kpis.membres}
-          note={oneClub ? 'adhérents' : `dans ${formatNumber(kpis.clubs)} club${kpis.clubs > 1 ? 's' : ''}`}
-        />
-        <Kpi label="Documents générés" value={kpis.documents} note={`en ${annee}`} />
-      </section>
+      <YearHero
+        scope={scopeText(data.scope, user)}
+        title={title}
+        yearSelect={yearSelect}
+        months={data.mois}
+        activities={activities}
+        month={month}
+        onMonth={setMonth}
+        today={today}
+        legend={[
+          { kind: 'done', count: done.length, label: plural(done.length, 'réalisée') },
+          { kind: 'planned', count: planned.length, label: plural(planned.length, 'validée') },
+          { kind: 'waiting', count: waiting.length, label: `${waiting.length} en attente` },
+        ]}
+      >
+        {lead}
+        {elsewhere > 0 && ` ${plural(elsewhere, 'demande concerne', 'demandes concernent')} une autre année universitaire.`}
+      </YearHero>
 
-      <div className="dash-grid">
-        <ChartCard
-          className="span-2"
-          title="Activités par mois"
-          description="Réalisées et prévues, de septembre à août. Les activités refusées ou annulées ne sont pas comptées."
-          legend={PROGRESS}
-          table={{
-            caption: 'Activités par mois',
-            columns: ['Mois', 'Réalisées', 'Prévues'],
-            rows: data.par_mois.map((m) => [formatMonthLong(m.mois), m.realisees, m.prevues]),
-          }}
-        >
-          <ColumnChart data={months} series={PROGRESS} emptyText={`Aucune activité en ${annee}.`} />
-        </ChartCard>
-
-        <BudgetPanel budget={budget} annee={annee} />
-
-        <ChartCard
-          title="Activités par statut"
-          description={`Toutes les activités de ${annee}, selon leur étape de validation.`}
-          table={{
-            caption: 'Activités par statut',
-            columns: ['Statut', 'Activités'],
-            rows: statuts.map((s) => [s.label, s.value]),
-          }}
-        >
-          <SegmentedBar parts={statuts} emptyText={`Aucune activité en ${annee}.`} />
-        </ChartCard>
-
-        {data.par_club.length > 0 && (
-          <ChartCard
-            title="Activités par club"
-            description="Réalisées et prévues ; le total est au bout de chaque barre."
-            legend={PROGRESS}
-            table={{
-              caption: 'Activités par club',
-              columns: ['Club', 'Réalisées', 'Prévues', 'Dépensé'],
-              rows: data.par_club.map((c) => [c.nom, c.realisees, c.prevues, formatMoney(c.depense)]),
-            }}
-          >
-            <BarChart
-              rows={data.par_club.map((club) => ({ key: club.id, label: club.nom, values: club }))}
-              series={PROGRESS}
-              emptyText={`Aucune activité en ${annee}.`}
+      <div className="container">
+        <div className="agenda-tools">
+          <div className="dash-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filtrer par activité, club, salle…"
+              aria-label="Filtrer les listes"
             />
-          </ChartCard>
-        )}
+            {query && (
+              <button type="button" className="dash-search-clear" onClick={() => setQuery('')} aria-label="Effacer le filtre">
+                <X size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          <MonthReset month={month} onClear={() => setMonth(null)} />
+        </div>
 
-        <ChartCard
-          title="Occupation des espaces"
-          description="Heures réservées (réservations acceptées)."
-          table={{
-            caption: 'Occupation des espaces',
-            columns: ['Espace', 'Type', 'Capacité', 'Réservations', 'Heures'],
-            rows: data.espaces.map((e) => [e.num_espace, e.type_espace ?? '—', e.capacite, e.reservations, formatHours(e.heures)]),
-          }}
-        >
-          <BarChart
-            rows={data.espaces.map((e) => ({
-              key: e.num_espace,
-              label: e.num_espace,
-              values: e,
-            }))}
-            series={HOURS}
-            formatValue={formatHours}
-            emptyText={`Aucune salle réservée en ${annee}.`}
-          />
-        </ChartCard>
+        <div className="agenda">
+          <div>
+            <Agenda
+              title={user.role === 'responsable_vie_estudiantine' ? 'À décider' : 'En attente de décision'}
+              empty={filtered ? 'Aucune demande ne correspond à ce filtre.' : 'Aucune activité en attente de décision.'}
+            >
+              {visible(waiting).map((a) => <AgendaRow key={a.id} activity={a} amount={a.budget} today={today} wide />)}
+            </Agenda>
 
-        <ListPanel title="À valider" count={kpis.activites_en_attente} empty="Aucune activité en attente de validation.">
-          {data.en_attente.map((a) => (
-            <ActivityItem key={a.id} activity={a} aside={a.budget !== null ? formatMoney(a.budget) : null} />
-          ))}
-        </ListPanel>
+            {rooms.length > 0 && (
+              <Agenda title="Salles à confirmer">
+                {rooms.map((r) => <AgendaRow key={r.id} activity={r} today={today} wide />)}
+              </Agenda>
+            )}
 
-        <ListPanel title="Prochaines activités" count={kpis.activites_a_venir} empty="Aucune activité validée à venir.">
-          {data.a_venir.map((a) => <ActivityItem key={a.id} activity={a} showPlace />)}
-        </ListPanel>
+            {carriedOut.length > 0 && (
+              <Agenda title="Réalisées">
+                {carriedOut.map((a) => <AgendaRow key={a.id} activity={a} amount={a.cout_reel} today={today} wide />)}
+              </Agenda>
+            )}
+          </div>
 
-        <ListPanel title="Réservations en attente" count={kpis.reservations_en_attente} empty="Aucune réservation en attente.">
-          {data.reservations_en_attente.map((r) => (
-            <li key={r.id} className="item">
-              <DateChip date={r.date} />
-              <div className="item-body">
-                <p className="item-title">{r.espaces ?? 'Espace non précisé'}</p>
-                <p className="item-meta">
-                  <span><Clock size={14} aria-hidden="true" />{formatTimeRange(r.heure_debut, r.heure_fin)}</span>
-                  <span>{r.activite}</span>
-                  {r.clubs && <span>{r.clubs}</span>}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ListPanel>
+          <div>
+            <Agenda
+              title="Au programme"
+              empty={filtered ? 'Aucune activité validée ne correspond à ce filtre.' : 'Aucune activité validée à venir.'}
+            >
+              {visible(planned).map((a) => <AgendaRow key={a.id} activity={a} today={today} />)}
+            </Agenda>
 
-        <ListPanel title="Dernières décisions" empty="Aucune décision pour le moment.">
-          {data.decisions.map((d) => (
-            <li key={d.id} className="item">
-              <DecisionBadge statut={d.statut} label={d.label} />
-              <div className="item-body">
-                <p className="item-title">{d.activite}</p>
-                <p className="item-meta">
-                  <span>{formatDate(d.date)}</span>
-                  <span>{d.par}</span>
-                </p>
-                {d.commentaire && <p className="item-comment">{d.commentaire}</p>}
-              </div>
-            </li>
-          ))}
-        </ListPanel>
+            <section className="agenda-block">
+              <h2>Dernières décisions</h2>
+              {decisions.length === 0 ? (
+                <p className="agenda-empty">{needle ? 'Aucune décision ne correspond à ce filtre.' : 'Aucune décision pour le moment.'}</p>
+              ) : (
+                <ul className="decisions">
+                  {decisions.map((d) => (
+                    <li key={d.id}>
+                      <p><strong>{d.activite}</strong>, <span className={`decision-${d.statut}`}>{d.label.toLowerCase()}</span></p>
+                      <p className="row-meta">{formatDate(d.date)}, {d.par}</p>
+                      {d.commentaire && <p className="row-meta">{d.commentaire}</p>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
       </div>
+
+      <YearInLines data={data} activities={activities} />
+    </>
+  )
+}
+
+/** The year's totals, drawn with the same lines as the arches. */
+function YearInLines({ data, activities }) {
+  const { annee, kpis, scope } = data
+  const [done, planned, waiting] = KINDS.map((kind) => activities.filter((activity) => activity.kind === kind))
+
+  const spent = sum(done, 'cout_reel')
+  const expected = sum(done, 'budget')
+  const money = [spent, sum(planned, 'budget'), sum(waiting, 'budget')]
+  const over = expected > 0 && spent > expected * OVERRUN_TOLERANCE
+
+  const clubs = data.par_club.map((club) => ({
+    name: club.nom,
+    counts: [club.realisees, club.validees, club.en_attente],
+    spent: club.depense,
+  }))
+  const ade = activities.filter((activity) => activity.clubs === 'ADE')
+  if (clubs.length > 0 && ade.length > 0) {
+    clubs.push({ name: 'ADE', counts: countByKind(ade), spent: sum(ade, 'cout_reel') })
+  }
+
+  const rooms = data.espaces.map((room) => ({
+    name: room.num_espace,
+    capacity: room.capacite,
+    counts: [room.passees, room.a_venir, room.demandees],
+  }))
+  const usedRooms = rooms.filter((room) => add(room.counts) > 0)
+  const unusedRooms = rooms.filter((room) => add(room.counts) === 0)
+
+  // Refused, cancelled and unknown statuses are counted here, not drawn.
+  const notDrawn = data.par_statut.filter((row) => !KIND_OF_STATUT[row.statut])
+  const oneClub = scope.type === 'bureau' && scope.clubs.length === 1
+
+  return (
+    <section className="year-lines">
+      <div className="container">
+        <h2>L’année {annee} en lignes</h2>
+        <div className="year-lines-grid">
+          <section>
+            <h3>Budget</h3>
+            {add(money) > 0 && (
+              <div className="money" aria-hidden="true">
+                {KINDS.map((kind, i) => money[i] > 0 && (
+                  <span key={kind} className={`money-${kind}`} style={{ flexGrow: money[i] }} />
+                ))}
+              </div>
+            )}
+            <dl className="sums">
+              <div className={over ? 'is-over' : undefined}>
+                <dt>Dépensé{expected > 0 && ` (prévu : ${formatMoney(expected)})`}</dt>
+                <dd>{formatMoney(spent)}</dd>
+              </div>
+              <div><dt>Validé, pas encore réalisé</dt><dd>{formatMoney(money[1])}</dd></div>
+              <div><dt>Demandé, pas encore validé</dt><dd>{formatMoney(money[2])}</dd></div>
+            </dl>
+          </section>
+
+          {clubs.length > 0 && (
+            <section>
+              <h3>Clubs, en activités</h3>
+              <Tally rows={clubs} format={formatNumber} />
+              <DataTable
+                caption={`Activités par club ${annee}`}
+                columns={['Club', 'Réalisées', 'Validées', 'En attente', 'Dépensé']}
+                rows={clubs.map((club) => [club.name, ...club.counts, formatMoney(club.spent)])}
+              />
+            </section>
+          )}
+
+          <section>
+            <h3>Salles, en heures</h3>
+            {usedRooms.length > 0
+              ? <Tally rows={usedRooms} format={formatHours} />
+              : <p className="agenda-empty">Aucune salle réservée en {annee}.</p>}
+            {usedRooms.length > 0 && unusedRooms.length > 0 && (
+              <p className="year-lines-note">Aucune demande pour {unusedRooms.map((room) => room.name).join(', ')}.</p>
+            )}
+            {rooms.length > 0 && (
+              <DataTable
+                caption={`Occupation des salles ${annee}`}
+                columns={['Salle', 'Places', 'Passées', 'À venir', 'Demandées']}
+                rows={rooms.map((room) => [room.name, room.capacity, ...room.counts.map(formatHours)])}
+              />
+            )}
+          </section>
+        </div>
+
+        <div className="year-lines-end">
+          <p>
+            {!oneClub && `${plural(kpis.clubs, 'club')}, `}
+            {plural(kpis.membres, 'membre')}, {plural(kpis.documents, 'document généré', 'documents générés')}.
+            {notDrawn.length > 0 && ` Activités non dessinées : ${notDrawn.map((row) => `${row.label.toLowerCase()} (${row.total})`).join(', ')}.`}
+          </p>
+          <DataTable
+            label="Voir les activités par mois"
+            caption={`Activités par mois ${annee}`}
+            columns={['Mois', 'Réalisées', 'Validées', 'En attente']}
+            rows={data.mois.map((month) => [
+              formatMonthLong(month),
+              ...countByKind(activities.filter((activity) => activity.date.startsWith(month))),
+            ])}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** One line per activity or per hour; when a row would be too long, each line stands for several. */
+function Tally({ rows, format }) {
+  const unit = Math.max(1, Math.ceil(Math.max(...rows.map((row) => add(row.counts))) / MAX_LINES))
+
+  return (
+    <>
+      <ul className="tally">
+        {rows.map((row) => (
+          <li key={row.name}>
+            <span className="tally-name">{row.name.replace(/^Club /, '')}</span>
+            <span className="tally-lines" aria-hidden="true">
+              {KINDS.flatMap((kind, k) => Array.from(
+                { length: Math.ceil(row.counts[k] / unit) },
+                (_, i) => <span key={`${kind}${i}`} className={`line-${kind}`} />,
+              ))}
+            </span>
+            <span className="tally-total">{format(add(row.counts))}</span>
+          </li>
+        ))}
+      </ul>
+      {unit > 1 && <p className="year-lines-note">Une ligne = {format(unit)}.</p>}
     </>
   )
 }
 
 /* Students outside any bureau. */
-function StudentView({ data }) {
-  const { kpis, annee } = data
+function StudentView({ data, user, yearSelect }) {
+  const [month, setMonth] = useState(null)
+  const today = localToday()
+
+  // The API sends the latest participation first; the timetable reads in date order.
+  const past = data.participations.map((a) => ({ ...a, kind: 'done' })).reverse()
+  const coming = data.a_venir.map((a) => ({ ...a, kind: 'planned' }))
+  const comingThisYear = coming.filter((a) => data.mois.includes(a.date.slice(0, 7)))
+  const visible = (rows) => rows.filter((a) => !month || a.date.startsWith(month))
+  const next = coming[0]
+
   return (
     <>
-      <section className="kpis kpis-student" aria-label="Chiffres clés">
-        <div className="kpi kpi-hero">
-          <p className="kpi-label">Activités à venir</p>
-          <p className="kpi-value">{formatNumber(kpis.activites_a_venir)}</p>
-          <p className="kpi-note">dans vos clubs</p>
-        </div>
-        <Kpi label="Mes clubs" value={kpis.clubs} note="adhésions" />
-        <Kpi label="Participations" value={kpis.participations} note={`en ${annee}`} />
-      </section>
+      <YearHero
+        scope={scopeText(data.scope, user)}
+        title={next
+          ? <>{next.nom}, <span className="keep">{formatWeekday(next.date)} {formatLongDay(next.date)}</span></>
+          : 'Rien de prévu pour le moment'}
+        yearSelect={yearSelect}
+        months={data.mois}
+        activities={[...past, ...comingThisYear]}
+        month={month}
+        onMonth={setMonth}
+        today={today}
+        legend={[
+          { kind: 'done', count: past.length, label: plural(past.length, 'participation') },
+          { kind: 'planned', count: comingThisYear.length, label: `${comingThisYear.length} à venir` },
+        ]}
+      >
+        {next
+          ? `${[
+            `Votre prochaine activité, ${inDays(next.date, today)}`,
+            formatTimeRange(next.heure_debut, next.heure_fin),
+            next.lieu,
+            next.clubs,
+          ].filter(Boolean).join(', ')}.`
+          : 'Les prochaines activités validées de vos clubs apparaîtront ici.'}
+      </YearHero>
 
-      <div className="dash-grid">
-        <section className="panel span-2" aria-labelledby="mes-clubs">
-          <header className="panel-header"><h2 id="mes-clubs">Mes clubs</h2></header>
-          {data.mes_clubs.length === 0 ? (
-            <p className="chart-empty">Vous n’êtes membre d’aucun club pour le moment.</p>
-          ) : (
-            <ul className="club-cards">
-              {data.mes_clubs.map((club) => (
-                <li key={club.id}>
-                  <p className="club-name">{club.nom}</p>
-                  {club.categorie && <p className="club-category">{club.categorie}</p>}
-                  <p className="item-meta">
-                    <span><Users size={14} aria-hidden="true" />{formatNumber(club.membres)} membres</span>
-                    {club.date_adhesion && <span>Membre depuis {formatDate(club.date_adhesion)}</span>}
-                  </p>
-                </li>
+      <div className="container">
+        <div className="agenda agenda-student">
+          <div>
+            <Agenda
+              title="À venir dans vos clubs"
+              empty={month ? 'Rien de prévu ce mois-ci.' : 'Aucune activité validée à venir dans vos clubs.'}
+              action={<MonthReset month={month} onClear={() => setMonth(null)} />}
+            >
+              {visible(coming).map((a) => (
+                <AgendaRow key={a.id} activity={a} today={today} note={a.inscrit ? 'Inscription faite' : null} />
               ))}
-            </ul>
-          )}
-        </section>
+            </Agenda>
+            <Agenda
+              title="Vous y étiez"
+              empty={month ? 'Aucune participation ce mois-ci.' : `Aucune participation en ${data.annee}.`}
+            >
+              {visible(past).map((a) => <AgendaRow key={a.id} activity={a} today={today} />)}
+            </Agenda>
+          </div>
 
-        <ListPanel title="Prochaines activités" count={kpis.activites_a_venir} empty="Aucune activité validée à venir dans vos clubs.">
-          {data.a_venir.map((a) => (
-            <ActivityItem key={a.id} activity={a} showPlace aside={a.inscrit ? <span className="badge badge-success">Inscrit</span> : null} />
-          ))}
-        </ListPanel>
-
-        <ListPanel title="Mes participations" count={kpis.participations} empty={`Aucune participation en ${annee}.`}>
-          {data.participations.map((a) => <ActivityItem key={a.id} activity={a} />)}
-        </ListPanel>
+          <section className="agenda-block">
+            <h2>Vos clubs</h2>
+            {data.mes_clubs.length === 0 ? (
+              <p className="agenda-empty">Vous n’êtes membre d’aucun club pour le moment.</p>
+            ) : (
+              <ul className="my-clubs">
+                {data.mes_clubs.map((club) => (
+                  <li key={club.id}>
+                    <h3>{club.nom}</h3>
+                    <p>{[club.categorie, plural(club.membres, 'membre')].filter(Boolean).join(', ')}</p>
+                    {club.date_adhesion && <p>Membre depuis {formatMonthLong(club.date_adhesion.slice(0, 7))}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
     </>
   )
 }
 
-function Kpi({ label, value, note }) {
+function Agenda({ title, empty, action, children }) {
   return (
-    <div className="kpi">
-      <p className="kpi-label">{label}</p>
-      <p className="kpi-value">{formatNumber(value)}</p>
-      {note && <p className="kpi-note">{note}</p>}
-    </div>
-  )
-}
-
-/* "Prix": what the carried-out activities planned to spend against what they spent. */
-function BudgetPanel({ budget, annee }) {
-  const { prevu_realisees: prevu, depense_realisees: depense, engage_a_venir: engage } = budget
-  const ratio = prevu > 0 ? depense / prevu : 0
-  const over = depense > prevu && prevu > 0
-
-  return (
-    <section className="panel budget" aria-labelledby="budget-title">
-      <header className="panel-header">
-        <h2 id="budget-title">Budget des activités</h2>
-        <p>Activités réalisées en {annee}.</p>
-      </header>
-      {prevu === 0 && depense === 0 ? (
-        <p className="chart-empty">Aucune dépense enregistrée en {annee}.</p>
-      ) : (
-        <>
-          <p className="budget-spent">{formatMoney(depense)}</p>
-          <p className="budget-of">dépensés sur {formatMoney(prevu)} prévus</p>
-          <div className="meter" role="img" aria-label={`${formatPercent(ratio)} du budget prévu utilisé`}>
-            <span style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
-          </div>
-          <p className={over ? 'budget-ratio over' : 'budget-ratio'}>
-            {over
-              ? `Dépassement de ${formatMoney(depense - prevu)} sur le budget prévu`
-              : `${formatPercent(ratio)} du budget prévu utilisé`}
-          </p>
-        </>
-      )}
-      <dl className="budget-next">
-        <dt>Engagé pour les activités à venir</dt>
-        <dd>{formatMoney(engage)}</dd>
-      </dl>
+    <section className="agenda-block">
+      <div className="agenda-head"><h2>{title}</h2>{action}</div>
+      {children.length === 0 ? <p className="agenda-empty">{empty}</p> : <ul>{children}</ul>}
     </section>
   )
 }
 
-function ListPanel({ title, count, empty, children }) {
-  const items = Array.isArray(children) ? children : [children]
-  const id = useId()
-  return (
-    <section className="panel" aria-labelledby={id}>
-      <header className="panel-header panel-header-row">
-        <h2 id={id}>{title}</h2>
-        {count > items.length && <span className="panel-count">{items.length} sur {formatNumber(count)}</span>}
-      </header>
-      {items.length === 0 ? <p className="chart-empty">{empty}</p> : <ul className="item-list">{items}</ul>}
-    </section>
-  )
-}
+/** One line of the timetable. "wide" gives the place and the amount their own columns. */
+function AgendaRow({ activity, amount, note, today, wide = false }) {
+  const { date, nom, clubs, lieu } = activity
+  const when = [formatWeekday(date), formatTimeRange(activity.heure_debut, activity.heure_fin)].filter(Boolean).join(', ')
+  const late = activity.kind !== 'done' && date.slice(0, 10) < today
 
-function ActivityItem({ activity, aside, showPlace = false }) {
   return (
-    <li className="item">
-      <DateChip date={activity.date} />
-      <div className="item-body">
-        <p className="item-title">{activity.nom}</p>
-        <p className="item-meta">
-          {activity.heure_debut && (
-            <span><Clock size={14} aria-hidden="true" />{formatTimeRange(activity.heure_debut, activity.heure_fin)}</span>
-          )}
-          {showPlace && activity.lieu && <span><MapPin size={14} aria-hidden="true" />{activity.lieu}</span>}
-          {activity.clubs && <span>{activity.clubs}</span>}
-        </p>
+    <li className={wide ? 'row row-wide' : 'row'}>
+      <time className="row-date" dateTime={date.slice(0, 10)}>
+        <span className="row-day">{parseDay(date).getDate()}</span>
+        <span>{formatMonthShort(date.slice(0, 7))}</span>
+      </time>
+      <div>
+        <p className="row-title">{nom}</p>
+        {clubs && <p className="row-meta">{clubs}</p>}
+        {late && <p className="row-late">Date passée</p>}
       </div>
-      {aside && <div className="item-aside">{aside}</div>}
+      <div className="row-place row-meta">
+        <p>{when}</p>
+        {lieu && <p>{lieu}{activity.salle_demandee && ', demandée'}</p>}
+      </div>
+      {amount != null && <p className="row-aside">{formatMoney(amount)}</p>}
+      {note && <p className="row-aside">{note}</p>}
     </li>
-  )
-}
-
-function DateChip({ date }) {
-  const day = parseDay(date)
-  return (
-    <time className="date-chip" dateTime={date.slice(0, 10)} title={formatDay(date)}>
-      <span className="date-chip-day">{day.getDate()}</span>
-      <span className="date-chip-month">{formatMonthShort(date.slice(0, 7))}</span>
-    </time>
-  )
-}
-
-function DecisionBadge({ statut, label }) {
-  const [Icon, tone] = {
-    validee: [CircleCheck, 'success'],
-    refusee: [CircleX, 'error'],
-  }[statut] ?? [CalendarClock, 'neutral']
-  return (
-    <span className={`badge badge-${tone} badge-decision`}>
-      <Icon size={15} aria-hidden="true" />
-      {label}
-    </span>
   )
 }
 
 function DashboardSkeleton() {
   return (
-    <div className="dash-skeleton" role="status">
-      <span className="sr-only">Chargement du tableau de bord…</span>
-      <div className="kpis" aria-hidden="true">
-        {Array.from({ length: 6 }, (_, i) => <div key={i} className="kpi skeleton" />)}
+    <section className="year-hero" role="status">
+      <div className="container">
+        <span className="sr-only">Chargement du tableau de bord…</span>
+        <div className="year-top year-top-loading" aria-hidden="true" />
+        <YearArchesSkeleton />
+        <div className="year-key" aria-hidden="true" />
       </div>
-      <div className="panel skeleton skeleton-chart" aria-hidden="true" />
-    </div>
+    </section>
   )
 }

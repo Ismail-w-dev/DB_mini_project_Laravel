@@ -25,8 +25,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::middleware(['verified', 'throttle:20,1'])->prefix('account')->group(function () {
         Route::put('/profile', [AccountController::class, 'updateProfile']);
-        Route::put('/password', [AccountController::class, 'updatePassword']);
+        Route::post('/password-reset-link', [AccountController::class, 'requestPasswordResetLink'])->middleware('throttle:account-email');
         Route::post('/email', [AccountController::class, 'requestEmailChange'])->middleware('throttle:account-email');
+        Route::delete('/email', [AccountController::class, 'cancelEmailChange']);
         Route::post('/email/confirm/{token}', [AccountController::class, 'confirmEmailChange']);
     });
 

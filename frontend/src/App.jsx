@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router'
 import { GuestOnly, RequireAuth, RequireVerifiedEmail } from './auth/guards.jsx'
 import AuthLayout from './components/AuthLayout.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -15,30 +16,32 @@ import VerifyEmail from './pages/VerifyEmail.jsx'
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<Home />} />
-      <Route element={<GuestOnly />}>
+    <ErrorBoundary>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route element={<GuestOnly />}>
+          <Route element={<AuthLayout />}>
+            <Route path="/connexion" element={<Login />} />
+            <Route path="/inscription" element={<Register />} />
+          </Route>
+        </Route>
         <Route element={<AuthLayout />}>
-          <Route path="/connexion" element={<Login />} />
-          <Route path="/inscription" element={<Register />} />
           <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
           <Route path="/reinitialiser-mot-de-passe" element={<ResetPassword />} />
+          <Route path="/verifier-email/:id/:hash" element={<VerifyEmail />} />
         </Route>
-      </Route>
-      <Route element={<AuthLayout />}>
-        <Route path="/verifier-email/:id/:hash" element={<VerifyEmail />} />
-      </Route>
-      <Route element={<RequireAuth />}>
-        <Route element={<AuthLayout />}>
-          <Route path="/confirmer-email" element={<ConfirmEmail />} />
-          <Route path="/changer-email/:token" element={<ConfirmEmailChange />} />
+        <Route element={<RequireAuth />}>
+          <Route element={<AuthLayout />}>
+            <Route path="/confirmer-email" element={<ConfirmEmail />} />
+            <Route path="/changer-email/:token" element={<ConfirmEmailChange />} />
+          </Route>
+          <Route element={<RequireVerifiedEmail />}>
+            <Route path="/tableau-de-bord" element={<Dashboard />} />
+            <Route path="/mon-espace" element={<Account />} />
+          </Route>
         </Route>
-        <Route element={<RequireVerifiedEmail />}>
-          <Route path="/tableau-de-bord" element={<Dashboard />} />
-          <Route path="/mon-espace" element={<Account />} />
-        </Route>
-      </Route>
-      <Route path="*" element={<NotFound />} />
-    </Routes>
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </ErrorBoundary>
   )
 }

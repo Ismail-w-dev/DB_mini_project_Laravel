@@ -235,4 +235,11 @@ class AuthTest extends TestCase
 
         $this->assertSame($known, $unknown);
     }
+
+    public function test_phone_number_is_optional_at_sign_up(): void
+    {
+        $this->postJson('/api/register', $this->registration(['tel' => '']))
+            ->assertCreated()
+            ->assertJsonPath('data.tel', null);
+    }
 }

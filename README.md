@@ -87,9 +87,10 @@ Environment variables on the host (Vercel, Render…), besides the `DB_` ones an
 | `APP_URL` | the public URL, e.g. `https://your-app.vercel.app` (Sanctum trusts this domain for logins) |
 | `FRONTEND_URL` | the same URL (used in confirmation and password e-mails) |
 | `SESSION_SECURE_COOKIE` | `true` |
-| `SESSION_DRIVER`, `CACHE_STORE` | `database` (a host variable overrides the Dockerfile) |
+| `SESSION_DRIVER` | `cookie` (encrypted HttpOnly cookie — avoids extra database round-trips on every request) |
+| `CACHE_STORE` | `database` (or `redis`, so rate limits and email-change tokens persist across requests) |
 
-`SESSION_DRIVER` must be `database` (the `sessions` table) for logins to survive between requests, and `CACHE_STORE` must be `database` for the login attempt limit to work.
+`SESSION_DRIVER=cookie` keeps logins working across serverless requests without hitting PostgreSQL on every page load, and `CACHE_STORE=database` (or `redis`) keeps login rate limits and email-change tokens active.
 
 To check a production build locally: `cd frontend && npm run build`, then `php artisan serve` and open http://localhost:8000.
 
@@ -104,9 +105,9 @@ Page `/tableau-de-bord` (React), data from `GET /api/dashboard?annee=2026-2027` 
 | Student in a current bureau (`appartenir` + `bureau.statut_mandat = 'actif'`, any fonction) | That club |
 | Other students | Their clubs, upcoming activities, participations |
 
-Staff, sponsors and bureau members get: activities carried out (headline), pending validations, upcoming activities, pending room bookings, members, documents generated, budget planned vs spent, activities per month, per status, per club, room occupation, and the lists to act on, including the latest decisions (historique des décisions).
+Staff, sponsors and bureau members get: what waits for a decision (headline), the academic year drawn as arches (one arch per month, one line per activity: solid = carried out, light = validated, dashed = pending; click a month to filter), the activities to decide with their room request, the validated ones, the latest decisions (historique des décisions), then budget, activities per club and room hours.
 
-Code: `app/Services/DashboardService.php` (all the queries), `app/Http/Controllers/DashboardController.php`, `frontend/src/pages/Dashboard.jsx`, `frontend/src/components/Charts.jsx`.
+Code: `app/Services/DashboardService.php` (all the queries), `app/Http/Controllers/DashboardController.php`, `frontend/src/pages/Dashboard.jsx`, `frontend/src/components/YearArches.jsx`, `frontend/src/dashboard.css`.
 
 ### Status values
 

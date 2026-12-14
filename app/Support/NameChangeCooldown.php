@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Limits name (prenom/nom) changes to once every 48 hours per user, stored in the cache store.
+ */
+final class NameChangeCooldown
+{
+    public const HOURS = 48;
+
+    public static function record(User $user): void
+    {
+        $until = now()->addHours(self::HOURS);
+
+        Cache::put(self::key($user), $until->toIso8601String(), $until);
+    }
+
+    public static function nextAllowedAt(User $user): ?CarbonImmutable
+    {
+        $value = Cache::get(self::key($user));
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $until = CarbonImmutable::parse($value);
+
+        return $until->isFuture() ? $until : null;
+    }
+
+    public static function isLocked(User $user): bool
+    {
+        return self::nextAllowedAt($user) !== null;
+    }
+
+    private static function key(User $user): string
+    {
+        return 'name-change-cooldown:'.$user->getKey();
+    }
+}

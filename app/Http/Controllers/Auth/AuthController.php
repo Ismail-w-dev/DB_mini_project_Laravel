@@ -27,7 +27,8 @@ class AuthController extends Controller
             $user = new User($request->safe(['prenom', 'nom', 'email', 'tel', 'password']));
             $user->role = User::ROLE_ETUDIANT;
             $user->save();
-            $user->etudiant()->create($request->safe(['apogee', 'niveau']));
+            $etudiant = $user->etudiant()->create($request->safe(['apogee', 'niveau']));
+            $user->setRelation('etudiant', $etudiant);
 
             return $user;
         });
