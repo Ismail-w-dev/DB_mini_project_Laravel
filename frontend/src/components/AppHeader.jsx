@@ -1,17 +1,32 @@
-import { LayoutDashboard, LogOut, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
+import { api } from '../lib/api.js'
 import Alert from './Alert.jsx'
 import SiteHeader from './SiteHeader.jsx'
 
-/** Header of the signed-in pages: navigation between them and logout. */
+/** Header of the signed-in pages: navigation, unread inbox badge, admin link, and institutional banner. */
 export default function AppHeader() {
   const { user, logout } = useAuth()
   const [error, setError] = useState(null)
   const [leaving, setLeaving] = useState(false)
+  const [announcement, setAnnouncement] = useState(null)
+  const [dismissedId, setDismissedId] = useState(null)
 
   const initials = `${user?.prenom?.[0] ?? ''}${user?.nom?.[0] ?? ''}`.toUpperCase()
+  const unread = user?.unread_messages_count ?? 0
+
+  useEffect(() => {
+    if (!user) return undefined
+    let active = true
+    api.get('/announcement')
+      .then(({ data }) => active && setAnnouncement(data))
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [user])
 
   const handleLogout = async () => {
     setLeaving(true)
@@ -28,9 +43,24 @@ export default function AppHeader() {
     <>
       <SiteHeader>
         {/* On small screens only the icons show; aria-label keeps each link named. */}
-        <NavLink to="/tableau-de-bord" className="button button-quiet nav-link" aria-label="Tableau de bord">
+        <NavLink
+          to="/tableau-de-bord"
+          className="button button-quiet nav-link"
+          aria-label={user?.is_administration ? 'Espace Administration' : 'Tableau de bord'}
+        >
           <LayoutDashboard size={18} aria-hidden="true" />
-          <span className="hide-small">Tableau de bord</span>
+          <span className="hide-small">{user?.is_administration ? 'Espace Administration' : 'Tableau de bord'}</span>
+        </NavLink>
+        {user?.is_administration && (
+          <NavLink to="/administration" className="button button-quiet nav-link" aria-label="Gestion et contrôles">
+            <Shield size={18} aria-hidden="true" />
+            <span className="hide-small">Gestion &amp; contrôles</span>
+          </NavLink>
+        )}
+        <NavLink to="/messagerie" className="button button-quiet nav-link" aria-label="Messagerie">
+          <Mail size={18} aria-hidden="true" />
+          <span className="hide-small">Messagerie</span>
+          {unread > 0 && <span className="nav-badge" aria-label={`${unread} non lus`}>{unread > 99 ? '99+' : unread}</span>}
         </NavLink>
         <NavLink to="/mon-espace" className="button button-quiet nav-link" aria-label="Mon espace">
           {initials ? (
@@ -45,6 +75,26 @@ export default function AppHeader() {
           <span className="hide-small">{leaving ? 'Déconnexion…' : 'Se déconnecter'}</span>
         </button>
       </SiteHeader>
+
+      {announcement && announcement.id !== dismissedId && (
+        <div className={`site-banner site-banner-${announcement.level}`} role="status">
+          <div className="container site-banner-inner">
+            <Megaphone size={17} aria-hidden="true" />
+            <p>
+              <strong>{announcement.title}</strong> — {announcement.body}
+            </p>
+            <button
+              type="button"
+              className="site-banner-close"
+              onClick={() => setDismissedId(announcement.id)}
+              aria-label="Masquer l’annonce"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && <div className="container header-alert"><Alert>{error}</Alert></div>}
     </>
   )

@@ -17,6 +17,12 @@ export function RequireVerifiedEmail() {
   return user.email_verified ? <Outlet /> : <Navigate to="/confirmer-email" replace />
 }
 
+/** Use inside RequireVerifiedEmail. */
+export function RequireAdministration() {
+  const { user } = useAuth()
+  return user?.is_administration ? <Outlet /> : <Navigate to="/tableau-de-bord" replace />
+}
+
 export function GuestOnly() {
   const { user, loading } = useAuth()
   const location = useLocation()

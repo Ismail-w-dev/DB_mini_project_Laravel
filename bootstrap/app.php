@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureAdministration;
+use App\Http\Middleware\EnsureNotSuspended;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->statefulApi();
+        $middleware->alias([
+            'admin' => EnsureAdministration::class,
+            'not-suspended' => EnsureNotSuspended::class,
+        ]);
 
         // Which proxies to trust is set in config/trustedproxy.php.
         $middleware->trustProxies(headers: Request::HEADER_X_FORWARDED_FOR | Request::HEADER_X_FORWARDED_PROTO);

@@ -76,5 +76,19 @@ class LoginRequest extends FormRequest
                 RateLimiter::clear($key);
             }
         }
+
+        $user = Auth::guard('web')->user();
+        if ($user && ($suspension = $user->activeSuspension()) !== null) {
+            Auth::guard('web')->logout();
+
+            $message = $suspension->expires_at
+                ? __('auth.account_suspended_temp', [
+                    'until' => $suspension->expires_at->format('d/m/Y à H:i'),
+                    'reason' => $suspension->reason,
+                ])
+                : __('auth.account_suspended_perm', ['reason' => $suspension->reason]);
+
+            throw ValidationException::withMessages(['email' => $message])->status(403);
+        }
     }
 }

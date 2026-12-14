@@ -109,6 +109,8 @@ export default function Account() {
 
   const nameLockedUntil = user.name_change_available_at ? new Date(user.name_change_available_at) : null
   const nameLocked = Boolean(nameLockedUntil && nameLockedUntil > new Date())
+  const restrictions = user.active_restrictions ?? []
+  const profileRestricted = restrictions.some((r) => r.key === 'edit_profile')
 
   const row = (name) => ({
     editing: editing === name,
@@ -234,16 +236,28 @@ export default function Account() {
             <section className="panel details" aria-labelledby="details-title">
               <h2 id="details-title">Paramètres du compte</h2>
               <Alert tone="success">{notice}</Alert>
+              {restrictions.length > 0 && (
+                <Alert>
+                  {`Restriction administrative active : ${restrictions.map((r) => r.label).join(', ')}. Motif : ${restrictions[0].reason}`}
+                </Alert>
+              )}
 
               <EditableRow
                 label="Nom et téléphone"
                 value={`${user.prenom} ${user.nom} · ${user.tel || 'téléphone non renseigné'}`}
-                hint={nameLocked ? 'Modification du nom limitée à 1 fois toutes les 48 h.' : undefined}
+                hint={
+                  profileRestricted
+                    ? 'Modification temporairement restreinte par l’administration.'
+                    : nameLocked
+                      ? 'Modification du nom limitée à 1 fois toutes les 48 h.'
+                      : undefined
+                }
                 badge={nameLocked ? (
                   <span className="badge badge-warn">
                     <Clock size={12} aria-hidden="true" /> 48 h
                   </span>
                 ) : null}
+                canEdit={!profileRestricted}
                 {...row('profile')}
               >
                 <ProfileForm {...form} />
@@ -257,14 +271,16 @@ export default function Account() {
                     ? 'Compte institutionnel : adresse gérée par le service informatique.'
                     : user.is_demo
                       ? 'Les comptes de démonstration ne peuvent pas être modifiés.'
-                      : 'Changement sécurisé en 3 étapes avec confirmation par lien.'
+                      : profileRestricted
+                        ? 'Changement d’adresse restreint par l’administration.'
+                        : 'Changement sécurisé en 3 étapes avec confirmation par lien.'
                 }
                 badge={user.is_institutional ? (
                   <span className="badge badge-neutral">
                     <Lock size={12} aria-hidden="true" /> Institutionnel
                   </span>
                 ) : null}
-                canEdit={Boolean(user.can_change_email) && !user.pending_email_change}
+                canEdit={Boolean(user.can_change_email) && !user.pending_email_change && !profileRestricted}
                 {...row('email')}
               >
                 <EmailForm {...form} />
