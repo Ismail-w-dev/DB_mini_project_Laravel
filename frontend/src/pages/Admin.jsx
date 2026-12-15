@@ -71,6 +71,8 @@ export default function Admin() {
 
   const [overview, setOverview] = useState(null)
   const [users, setUsers] = useState([])
+  // Unfiltered list of every account, for the message composer's recipient picker.
+  const [directory, setDirectory] = useState([])
   const [clubs, setClubs] = useState([])
   const [messages, setMessages] = useState([])
   const [logs, setLogs] = useState([])
@@ -128,31 +130,28 @@ export default function Admin() {
     setLogs(data)
   }, [])
 
+  // Everything except the filtered user table, loaded once.
   useEffect(() => {
     let ignore = false
-    const params = new URLSearchParams()
-    if (userQuery.trim()) params.set('q', userQuery.trim())
-    if (roleFilter) params.set('role', roleFilter)
-    if (statusFilter !== 'all') params.set('status', statusFilter)
 
     Promise.all([
       api.get('/admin/overview'),
-      api.get(`/admin/users${params.toString() ? `?${params}` : ''}`),
       api.get('/admin/clubs'),
       api.get('/admin/messages'),
       api.get('/admin/audit-logs'),
+      api.get('/admin/users/directory'),
     ])
-      .then(([ov, us, cl, ms, lg]) => {
+      .then(([ov, cl, ms, lg, dir]) => {
         if (ignore) return
         setOverview(ov)
         setComposeDraft((prev) => ({
           ...prev,
           sender_name: prev.sender_name || ov.sender_presets?.[0] || 'Administration — ENSET Mohammedia',
         }))
-        setUsers(us.data)
         setClubs(cl.data)
         setMessages(ms.data)
         setLogs(lg.data)
+        setDirectory(dir.data)
         setError(null)
       })
       .catch((failure) => {
@@ -164,6 +163,30 @@ export default function Admin() {
 
     return () => {
       ignore = true
+    }
+  }, [])
+
+  // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
+  useEffect(() => {
+    let ignore = false
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams()
+      if (userQuery.trim()) params.set('q', userQuery.trim())
+      if (roleFilter) params.set('role', roleFilter)
+      if (statusFilter !== 'all') params.set('status', statusFilter)
+
+      api.get(`/admin/users${params.toString() ? `?${params}` : ''}`)
+        .then(({ data }) => {
+          if (!ignore) setUsers(data)
+        })
+        .catch((failure) => {
+          if (!ignore) setError(failure.message)
+        })
+    }, userQuery ? 300 : 0)
+
+    return () => {
+      ignore = true
+      clearTimeout(timer)
     }
   }, [userQuery, roleFilter, statusFilter])
 
@@ -518,7 +541,7 @@ export default function Admin() {
                     draft={composeDraft}
                     setDraft={setComposeDraft}
                     presets={overview?.sender_presets ?? []}
-                    users={users}
+                    users={directory}
                     clubs={clubs}
                     onSent={async (msg) => {
                       notify(msg, 'success')

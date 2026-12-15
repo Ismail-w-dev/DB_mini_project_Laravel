@@ -324,4 +324,62 @@ class AdministrationTest extends TestCase
             ->assertJsonFragment(['action' => 'user.email_verified_by_admin'])
             ->assertJsonFragment(['action' => 'announcement.published']);
     }
+
+    public function test_forced_reset_says_so_when_a_link_was_just_sent_instead_of_claiming_success(): void
+    {
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/users/{$this->student->id_utilisateur}/force-password-reset")
+            ->assertOk();
+        Notification::assertSentToTimes($this->student, ResetPassword::class, 1);
+
+        // Within the broker's throttle window no e-mail would go out, so the admin must be told.
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/users/{$this->student->id_utilisateur}/force-password-reset")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('user');
+        Notification::assertSentToTimes($this->student, ResetPassword::class, 1);
+
+        $this->travel(config('auth.passwords.users.throttle') + 1)->seconds();
+
+        $this->actingAs($this->admin)
+            ->postJson("/api/admin/users/{$this->student->id_utilisateur}/force-password-reset")
+            ->assertOk();
+        Notification::assertSentToTimes($this->student, ResetPassword::class, 2);
+    }
+
+    public function test_user_directory_lists_every_account_regardless_of_the_table_filters(): void
+    {
+        User::factory()->count(3)->create(['role' => User::ROLE_ETUDIANT]);
+
+        $this->actingAs($this->admin)
+            ->getJson('/api/admin/users/directory')
+            ->assertOk()
+            ->assertJsonCount(User::count(), 'data')
+            ->assertJsonFragment(['id' => $this->student->id_utilisateur, 'email' => $this->student->email]);
+
+        $this->actingAs($this->student)->getJson('/api/admin/users/directory')->assertForbidden();
+    }
+
+    public function test_reading_admin_lists_does_not_use_up_the_message_or_account_limits(): void
+    {
+        // More reads than the old shared 60-per-minute counter allowed.
+        for ($i = 0; $i < 70; $i++) {
+            $this->actingAs($this->admin)->getJson('/api/admin/audit-logs')->assertOk();
+        }
+
+        $this->actingAs($this->admin)
+            ->postJson('/api/admin/messages', [
+                'audience_type' => 'user',
+                'audience_target' => $this->student->id_utilisateur,
+                'sender_name' => 'Direction ENSET',
+                'category' => 'officiel',
+                'subject' => 'Rappel',
+                'body' => 'Message envoyé après de nombreuses lectures.',
+            ])
+            ->assertSuccessful();
+
+        $this->actingAs($this->admin)
+            ->putJson('/api/account/profile', [])
+            ->assertStatus(422);
+    }
 }

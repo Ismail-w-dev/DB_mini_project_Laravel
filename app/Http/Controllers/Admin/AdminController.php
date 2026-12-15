@@ -128,6 +128,23 @@ class AdminController extends Controller
         return response()->json(['data' => $users]);
     }
 
+    /** Every account, for the message composer: unlike users() it ignores the table's filters and limit. */
+    public function userDirectory(): JsonResponse
+    {
+        $users = User::query()
+            ->orderBy('nom')
+            ->orderBy('prenom')
+            ->get(['id_utilisateur', 'prenom', 'nom', 'email'])
+            ->map(fn (User $user) => [
+                'id' => $user->id_utilisateur,
+                'prenom' => $user->prenom,
+                'nom' => $user->nom,
+                'email' => $user->email,
+            ]);
+
+        return response()->json(['data' => $users]);
+    }
+
     public function sanctionUser(Request $request, string $id): JsonResponse
     {
         $actor = $request->user();
@@ -304,6 +321,15 @@ class AdminController extends Controller
 
         if ($target->isDemo()) {
             throw ValidationException::withMessages(['user' => __('auth.demo_account')]);
+        }
+
+        // The broker silently drops a second link within auth.passwords.users.throttle seconds,
+        // so check first: otherwise the admin would be told a link was sent when none was.
+        if (Password::broker()->getRepository()->recentlyCreatedToken($target)) {
+            throw ValidationException::withMessages([
+                'user' => 'Un lien de réinitialisation vient déjà d’être envoyé à cet utilisateur. Réessayez dans '
+                    .config('auth.passwords.users.throttle').' secondes.',
+            ]);
         }
 
         defer(fn () => Password::sendResetLink(['email' => $target->email]));
