@@ -32,7 +32,9 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         Route::post('/{id}/read', [MessageController::class, 'markRead'])->whereNumber('id');
     });
 
-    Route::middleware(['verified', 'throttle:20,1'])->prefix('account')->group(function () {
+    // A throttle without a name keys its counter on the user id alone, so it is shared by every
+    // unnamed throttle in the app: each group gets its own name.
+    Route::middleware(['verified', 'throttle:20,1,account'])->prefix('account')->group(function () {
         Route::put('/profile', [AccountController::class, 'updateProfile']);
         Route::post('/password-reset-link', [AccountController::class, 'requestPasswordResetLink'])->middleware('throttle:account-email');
         Route::post('/email', [AccountController::class, 'requestEmailChange'])->middleware('throttle:account-email');
@@ -47,24 +49,30 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     });
 
     // Institutional Administration Control Center.
-    Route::middleware(['verified', 'admin', 'throttle:60,1'])->prefix('admin')->group(function () {
-        Route::get('/overview', [AdminController::class, 'overview']);
-        Route::get('/users', [AdminController::class, 'users']);
-        Route::post('/users/{id}/sanctions', [AdminController::class, 'sanctionUser']);
-        Route::post('/users/{id}/verify-email', [AdminController::class, 'verifyUserEmail']);
-        Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
-        Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
+    // Reads and writes are counted apart: the page reloads several lists after each action.
+    Route::middleware(['verified', 'admin'])->prefix('admin')->group(function () {
+        Route::middleware('throttle:240,1,admin-read')->group(function () {
+            Route::get('/overview', [AdminController::class, 'overview']);
+            Route::get('/users', [AdminController::class, 'users']);
+            Route::get('/users/directory', [AdminController::class, 'userDirectory']);
+            Route::get('/clubs', [AdminController::class, 'clubs']);
+            Route::get('/messages', [AdminController::class, 'messages']);
+            Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
+        });
 
-        Route::get('/clubs', [AdminController::class, 'clubs']);
-        Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
-        Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);
+        Route::middleware('throttle:60,1,admin-write')->group(function () {
+            Route::post('/users/{id}/sanctions', [AdminController::class, 'sanctionUser']);
+            Route::post('/users/{id}/verify-email', [AdminController::class, 'verifyUserEmail']);
+            Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
+            Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
 
-        Route::get('/messages', [AdminController::class, 'messages']);
-        Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware('throttle:15,1');
+            Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
+            Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);
 
-        Route::post('/announcement', [AdminController::class, 'publishAnnouncement']);
-        Route::delete('/announcement', [AdminController::class, 'clearAnnouncement']);
+            Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware('throttle:15,1,admin-message');
 
-        Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
+            Route::post('/announcement', [AdminController::class, 'publishAnnouncement']);
+            Route::delete('/announcement', [AdminController::class, 'clearAnnouncement']);
+        });
     });
 });
