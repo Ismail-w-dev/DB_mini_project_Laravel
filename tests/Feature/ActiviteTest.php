@@ -8,6 +8,7 @@ use App\Models\UserSanction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class ActiviteTest extends TestCase
@@ -22,6 +23,10 @@ class ActiviteTest extends TestCase
 
     protected function setUp(): void
     {
+        if (! extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('Enable extension=pdo_sqlite in php.ini to run the database tests.');
+        }
+
         parent::setUp();
         Notification::fake();
         $this->withHeader('Origin', 'http://localhost:5173');
@@ -39,11 +44,17 @@ class ActiviteTest extends TestCase
             statut_mandat TEXT, date_debut_mandat DATE, date_fin_mandat DATE)');
         DB::statement('CREATE TABLE appartenir (id_utilisateur TEXT, id_bureau INTEGER, fonction TEXT)');
         DB::statement('CREATE TABLE adherer (id_utilisateur TEXT, id_club INTEGER)');
+        DB::statement('CREATE TABLE ade (id_ade INTEGER PRIMARY KEY, annee_universitaire TEXT, email_ade TEXT)');
+        DB::statement('CREATE TABLE composer (id_ade INTEGER, id_utilisateur TEXT, poste TEXT)');
         DB::statement('CREATE TABLE activite (id_activite INTEGER PRIMARY KEY, nom TEXT, description TEXT,
-            date_activite DATE, heure_debut TIME, heure_fin TIME, budget REAL, lieu TEXT, statut TEXT)');
+            date_activite DATE, heure_debut TIME, heure_fin TIME, budget REAL, lieu TEXT, statut TEXT, id_ade INTEGER)');
         DB::statement('CREATE TABLE proposer (id_activite INTEGER, id_club INTEGER)');
+        DB::statement('CREATE TABLE participer (id_utilisateur TEXT, id_activite INTEGER)');
         DB::statement('CREATE TABLE decider (id_decision INTEGER PRIMARY KEY, id_activite INTEGER,
             id_utilisateur TEXT, statut_validation TEXT, commentaire TEXT, date_decision DATETIME)');
+        DB::statement('CREATE TABLE reservation (id_reservation INTEGER PRIMARY KEY, id_activite INTEGER,
+            statut_reservation TEXT, date_reservation DATE, heure_debut TIME, heure_fin TIME)');
+        DB::statement('CREATE TABLE porter_sur (id_reservation INTEGER, num_espace TEXT)');
 
         DB::table('club')->insert([['id_club' => 1, 'nom' => 'Info'], ['id_club' => 2, 'nom' => 'Arts']]);
         DB::table('bureau')->insert([
@@ -55,9 +66,9 @@ class ActiviteTest extends TestCase
         ]);
     }
 
-    private function proposer(): int
+    private function proposer(array $overrides = []): int
     {
-        return $this->actingAs($this->president)->postJson('/api/activites', $this->proposition)
+        return $this->actingAs($this->president)->postJson('/api/activites', $overrides + $this->proposition)
             ->assertCreated()->json('id');
     }
 
@@ -110,7 +121,9 @@ class ActiviteTest extends TestCase
         $id = $this->proposer();
         $membre = User::factory()->create();
         DB::table('adherer')->insert(['id_utilisateur' => $membre->getKey(), 'id_club' => 1]);
-        $this->actingAs($membre)->getJson('/api/activites')->assertJsonCount(0, 'activites');
+        $this->actingAs($membre)->getJson('/api/activites')
+            ->assertJsonPath('is_student', true)
+            ->assertJsonCount(0, 'activites');
         $admin = User::factory()->create(['role' => User::ROLE_ADMINISTRATION]);
         $url = "/api/activites/$id/decision";
         $this->actingAs($admin)->postJson($url, ['statut' => 'validee'])->assertForbidden();
@@ -139,5 +152,140 @@ class ActiviteTest extends TestCase
         $sanction->update(['revoked_at' => now()]);
         UserSanction::create(['user_id' => $this->president->getKey()] + $mesure);
         $this->postJson('/api/activites', $this->proposition)->assertForbidden();
+    }
+
+    public function test_proposition_sans_lieu_et_affichage_salle_reservee(): void
+    {
+        $id = $this->proposer(['lieu' => '']);
+        $this->assertDatabaseHas('activite', ['id_activite' => $id, 'lieu' => null]);
+
+        DB::table('reservation')->insert([
+            'id_reservation' => 1,
+            'id_activite' => $id,
+            'statut_reservation' => 'en_attente',
+            'date_reservation' => today()->addWeek()->toDateString(),
+            'heure_debut' => '09:00',
+            'heure_fin' => '11:00',
+        ]);
+        DB::table('porter_sur')->insert(['id_reservation' => 1, 'num_espace' => 'AMPHI-A']);
+
+        $this->actingAs($this->president)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonPath('activites.0.lieu', null)
+            ->assertJsonPath('activites.0.salle', 'AMPHI-A')
+            ->assertJsonPath('activites.0.salle_demandee', true);
+
+        DB::table('reservation')->where('id_reservation', 1)->update(['statut_reservation' => 'acceptee']);
+
+        $this->actingAs($this->president)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonPath('activites.0.salle', 'AMPHI-A')
+            ->assertJsonPath('activites.0.salle_demandee', false);
+    }
+
+    public function test_activites_ade_visibles_et_decidables_avec_notification(): void
+    {
+        $adeMember = User::factory()->create();
+        DB::table('ade')->insert(['id_ade' => 1, 'annee_universitaire' => '2026-2027', 'email_ade' => 'ade@demo.enset.test']);
+        DB::table('composer')->insert(['id_ade' => 1, 'id_utilisateur' => $adeMember->getKey(), 'poste' => 'Président']);
+        DB::table('activite')->insert([
+            'id_activite' => 99,
+            'nom' => 'Forum des clubs',
+            'description' => 'Présentation annuelle des clubs',
+            'date_activite' => today()->addDays(10)->toDateString(),
+            'heure_debut' => '09:00',
+            'heure_fin' => '17:00',
+            'budget' => 10000,
+            'lieu' => null,
+            'statut' => 'en_attente',
+            'id_ade' => 1,
+        ]);
+
+        $this->actingAs($this->responsable)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonCount(1, 'activites')
+            ->assertJsonPath('activites.0.club', 'ADE')
+            ->assertJsonPath('activites.0.is_ade', true);
+
+        $this->actingAs($this->responsable)->postJson('/api/activites/99/decision', ['statut' => 'validee'])
+            ->assertOk();
+
+        $this->assertDatabaseHas('activite', ['id_activite' => 99, 'statut' => 'validee']);
+        $this->assertDatabaseHas('admin_message_recipients', ['recipient_id' => $adeMember->getKey()]);
+
+        // Every regular student sees validated ADE campus-wide activities.
+        $etudiant = User::factory()->create();
+        $this->actingAs($etudiant)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonCount(1, 'activites')
+            ->assertJsonPath('activites.0.club', 'ADE')
+            ->assertJsonMissingPath('activites.0.budget');
+    }
+
+    public function test_co_organisation_conserve_tous_les_clubs_et_bloque_edition(): void
+    {
+        $id = $this->proposer();
+        DB::table('proposer')->insert(['id_activite' => $id, 'id_club' => 2]);
+
+        $this->actingAs($this->president)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonCount(1, 'activites')
+            ->assertJsonPath('activites.0.club', 'Arts, Info')
+            ->assertJsonPath('activites.0.modifiable', false);
+    }
+
+    public function test_etudiant_voit_activites_realisees_et_archivees(): void
+    {
+        $membre = User::factory()->create();
+        DB::table('adherer')->insert(['id_utilisateur' => $membre->getKey(), 'id_club' => 1]);
+        DB::table('activite')->insert([
+            [
+                'id_activite' => 50,
+                'nom' => 'Atelier passé',
+                'description' => 'Déjà réalisé',
+                'date_activite' => today()->subWeek()->toDateString(),
+                'heure_debut' => '10:00',
+                'heure_fin' => '12:00',
+                'budget' => 300,
+                'lieu' => null,
+                'statut' => 'realisee',
+                'id_ade' => null,
+            ],
+            [
+                'id_activite' => 51,
+                'nom' => 'Activité refusée',
+                'description' => 'Ne doit pas apparaître',
+                'date_activite' => today()->addWeek()->toDateString(),
+                'heure_debut' => '10:00',
+                'heure_fin' => '12:00',
+                'budget' => 300,
+                'lieu' => null,
+                'statut' => 'refusee',
+                'id_ade' => null,
+            ],
+        ]);
+        DB::table('proposer')->insert([
+            ['id_activite' => 50, 'id_club' => 1],
+            ['id_activite' => 51, 'id_club' => 1],
+        ]);
+
+        $this->actingAs($membre)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonCount(1, 'activites')
+            ->assertJsonPath('activites.0.id_activite', 50)
+            ->assertJsonPath('activites.0.statut', 'realisee');
+    }
+
+    public function test_routes_activites_sont_protegees_par_rate_limit(): void
+    {
+        $routes = collect(Route::getRoutes()->getRoutes())
+            ->filter(fn ($route) => str_starts_with($route->uri(), 'api/activites'));
+
+        $this->assertNotEmpty($routes);
+        foreach ($routes as $route) {
+            $hasThrottle = collect($route->gatherMiddleware())
+                ->contains(fn ($m) => is_string($m) && str_starts_with($m, 'throttle:'));
+            $this->assertTrue($hasThrottle, "Missing throttle middleware on {$route->uri()}");
+        }
     }
 }
