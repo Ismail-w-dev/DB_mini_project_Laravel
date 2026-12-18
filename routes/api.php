@@ -26,10 +26,12 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::get('/announcement', [MessageController::class, 'announcement']);
 
     Route::middleware('verified')->prefix('activites')->group(function () {
-        Route::get('/', [ActiviteController::class, 'index']);
-        Route::post('/', [ActiviteController::class, 'store']);
-        Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
-        Route::post('/{id}/decision', [ActiviteController::class, 'decider'])->whereNumber('id');
+        Route::get('/', [ActiviteController::class, 'index'])->middleware('throttle:120,1,activites-read');
+        Route::middleware('throttle:30,1,activites-write')->group(function () {
+            Route::post('/', [ActiviteController::class, 'store']);
+            Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
+            Route::post('/{id}/decision', [ActiviteController::class, 'decider'])->whereNumber('id');
+        });
     });
 
     Route::get('/dashboard', DashboardController::class)->middleware('verified');

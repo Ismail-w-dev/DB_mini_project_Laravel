@@ -24,7 +24,10 @@ export const formatDay = (value) => dayMonth.format(parseDay(value))
 export const formatWeekday = (value) => weekday.format(parseDay(value))
 /** "4 janvier" */
 export const formatLongDay = (value) => longDay.format(parseDay(value))
-export const formatDate = (value) => fullDate.format(value.length > 10 ? new Date(value) : parseDay(value))
+export const formatDate = (value) => {
+  if (!value) return ''
+  return fullDate.format(value.length > 10 ? new Date(value) : parseDay(value))
+}
 export const formatTime = (value) => value?.slice(0, 5).replace(':', 'h') ?? ''
 
 /** "2026-09" → "sept." */

@@ -982,7 +982,13 @@ a.kpi:hover {
 .reader-body { display: grid; gap: 0.875rem; margin-top: 1.25rem; line-height: 1.65; overflow-wrap: anywhere; }
 .empty-state { display: grid; place-items: center; gap: 0.5rem; padding: 3rem 1rem; color: var(--grey-text); text-align: center; }
 
+@media (max-width: 1180px) {
+  .site-header nav:has(.nav-link) .button { padding-inline: 0.65rem; font-size: 0.9375rem; }
+}
+
 @media (max-width: 900px) {
+  .site-header nav:has(.nav-link) .hide-small { display: none; }
+  .site-header nav:has(.nav-link) .button { padding-inline: 0.55rem; }
   .admin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-two-col, .inbox-grid { grid-template-columns: minmax(0, 1fr); }
   /* Small screens keep only the blue bar, above the form. */
@@ -1012,6 +1018,8 @@ a.kpi:hover {
 
 @media (max-width: 560px) {
   .hide-small { display: none; }
+  .site-header .container:has(.nav-link) { flex-wrap: wrap; gap: 0.25rem; padding-block: 0.4rem; }
+  .site-header nav:has(.nav-link) { gap: 0.15rem; flex-wrap: wrap; }
   .site-header img { width: 140px; height: auto; }
   .site-header .button { padding-inline: 0.5rem; }
   .hero-actions .button { width: 100%; }
@@ -1030,7 +1038,7 @@ a.kpi:hover {
 
 @media (max-width: 360px) {
   .site-header img { width: 120px; }
-  .site-header .button svg { display: none; }
+  .site-header nav:not(:has(.nav-link)) .button svg { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
