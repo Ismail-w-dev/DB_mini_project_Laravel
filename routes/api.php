@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActiviteController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\AuthController;
@@ -23,6 +24,13 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::get('/user', [AuthController::class, 'user']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/announcement', [MessageController::class, 'announcement']);
+
+    Route::middleware('verified')->prefix('activites')->group(function () {
+        Route::get('/', [ActiviteController::class, 'index']);
+        Route::post('/', [ActiviteController::class, 'store']);
+        Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
+        Route::post('/{id}/decision', [ActiviteController::class, 'decider'])->whereNumber('id');
+    });
 
     Route::get('/dashboard', DashboardController::class)->middleware('verified');
 

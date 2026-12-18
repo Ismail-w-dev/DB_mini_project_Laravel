@@ -3,6 +3,7 @@ import { GuestOnly, RequireAdministration, RequireAuth, RequireVerifiedEmail } f
 import AuthLayout from './components/AuthLayout.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
+import Activites from './pages/Activites.jsx'
 import Admin from './pages/Admin.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
 import Dashboard from './pages/Dashboard.jsx'
@@ -39,6 +40,7 @@ export default function App() {
           </Route>
           <Route element={<RequireVerifiedEmail />}>
             <Route path="/tableau-de-bord" element={<Dashboard />} />
+            <Route path="/activites" element={<Activites />} />
             <Route path="/messagerie" element={<Messages />} />
             <Route path="/mon-espace" element={<Account />} />
             <Route element={<RequireAdministration />}>
