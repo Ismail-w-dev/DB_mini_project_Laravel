@@ -81,6 +81,8 @@ async function request(method, path, body) {
     if (data?.code === 'account_suspended' && !AUTH_ENDPOINTS.has(path)) {
       unauthorizedHandler?.()
     }
+  } else if (response.status === 409) {
+    message = data?.message ?? 'Les données ont changé. Actualisez la page.'
   } else if (response.status === 429) {
     message = Object.values(errors)[0] ?? `Trop de demandes. Réessayez dans ${waitTime(response)}.`
   } else if (response.status === 422) {

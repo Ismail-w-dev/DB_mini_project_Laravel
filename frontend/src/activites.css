@@ -1,0 +1,54 @@
+.activites {
+  width: min(94%, 880px);
+  margin: 2rem auto 5rem;
+  display: grid;
+  gap: 1rem;
+}
+
+.act-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.activites article {
+  display: grid;
+  gap: .55rem;
+  background: var(--paper);
+  padding: clamp(1rem, 3vw, 1.6rem);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  overflow-wrap: anywhere;
+}
+
+.activites article strong { color: var(--blue); }
+.activites article h2 { font-size: 1.3rem; }
+.activites article .button { justify-self: start; margin-top: .5rem; }
+.act-status { padding: .3rem .65rem; background: var(--canvas); border-radius: var(--radius); font-weight: 600; }
+.act-status.en_attente { background: var(--warn-tint); color: var(--warn); }
+.act-status.validee { background: var(--success-tint); color: var(--success); }
+.act-status.refusee { background: var(--error-tint); color: var(--error); }
+.act-form, .act-times { display: grid; gap: .85rem; }
+.act-times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.act-form > label { display: grid; gap: .375rem; font-weight: 600; }
+.activites textarea { width: 100%; resize: vertical; }
+.activites select, .activites textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: .65rem;
+}
+
+@media (max-width: 1050px) {
+  .site-header nav:has(.nav-link) .hide-small { display: none; }
+}
+@media (max-width: 560px) {
+  .site-header .container:has(.nav-link) { flex-wrap: wrap; gap: .25rem; padding-block: .4rem; }
+  .site-header nav:has(.nav-link) { gap: .15rem; flex-wrap: wrap; }
+  .site-header nav:has(.nav-link) .button svg { display: block; }
+}

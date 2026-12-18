@@ -1,4 +1,4 @@
-import { LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, X } from 'lucide-react'
+import { CalendarDays, LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
@@ -50,6 +50,10 @@ export default function AppHeader() {
         >
           <LayoutDashboard size={18} aria-hidden="true" />
           <span className="hide-small">{user?.is_administration ? 'Espace Administration' : 'Tableau de bord'}</span>
+        </NavLink>
+        <NavLink to="/activites" className="button button-quiet nav-link" aria-label="Activités">
+          <CalendarDays size={18} aria-hidden="true" />
+          <span className="hide-small">Activités</span>
         </NavLink>
         {user?.is_administration && (
           <NavLink to="/administration" className="button button-quiet nav-link" aria-label="Gestion et contrôles">
