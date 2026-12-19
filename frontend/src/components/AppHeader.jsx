@@ -17,8 +17,10 @@ export default function AppHeader() {
   const initials = `${user?.prenom?.[0] ?? ''}${user?.nom?.[0] ?? ''}`.toUpperCase()
   const unread = user?.unread_messages_count ?? 0
 
+  const userId = user?.id ?? null
+
   useEffect(() => {
-    if (!user) return undefined
+    if (!userId) return undefined
     let active = true
     api.get('/announcement')
       .then(({ data }) => active && setAnnouncement(data))
@@ -26,7 +28,16 @@ export default function AppHeader() {
     return () => {
       active = false
     }
-  }, [user])
+  }, [userId])
+
+  useEffect(() => {
+    const onAnnouncementChanged = (event) => {
+      setAnnouncement(event.detail ?? null)
+      setDismissedId(null)
+    }
+    window.addEventListener('announcement:changed', onAnnouncementChanged)
+    return () => window.removeEventListener('announcement:changed', onAnnouncementChanged)
+  }, [])
 
   const handleLogout = async () => {
     setLeaving(true)

@@ -97,6 +97,13 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Required by Supavisor Transaction Mode (port 6543) to avoid prepared-statement collisions.
+            'options' => extension_loaded('pdo_pgsql') ? array_filter([
+                \PDO::ATTR_EMULATE_PREPARES => filter_var(
+                    env('DB_EMULATE_PREPARES', (string) env('DB_PORT', '5432') === '6543'),
+                    FILTER_VALIDATE_BOOLEAN,
+                ),
+            ], static fn (mixed $value): bool => $value === true) : [],
         ],
 
         'sqlsrv' => [

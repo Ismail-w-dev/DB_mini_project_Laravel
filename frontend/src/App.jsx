@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router'
 import { GuestOnly, RequireAdministration, RequireAuth, RequireVerifiedEmail } from './auth/guards.jsx'
+import AppLayout from './components/AppLayout.jsx'
 import AuthLayout from './components/AuthLayout.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
@@ -39,12 +40,14 @@ export default function App() {
             <Route path="/changer-email/:token" element={<ConfirmEmailChange />} />
           </Route>
           <Route element={<RequireVerifiedEmail />}>
-            <Route path="/tableau-de-bord" element={<Dashboard />} />
-            <Route path="/activites" element={<Activites />} />
-            <Route path="/messagerie" element={<Messages />} />
-            <Route path="/mon-espace" element={<Account />} />
-            <Route element={<RequireAdministration />}>
-              <Route path="/administration" element={<Admin />} />
+            <Route element={<AppLayout />}>
+              <Route path="/tableau-de-bord" element={<Dashboard />} />
+              <Route path="/activites" element={<Activites />} />
+              <Route path="/messagerie" element={<Messages />} />
+              <Route path="/mon-espace" element={<Account />} />
+              <Route element={<RequireAdministration />}>
+                <Route path="/administration" element={<Admin />} />
+              </Route>
             </Route>
           </Route>
         </Route>

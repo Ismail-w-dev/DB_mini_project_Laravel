@@ -2,7 +2,6 @@ import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
-import AppHeader from '../components/AppHeader.jsx'
 import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
@@ -142,7 +141,27 @@ export default function Activites() {
       notify(result.message)
       setModal(null)
       if (modal.mode !== 'decision') setFiltre('en_attente')
-      reload()
+      if (result.activite) {
+        const updated = result.activite
+        setData((prev) => {
+          if (!prev) return prev
+          let nextList
+          if (modal.mode === 'creer') {
+            nextList = [updated, ...prev.activites]
+          } else {
+            nextList = prev.activites.map((item) => (
+              item.id_activite === updated.id_activite ? { ...item, ...updated } : item
+            ))
+          }
+          nextList.sort((a, b) => (
+            String(b.date_activite ?? '').localeCompare(String(a.date_activite ?? ''))
+            || b.id_activite - a.id_activite
+          ))
+          return { ...prev, activites: nextList }
+        })
+      } else {
+        reload()
+      }
     } catch (e) {
       if (e.status === 409) {
         setModal(null)
@@ -163,8 +182,6 @@ export default function Activites() {
   const liste = data?.activites.filter((a) => !filtre || a.statut === filtre) ?? []
 
   return (
-    <>
-      <AppHeader />
       <main className="activites">
         <div className="act-heading">
           <h1>Activités</h1>
@@ -255,6 +272,5 @@ export default function Activites() {
           </Modal>
         )}
       </main>
-    </>
   )
 }

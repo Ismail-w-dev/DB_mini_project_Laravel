@@ -23,7 +23,7 @@ final class EmailChange
         $token = Str::random(64);
         $expiresAt = now()->addMinutes(self::MINUTES);
 
-        Cache::put(self::key($user), [
+        self::cache()->put(self::key($user), [
             'email' => $email,
             'token' => hash('sha256', $token),
             'expires_at' => $expiresAt->toIso8601String(),
@@ -37,7 +37,7 @@ final class EmailChange
      */
     public static function find(User $user, string $token): ?string
     {
-        $pending = Cache::get(self::key($user));
+        $pending = self::cache()->get(self::key($user));
 
         return $pending && hash_equals($pending['token'], hash('sha256', $token)) ? $pending['email'] : null;
     }
@@ -49,7 +49,7 @@ final class EmailChange
      */
     public static function pendingFor(User $user): ?array
     {
-        $pending = Cache::get(self::key($user));
+        $pending = self::cache()->get(self::key($user));
         if (! is_array($pending) || ! isset($pending['email'], $pending['expires_at'])) {
             return null;
         }
@@ -66,7 +66,12 @@ final class EmailChange
 
     public static function forget(User $user): void
     {
-        Cache::forget(self::key($user));
+        self::cache()->forget(self::key($user));
+    }
+
+    private static function cache(): \Illuminate\Contracts\Cache\Repository
+    {
+        return Cache::store((string) config('cache.persistent_store', config('cache.default')));
     }
 
     private static function key(User $user): string

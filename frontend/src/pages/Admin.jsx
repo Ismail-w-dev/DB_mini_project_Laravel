@@ -13,10 +13,9 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
-import AppHeader from '../components/AppHeader.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
@@ -78,6 +77,7 @@ export default function Admin() {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const loadedRef = useRef(new Set())
 
   // Filters
   const [userQuery, setUserQuery] = useState('')
@@ -118,40 +118,44 @@ export default function Admin() {
   const refreshClubs = useCallback(async () => {
     const { data } = await api.get('/admin/clubs')
     setClubs(data)
+    loadedRef.current.add('clubs')
   }, [])
 
   const refreshMessages = useCallback(async () => {
     const { data } = await api.get('/admin/messages')
     setMessages(data)
+    loadedRef.current.add('messages')
   }, [])
 
   const refreshLogs = useCallback(async () => {
     const { data } = await api.get('/admin/audit-logs')
     setLogs(data)
+    loadedRef.current.add('logs')
   }, [])
 
-  // Everything except the filtered user table, loaded once.
+  const refreshDirectory = useCallback(async () => {
+    const { data } = await api.get('/admin/users/directory')
+    setDirectory(data)
+    loadedRef.current.add('directory')
+  }, [])
+
+  const refreshIfLoaded = useCallback(
+    (key, fn) => (loadedRef.current.has(key) ? fn() : Promise.resolve()),
+    [],
+  )
+
+  // Load KPI overview once on mount instead of bursting all 6 admin endpoints simultaneously.
   useEffect(() => {
     let ignore = false
 
-    Promise.all([
-      api.get('/admin/overview'),
-      api.get('/admin/clubs'),
-      api.get('/admin/messages'),
-      api.get('/admin/audit-logs'),
-      api.get('/admin/users/directory'),
-    ])
-      .then(([ov, cl, ms, lg, dir]) => {
+    api.get('/admin/overview')
+      .then((ov) => {
         if (ignore) return
         setOverview(ov)
         setComposeDraft((prev) => ({
           ...prev,
           sender_name: prev.sender_name || ov.sender_presets?.[0] || 'Administration — ENSET Mohammedia',
         }))
-        setClubs(cl.data)
-        setMessages(ms.data)
-        setLogs(lg.data)
-        setDirectory(dir.data)
         setError(null)
       })
       .catch((failure) => {
@@ -166,8 +170,37 @@ export default function Admin() {
     }
   }, [])
 
+  // Lazy-load secondary tab lists once when first visited to avoid bursting Supabase connections.
+  useEffect(() => {
+    let ignore = false
+    const tasks = []
+
+    if ((activeTab === 'clubs' || activeTab === 'messages') && !loadedRef.current.has('clubs')) {
+      tasks.push(refreshClubs())
+    }
+    if (activeTab === 'messages') {
+      if (!loadedRef.current.has('messages')) tasks.push(refreshMessages())
+      if (!loadedRef.current.has('directory')) tasks.push(refreshDirectory())
+    }
+    if (activeTab === 'audit' && !loadedRef.current.has('logs')) {
+      tasks.push(refreshLogs())
+    }
+
+    if (tasks.length === 0) return undefined
+
+    Promise.all(tasks).catch((failure) => {
+      if (!ignore) setError(failure.message)
+    })
+
+    return () => {
+      ignore = true
+    }
+  }, [activeTab, refreshClubs, refreshDirectory, refreshLogs, refreshMessages])
+
   // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
   useEffect(() => {
+    if (activeTab !== 'users' && !loadedRef.current.has('users')) return undefined
+
     let ignore = false
     const timer = setTimeout(() => {
       const params = new URLSearchParams()
@@ -177,7 +210,10 @@ export default function Admin() {
 
       api.get(`/admin/users${params.toString() ? `?${params}` : ''}`)
         .then(({ data }) => {
-          if (!ignore) setUsers(data)
+          if (!ignore) {
+            setUsers(data)
+            loadedRef.current.add('users')
+          }
         })
         .catch((failure) => {
           if (!ignore) setError(failure.message)
@@ -188,7 +224,7 @@ export default function Admin() {
       ignore = true
       clearTimeout(timer)
     }
-  }, [userQuery, roleFilter, statusFilter])
+  }, [activeTab, userQuery, roleFilter, statusFilter])
 
   const openComposerFor = (audienceType, targetId = '') => {
     setComposeDraft((prev) => ({
@@ -203,7 +239,7 @@ export default function Admin() {
     try {
       const { message } = await api.post(`/admin/users/${u.id}/verify-email`)
       notify(message, 'success')
-      await Promise.all([refreshOverview(), refreshUsers(), refreshLogs()])
+      await Promise.all([refreshOverview(), refreshUsers(), refreshIfLoaded('logs', refreshLogs)])
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -213,7 +249,7 @@ export default function Admin() {
     try {
       const { message } = await api.post(`/admin/users/${u.id}/force-password-reset`)
       notify(message, 'info')
-      await refreshLogs()
+      await refreshIfLoaded('logs', refreshLogs)
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -223,7 +259,12 @@ export default function Admin() {
     try {
       const { message } = await api.delete(`/admin/user-sanctions/${sanctionId}`)
       notify(message, 'success')
-      await Promise.all([refreshOverview(), refreshUsers(), refreshMessages(), refreshLogs()])
+      await Promise.all([
+        refreshOverview(),
+        refreshUsers(),
+        refreshIfLoaded('messages', refreshMessages),
+        refreshIfLoaded('logs', refreshLogs),
+      ])
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -233,7 +274,12 @@ export default function Admin() {
     try {
       const { message } = await api.delete(`/admin/club-sanctions/${sanctionId}`)
       notify(message, 'success')
-      await Promise.all([refreshOverview(), refreshClubs(), refreshMessages(), refreshLogs()])
+      await Promise.all([
+        refreshOverview(),
+        refreshClubs(),
+        refreshIfLoaded('messages', refreshMessages),
+        refreshIfLoaded('logs', refreshLogs),
+      ])
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -243,7 +289,6 @@ export default function Admin() {
 
   return (
     <>
-      <AppHeader />
       <div className="dash-page">
         <main className="account container">
           <div className="dash-top">
@@ -545,7 +590,7 @@ export default function Admin() {
                     clubs={clubs}
                     onSent={async (msg) => {
                       notify(msg, 'success')
-                      await Promise.all([refreshOverview(), refreshMessages(), refreshLogs()])
+                      await Promise.all([refreshOverview(), refreshMessages(), refreshIfLoaded('logs', refreshLogs)])
                     }}
                   />
 
@@ -634,7 +679,13 @@ export default function Admin() {
           onSaved={async (msg) => {
             setSanctionModal(null)
             notify(msg, 'success')
-            await Promise.all([refreshOverview(), refreshUsers(), refreshClubs(), refreshMessages(), refreshLogs()])
+            await Promise.all([
+              refreshOverview(),
+              refreshIfLoaded('users', refreshUsers),
+              refreshIfLoaded('clubs', refreshClubs),
+              refreshIfLoaded('messages', refreshMessages),
+              refreshIfLoaded('logs', refreshLogs),
+            ])
           }}
         />
       )}
@@ -913,7 +964,8 @@ function AnnouncementPanel({ current, onUpdated }) {
     setPending(true)
     setError(null)
     try {
-      const { message } = await api.post('/admin/announcement', { title, body, level })
+      const { message, data } = await api.post('/admin/announcement', { title, body, level })
+      window.dispatchEvent(new CustomEvent('announcement:changed', { detail: data ?? null }))
       await onUpdated(message)
     } catch (failure) {
       setError(failure.message)
@@ -928,6 +980,7 @@ function AnnouncementPanel({ current, onUpdated }) {
       const { message } = await api.delete('/admin/announcement')
       setTitle('')
       setBody('')
+      window.dispatchEvent(new CustomEvent('announcement:changed', { detail: null }))
       await onUpdated(message)
     } catch (failure) {
       setError(failure.message)

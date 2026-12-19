@@ -2,7 +2,6 @@ import { CheckCheck, Inbox, Mail, MailCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
-import AppHeader from '../components/AppHeader.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
@@ -79,8 +78,6 @@ export default function Messages() {
   const unreadCount = items.filter((item) => !item.read_at).length
 
   return (
-    <>
-      <AppHeader />
       <div className="dash-page">
         <main className="account container">
           <div className="dash-top">
@@ -195,6 +192,5 @@ export default function Messages() {
           </div>
         </main>
       </div>
-    </>
   )
 }

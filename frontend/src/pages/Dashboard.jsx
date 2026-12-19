@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
-import AppHeader from '../components/AppHeader.jsx'
 import { DataTable } from '../components/Charts.jsx'
 import YearArches, { YearArchesSkeleton } from '../components/YearArches.jsx'
 import '../dashboard.css'
@@ -80,8 +79,6 @@ export default function Dashboard() {
   const View = data?.scope.type === 'etudiant' ? StudentView : ManagementView
 
   return (
-    <>
-      <AppHeader />
       <main className={loading && data ? 'dash is-loading' : 'dash'} aria-busy={loading}>
         {!data && loading && <DashboardSkeleton />}
 
@@ -129,7 +126,6 @@ export default function Dashboard() {
           />
         )}
       </main>
-    </>
   )
 }
 

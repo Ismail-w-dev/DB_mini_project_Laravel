@@ -15,7 +15,24 @@ return [
     |
     */
 
-    'default' => env('CACHE_STORE', 'database'),
+    'default' => env('CACHE_STORE', 'file'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistent Cache Store
+    |--------------------------------------------------------------------------
+    |
+    | Used for low-frequency security state (email-change tokens, name-change
+    | cooldowns) that must survive container restarts, while high-frequency
+    | rate limiters stay on the default local/file store to spare PostgreSQL.
+    |
+    */
+
+    'persistent_store' => env('PERSISTENT_CACHE_STORE', match (env('CACHE_STORE', 'file')) {
+        'array' => 'array',
+        'redis', 'memcached', 'dynamodb' => env('CACHE_STORE'),
+        default => 'database',
+    }),
 
     /*
     |--------------------------------------------------------------------------
