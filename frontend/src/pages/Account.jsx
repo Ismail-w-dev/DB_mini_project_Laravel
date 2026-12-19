@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import { EmailForm, PasswordResetRequestForm, ProfileForm } from '../components/AccountForms.jsx'
 import Alert from '../components/Alert.jsx'
-import AppHeader from '../components/AppHeader.jsx'
 import EnsetLogo from '../components/EnsetLogo.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
@@ -149,9 +148,6 @@ export default function Account() {
   }
 
   return (
-    <>
-      <AppHeader />
-
       <div className="dash-page">
         <main className="account container">
           <div className="account-header">
@@ -314,6 +310,5 @@ export default function Account() {
           </div>
         </main>
       </div>
-    </>
   )
 }

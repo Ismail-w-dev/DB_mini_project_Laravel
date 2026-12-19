@@ -6,9 +6,9 @@ use App\Models\AdminMessage;
 use App\Models\AdminMessageRecipient;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
+use App\Support\DbSchema;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -191,7 +191,7 @@ class CommunicationService
      */
     private function resolveClubMembers(int $clubId): array
     {
-        if (! Schema::hasTable('club')) {
+        if (! DbSchema::hasTable('club')) {
             return [new Collection, "Club #{$clubId}"];
         }
 
@@ -200,7 +200,7 @@ class CommunicationService
             return [new Collection, "Club #{$clubId}"];
         }
 
-        $memberIds = Schema::hasTable('adherer')
+        $memberIds = DbSchema::hasTable('adherer')
             ? DB::table('adherer')->where('id_club', $clubId)->pluck('id_utilisateur')->all()
             : [];
 
