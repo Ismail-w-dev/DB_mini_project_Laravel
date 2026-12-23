@@ -1,4 +1,4 @@
-import { CalendarDays, LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, X } from 'lucide-react'
+import { CalendarDays, LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
@@ -65,6 +65,10 @@ export default function AppHeader() {
         <NavLink to="/activites" className="button button-quiet nav-link" aria-label="Activités">
           <CalendarDays size={18} aria-hidden="true" />
           <span className="hide-small">Activités</span>
+        </NavLink>
+        <NavLink to="/clubs" className="button button-quiet nav-link" aria-label="Clubs">
+          <Users size={18} aria-hidden="true" />
+          <span className="hide-small">Clubs</span>
         </NavLink>
         {user?.is_administration && (
           <NavLink to="/administration" className="button button-quiet nav-link" aria-label="Gestion et contrôles">
