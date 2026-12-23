@@ -1,4 +1,8 @@
+<<<<<<< HEAD
 import { CalendarDays, LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, X } from 'lucide-react'
+=======
+import { CalendarDays, LayoutDashboard, LogOut, Mail, Megaphone, Shield, UserRound, Users, X } from 'lucide-react'
+>>>>>>> 4d04360 (club workflow)
 import { useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
@@ -17,10 +21,15 @@ export default function AppHeader() {
   const initials = `${user?.prenom?.[0] ?? ''}${user?.nom?.[0] ?? ''}`.toUpperCase()
   const unread = user?.unread_messages_count ?? 0
 
+<<<<<<< HEAD
   const userId = user?.id ?? null
 
   useEffect(() => {
     if (!userId) return undefined
+=======
+  useEffect(() => {
+    if (!user) return undefined
+>>>>>>> 4d04360 (club workflow)
     let active = true
     api.get('/announcement')
       .then(({ data }) => active && setAnnouncement(data))
@@ -28,6 +37,7 @@ export default function AppHeader() {
     return () => {
       active = false
     }
+<<<<<<< HEAD
   }, [userId])
 
   useEffect(() => {
@@ -38,6 +48,9 @@ export default function AppHeader() {
     window.addEventListener('announcement:changed', onAnnouncementChanged)
     return () => window.removeEventListener('announcement:changed', onAnnouncementChanged)
   }, [])
+=======
+  }, [user])
+>>>>>>> 4d04360 (club workflow)
 
   const handleLogout = async () => {
     setLeaving(true)
@@ -66,6 +79,13 @@ export default function AppHeader() {
           <CalendarDays size={18} aria-hidden="true" />
           <span className="hide-small">Activités</span>
         </NavLink>
+<<<<<<< HEAD
+=======
+        <NavLink to="/clubs" className="button button-quiet nav-link" aria-label="Clubs">
+          <Users size={18} aria-hidden="true" />
+          <span className="hide-small">Clubs</span>
+        </NavLink>
+>>>>>>> 4d04360 (club workflow)
         {user?.is_administration && (
           <NavLink to="/administration" className="button button-quiet nav-link" aria-label="Gestion et contrôles">
             <Shield size={18} aria-hidden="true" />

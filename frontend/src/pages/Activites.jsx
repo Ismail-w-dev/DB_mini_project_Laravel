@@ -2,6 +2,10 @@ import { Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+<<<<<<< HEAD
+=======
+import AppHeader from '../components/AppHeader.jsx'
+>>>>>>> 4d04360 (club workflow)
 import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
@@ -141,6 +145,7 @@ export default function Activites() {
       notify(result.message)
       setModal(null)
       if (modal.mode !== 'decision') setFiltre('en_attente')
+<<<<<<< HEAD
       if (result.activite) {
         const updated = result.activite
         setData((prev) => {
@@ -162,6 +167,9 @@ export default function Activites() {
       } else {
         reload()
       }
+=======
+      reload()
+>>>>>>> 4d04360 (club workflow)
     } catch (e) {
       if (e.status === 409) {
         setModal(null)
@@ -182,6 +190,11 @@ export default function Activites() {
   const liste = data?.activites.filter((a) => !filtre || a.statut === filtre) ?? []
 
   return (
+<<<<<<< HEAD
+=======
+    <>
+      <AppHeader />
+>>>>>>> 4d04360 (club workflow)
       <main className="activites">
         <div className="act-heading">
           <h1>Activités</h1>
@@ -272,5 +285,9 @@ export default function Activites() {
           </Modal>
         )}
       </main>
+<<<<<<< HEAD
+=======
+    </>
+>>>>>>> 4d04360 (club workflow)
   )
 }

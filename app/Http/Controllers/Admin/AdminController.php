@@ -12,7 +12,10 @@ use App\Models\User;
 use App\Models\UserSanction;
 use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
+<<<<<<< HEAD
 use App\Support\DbSchema;
+=======
+>>>>>>> 4d04360 (club workflow)
 use App\Support\EmailMask;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -22,6 +25,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
+<<<<<<< HEAD
+=======
+use Illuminate\Support\Facades\Schema;
+>>>>>>> 4d04360 (club workflow)
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +44,7 @@ class AdminController extends Controller
     {
         $announcement = SiteAnnouncement::query()->current()->latest('id')->first();
 
+<<<<<<< HEAD
         $userStats = DB::table('users')
             ->selectRaw('count(*) as total, coalesce(sum(case when email_verified_at is null then 1 else 0 end), 0) as unverified')
             ->first();
@@ -52,6 +60,14 @@ class AdminController extends Controller
                 'users_unverified' => (int) ($userStats->unverified ?? 0),
                 'users_suspended' => (int) ($sanctionStats->get(UserSanction::TYPE_SUSPENSION) ?? 0),
                 'users_restricted' => (int) ($sanctionStats->get(UserSanction::TYPE_RESTRICTION) ?? 0),
+=======
+        return response()->json([
+            'kpis' => [
+                'users_total' => User::count(),
+                'users_unverified' => User::whereNull('email_verified_at')->count(),
+                'users_suspended' => UserSanction::active()->where('type', UserSanction::TYPE_SUSPENSION)->distinct()->count('user_id'),
+                'users_restricted' => UserSanction::active()->where('type', UserSanction::TYPE_RESTRICTION)->distinct()->count('user_id'),
+>>>>>>> 4d04360 (club workflow)
                 'clubs_sanctioned' => ClubSanction::active()->distinct()->count('club_id'),
                 'messages_sent' => AdminMessage::count(),
             ],
@@ -359,12 +375,17 @@ class AdminController extends Controller
 
     public function clubs(): JsonResponse
     {
+<<<<<<< HEAD
         if (! DbSchema::hasTable('club')) {
+=======
+        if (! Schema::hasTable('club')) {
+>>>>>>> 4d04360 (club workflow)
             return response()->json(['data' => []]);
         }
 
         $activeSanctions = ClubSanction::active()->latest('id')->get()->groupBy('club_id');
 
+<<<<<<< HEAD
         $clubRows = DB::table('club as c')
             ->leftJoin('users as u', 'u.id_utilisateur', '=', 'c.id_utilisateur')
             ->orderBy('c.nom')
@@ -419,6 +440,47 @@ class AdminController extends Controller
                 ])->values(),
             ];
         });
+=======
+        $clubs = DB::table('club as c')
+            ->leftJoin('users as u', 'u.id_utilisateur', '=', 'c.id_utilisateur')
+            ->orderBy('c.nom')
+            ->select(['c.id_club as id', 'c.nom', 'c.categorie', 'c.email_club', 'c.date_creation', 'u.prenom as parrain_prenom', 'u.nom as parrain_nom'])
+            ->get()
+            ->map(function ($club) use ($activeSanctions) {
+                $id = (int) $club->id;
+                $membres = Schema::hasTable('adherer')
+                    ? DB::table('adherer')->where('id_club', $id)->count()
+                    : 0;
+                $activites = Schema::hasTable('proposer')
+                    ? DB::table('proposer')->where('id_club', $id)->count()
+                    : 0;
+
+                $sanctions = $activeSanctions->get($id, collect());
+                $suspension = $sanctions->firstWhere('type', ClubSanction::TYPE_SUSPENSION);
+                $restrictions = $sanctions->where('type', ClubSanction::TYPE_RESTRICTION)->values();
+
+                return [
+                    'id' => $id,
+                    'nom' => $club->nom,
+                    'categorie' => $club->categorie,
+                    'email_club' => $club->email_club,
+                    'date_creation' => $club->date_creation,
+                    'parrain' => trim(($club->parrain_prenom ?? '').' '.($club->parrain_nom ?? '')) ?: null,
+                    'membres' => $membres,
+                    'activites' => $activites,
+                    'status' => $suspension ? 'suspended' : ($restrictions->isNotEmpty() ? 'restricted' : 'active'),
+                    'sanctions' => $sanctions->map(fn (ClubSanction $s) => [
+                        'id' => $s->id,
+                        'type' => $s->type,
+                        'capabilities' => $s->capabilities ?? [],
+                        'reason' => $s->reason,
+                        'expires_at' => $s->expires_at?->toIso8601String(),
+                        'permanent' => $s->expires_at === null,
+                        'created_at' => $s->created_at?->toIso8601String(),
+                    ])->values(),
+                ];
+            });
+>>>>>>> 4d04360 (club workflow)
 
         return response()->json(['data' => $clubs]);
     }
@@ -426,7 +488,11 @@ class AdminController extends Controller
     public function sanctionClub(Request $request, int $clubId): JsonResponse
     {
         $actor = $request->user();
+<<<<<<< HEAD
         $club = DbSchema::hasTable('club')
+=======
+        $club = Schema::hasTable('club')
+>>>>>>> 4d04360 (club workflow)
             ? DB::table('club')->where('id_club', $clubId)->first(['id_club', 'nom', 'id_utilisateur'])
             : null;
         abort_unless($club !== null, 404, 'Club introuvable.');
@@ -512,7 +578,11 @@ class AdminController extends Controller
                 'revoke_reason' => isset($data['reason']) ? trim($data['reason']) : null,
             ]);
 
+<<<<<<< HEAD
             $clubSponsor = DbSchema::hasTable('club')
+=======
+            $clubSponsor = Schema::hasTable('club')
+>>>>>>> 4d04360 (club workflow)
                 ? DB::table('club')->where('id_club', $sanction->club_id)->value('id_utilisateur')
                 : null;
             $leaders = $this->clubStakeholders($sanction->club_id, is_string($clubSponsor) ? $clubSponsor : null);
@@ -713,7 +783,11 @@ class AdminController extends Controller
             $ids[] = $sponsorId;
         }
 
+<<<<<<< HEAD
         if (DbSchema::hasTable('bureau') && DbSchema::hasTable('appartenir')) {
+=======
+        if (Schema::hasTable('bureau') && Schema::hasTable('appartenir')) {
+>>>>>>> 4d04360 (club workflow)
             $bureauIds = DB::table('appartenir as ap')
                 ->join('bureau as b', 'b.id_bureau', '=', 'ap.id_bureau')
                 ->where('b.id_club', $clubId)
@@ -721,7 +795,11 @@ class AdminController extends Controller
                 ->pluck('ap.id_utilisateur')
                 ->all();
             $ids = [...$ids, ...$bureauIds];
+<<<<<<< HEAD
         } elseif (DbSchema::hasTable('adherer')) {
+=======
+        } elseif (Schema::hasTable('adherer')) {
+>>>>>>> 4d04360 (club workflow)
             $ids = [...$ids, ...DB::table('adherer')->where('id_club', $clubId)->pluck('id_utilisateur')->all()];
         }
 

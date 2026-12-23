@@ -15,6 +15,7 @@ return [
     |
     */
 
+<<<<<<< HEAD
     'default' => env('CACHE_STORE', 'file'),
 
     /*
@@ -33,6 +34,9 @@ return [
         'redis', 'memcached', 'dynamodb' => env('CACHE_STORE'),
         default => 'database',
     }),
+=======
+    'default' => env('CACHE_STORE', 'database'),
+>>>>>>> 4d04360 (club workflow)
 
     /*
     |--------------------------------------------------------------------------

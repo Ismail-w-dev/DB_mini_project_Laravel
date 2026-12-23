@@ -23,7 +23,11 @@ final class EmailChange
         $token = Str::random(64);
         $expiresAt = now()->addMinutes(self::MINUTES);
 
+<<<<<<< HEAD
         self::cache()->put(self::key($user), [
+=======
+        Cache::put(self::key($user), [
+>>>>>>> 4d04360 (club workflow)
             'email' => $email,
             'token' => hash('sha256', $token),
             'expires_at' => $expiresAt->toIso8601String(),
@@ -37,7 +41,11 @@ final class EmailChange
      */
     public static function find(User $user, string $token): ?string
     {
+<<<<<<< HEAD
         $pending = self::cache()->get(self::key($user));
+=======
+        $pending = Cache::get(self::key($user));
+>>>>>>> 4d04360 (club workflow)
 
         return $pending && hash_equals($pending['token'], hash('sha256', $token)) ? $pending['email'] : null;
     }
@@ -49,7 +57,11 @@ final class EmailChange
      */
     public static function pendingFor(User $user): ?array
     {
+<<<<<<< HEAD
         $pending = self::cache()->get(self::key($user));
+=======
+        $pending = Cache::get(self::key($user));
+>>>>>>> 4d04360 (club workflow)
         if (! is_array($pending) || ! isset($pending['email'], $pending['expires_at'])) {
             return null;
         }
@@ -66,12 +78,16 @@ final class EmailChange
 
     public static function forget(User $user): void
     {
+<<<<<<< HEAD
         self::cache()->forget(self::key($user));
     }
 
     private static function cache(): \Illuminate\Contracts\Cache\Repository
     {
         return Cache::store((string) config('cache.persistent_store', config('cache.default')));
+=======
+        Cache::forget(self::key($user));
+>>>>>>> 4d04360 (club workflow)
     }
 
     private static function key(User $user): string

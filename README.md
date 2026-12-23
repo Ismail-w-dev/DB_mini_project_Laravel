@@ -17,7 +17,11 @@ Done:
 
 From the project brief, still to build:
 
+<<<<<<< HEAD
 - [ ] Clubs: create and manage, members and their fonctions
+=======
+
+>>>>>>> 4d04360 (club workflow)
 - [ ] Bureaux and mandats per academic year
 - [ ] Activity workflow: propose, submit, validate or refuse, carry out, archive, with the history of decisions
 - [ ] Global calendar of activities
@@ -127,6 +131,28 @@ alter table decider add constraint decider_statut_check
   check (statut_validation in ('validee','refusee'));
 ```
 
+<<<<<<< HEAD
+=======
+## Clubs, sponsors, members and bureaux
+
+A club is not an account: it is managed from the accounts of the people around it (`/clubs`, `/clubs/:id`, API `/api/clubs/...`). Rules live in `app/Services/Clubs/ClubAccess.php`.
+
+| Who | May |
+|---|---|
+| `administration`, `responsable_vie_estudiantine` | create clubs (choosing the sponsor), edit, change the sponsor, delete, manage members, bureau and mandates |
+| `marrain_parrain` | create a club (they become its sponsor); edit, manage members, bureau and mandates of the clubs they sponsor |
+| Student in the current bureau as Président, Vice-président or Secrétaire général | add and remove members |
+| Other members | read the club, its members and bureaux |
+
+- One bureau (`bureau` + `appartenir`) per club and academic year. "Ouvrir le mandat" opens the current year's mandate and closes any older active one; closed mandates are history and cannot be edited.
+- Only club members can sit on the bureau. Président, Vice-président, Secrétaire général and Trésorier have one holder each; other functions are free text.
+- A member in the active bureau must leave the bureau before leaving the club.
+- A club with activities or room bookings cannot be deleted.
+- The Administration's club sanctions apply: a suspended club cannot change anything, `recruit_members` blocks new members, `manage_bureau` blocks bureau changes (staff are not blocked). A `join_club` restriction on a student stops them being added.
+- Every change is written to the admin audit log (`club.*`).
+- Logos are not handled yet (no file storage in production).
+
+>>>>>>> 4d04360 (club workflow)
 ## Demo data
 
 ```bash

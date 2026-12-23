@@ -39,8 +39,15 @@ export default function Register() {
       password_confirmation: samePassword,
     },
     onSubmit: async (form) => {
+<<<<<<< HEAD
       await register({ ...form, email: form.email.trim(), apogee: form.apogee.trim() })
       notify('Bienvenue ! Votre compte étudiant a été créé.', 'success')
+=======
+      const clean = { ...form, prenom: form.prenom.trim(), nom: form.nom.trim(), email: form.email.trim(), apogee: form.apogee.trim() }
+      await register(clean)
+      // Showing the saved name lets the person spot a browser autofill mistake at once.
+      notify(`Bienvenue ${clean.prenom} ${clean.nom} ! Votre compte étudiant a été créé.`, 'success')
+>>>>>>> 4d04360 (club workflow)
     },
   })
 
@@ -52,8 +59,13 @@ export default function Register() {
       <form onSubmit={handleSubmit} noValidate>
         <Alert>{formError}</Alert>
         <div className="form-grid">
+<<<<<<< HEAD
           <TextField label="Prénom" autoComplete="given-name" maxLength={100} {...field('prenom')} />
           <TextField label="Nom" autoComplete="family-name" maxLength={100} {...field('nom')} />
+=======
+          <TextField label="Prénom" autoComplete="off" maxLength={100} {...field('prenom')} />
+          <TextField label="Nom" autoComplete="off" maxLength={100} {...field('nom')} />
+>>>>>>> 4d04360 (club workflow)
           <TextField label="Numéro Apogée" inputMode="numeric" autoComplete="off" maxLength={12} {...field('apogee')} />
           <SelectField label="Niveau" placeholder="Choisir" options={NIVEAUX} {...field('niveau')} />
         </div>
@@ -65,7 +77,11 @@ export default function Register() {
           hint="prenom.nom-etu@etu.univh2c.ma"
           {...field('email')}
         />
+<<<<<<< HEAD
         <TextField label="Téléphone" optional type="tel" autoComplete="tel" maxLength={20} {...field('tel')} />
+=======
+        <TextField label="Téléphone" optional type="tel" autoComplete="off" maxLength={20} {...field('tel')} />
+>>>>>>> 4d04360 (club workflow)
         <div>
           <PasswordField label="Mot de passe" autoComplete="new-password" maxLength={72} {...field('password')} />
           <PasswordRules value={values.password} />
