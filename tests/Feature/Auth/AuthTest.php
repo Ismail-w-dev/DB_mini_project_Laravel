@@ -71,6 +71,21 @@ class AuthTest extends TestCase
         $this->getJson('/api/user')->assertOk()->assertJsonPath('data.prenom', 'Salma');
     }
 
+<<<<<<< HEAD
+=======
+    public function test_each_account_keeps_the_name_it_was_registered_with(): void
+    {
+        $this->postJson('/api/register', $this->registration(['prenom' => 'Salma', 'nom' => 'Alaoui']))->assertCreated();
+        $this->postJson('/api/logout')->assertNoContent();
+        $this->postJson('/api/register', $this->registration([
+            'prenom' => 'Youssef', 'nom' => 'Bennani', 'email' => 'youssef.bennani-etu@etu.univh2c.ma', 'apogee' => '20123457',
+        ]))->assertCreated()->assertJsonPath('data.prenom', 'Youssef')->assertJsonPath('data.nom', 'Bennani');
+
+        $this->assertDatabaseHas('users', ['email' => 'salma.alaoui-etu@etu.univh2c.ma', 'prenom' => 'Salma', 'nom' => 'Alaoui']);
+        $this->assertDatabaseHas('users', ['email' => 'youssef.bennani-etu@etu.univh2c.ma', 'prenom' => 'Youssef', 'nom' => 'Bennani']);
+    }
+
+>>>>>>> 4d04360 (club workflow)
     public function test_public_sign_up_cannot_choose_a_role(): void
     {
         $this->postJson('/api/register', $this->registration(['role' => 'administration']))

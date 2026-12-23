@@ -31,7 +31,11 @@ ENV PORT=80 \
     APP_ENV=production \
     APP_DEBUG=false \
     LOG_CHANNEL=stderr \
+<<<<<<< HEAD
     CACHE_STORE=file \
+=======
+    CACHE_STORE=database \
+>>>>>>> 4d04360 (club workflow)
     SESSION_DRIVER=cookie \
     BCRYPT_ROUNDS=10 \
     QUEUE_CONNECTION=sync \

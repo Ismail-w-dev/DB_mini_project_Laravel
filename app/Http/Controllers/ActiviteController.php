@@ -10,18 +10,30 @@ use App\Models\User;
 use App\Services\Administration\CommunicationService;
 use App\Services\DashboardScope;
 use App\Services\DashboardService;
+<<<<<<< HEAD
 use App\Support\DbSchema;
+=======
+>>>>>>> 4d04360 (club workflow)
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+<<<<<<< HEAD
+=======
+use Illuminate\Support\Facades\Schema;
+>>>>>>> 4d04360 (club workflow)
 use Illuminate\Support\Str;
 
 class ActiviteController extends Controller
 {
+<<<<<<< HEAD
     private const DEFAULT_LIMIT = 200;
 
     private const MAX_LIMIT = 200;
+=======
+    /** @var array<string, bool> */
+    private array $generatedKeys = [];
+>>>>>>> 4d04360 (club workflow)
 
     public function __construct(private DashboardService $dashboard) {}
 
@@ -51,6 +63,7 @@ class ActiviteController extends Controller
 
     private function blocage(User $user, int $clubId): ?string
     {
+<<<<<<< HEAD
         return $this->blocagesParClub($user, [$clubId])[$clubId] ?? null;
     }
 
@@ -86,12 +99,27 @@ class ActiviteController extends Controller
         }
 
         return $result;
+=======
+        $action = SanctionCapability::ProposeActivity;
+        if ($user->hasRestriction($action)) {
+            return 'Votre compte ne peut pas proposer d’activité actuellement.';
+        }
+
+        foreach (ClubSanction::active()->where('club_id', $clubId)->get() as $sanction) {
+            if ($sanction->type === ClubSanction::TYPE_SUSPENSION || in_array($action->value, $sanction->capabilities ?? [], true)) {
+                return 'Une sanction empêche ce club de proposer une activité.';
+            }
+        }
+
+        return null;
+>>>>>>> 4d04360 (club workflow)
     }
 
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $scope = $this->dashboard->scopeFor($user);
+<<<<<<< HEAD
         $presides = $this->clubsPresides($user, $scope);
         $blocages = $this->blocagesParClub($user, array_keys($presides));
 
@@ -102,6 +130,15 @@ class ActiviteController extends Controller
 
         $hasAdeColumn = DbSchema::hasColumn('activite', 'id_ade');
         $hasParticiper = DbSchema::hasTable('participer');
+=======
+        $clubs = [];
+        foreach ($this->clubsPresides($user, $scope) as $id => $nom) {
+            $clubs[] = ['id' => $id, 'nom' => $nom, 'blocage' => $this->blocage($user, $id)];
+        }
+
+        $hasAdeColumn = Schema::hasColumn('activite', 'id_ade');
+        $hasParticiper = Schema::hasTable('participer');
+>>>>>>> 4d04360 (club workflow)
         $etudiant = $scope->type === DashboardScope::ETUDIANT;
 
         $query = DB::table('activite as a');
@@ -146,12 +183,15 @@ class ActiviteController extends Controller
             });
         }
 
+<<<<<<< HEAD
         $statutFilter = (string) $request->query('statut', '');
         $validStatuts = array_column(StatutActivite::cases(), 'value');
         if ($statutFilter !== '' && in_array($statutFilter, $validStatuts, true)) {
             $query->where('a.statut', $statutFilter);
         }
 
+=======
+>>>>>>> 4d04360 (club workflow)
         $columns = [
             'a.id_activite',
             'a.nom',
@@ -165,6 +205,7 @@ class ActiviteController extends Controller
         if ($hasAdeColumn) {
             $columns[] = 'a.id_ade';
         }
+<<<<<<< HEAD
         if (! $etudiant) {
             $columns[] = 'a.budget';
         }
@@ -182,6 +223,20 @@ class ActiviteController extends Controller
             $rows = $rows->slice(0, $limit)->values();
         }
 
+=======
+        $query->select($columns);
+
+        if (! $etudiant) {
+            $query->addSelect('a.budget');
+            $query->addSelect(['commentaire' => DB::table('decider')
+                ->select('commentaire')
+                ->whereColumn('id_activite', 'a.id_activite')
+                ->orderByDesc('date_decision')
+                ->limit(1)]);
+        }
+
+        $rows = $query->orderByDesc('a.date_activite')->orderByDesc('a.id_activite')->get();
+>>>>>>> 4d04360 (club workflow)
         $activityIds = $rows->pluck('id_activite')->map(fn ($id) => (int) $id)->all();
 
         $clubsByActivity = $activityIds === []
@@ -194,9 +249,12 @@ class ActiviteController extends Controller
                 ->groupBy(fn ($row) => (int) $row->id_activite);
 
         $roomsByActivity = $this->loadRoomsByActivity($activityIds);
+<<<<<<< HEAD
         $commentsByActivity = (! $etudiant && $activityIds !== [])
             ? $this->loadLatestCommentsByActivity($activityIds)
             : [];
+=======
+>>>>>>> 4d04360 (club workflow)
 
         $activites = [];
         foreach ($rows as $row) {
@@ -229,13 +287,21 @@ class ActiviteController extends Controller
                 'modifiable' => $row->statut === StatutActivite::EnAttente->value
                     && $nbClubs === 1
                     && $firstClubId !== null
+<<<<<<< HEAD
                     && isset($presides[$firstClubId])
                     && ($blocages[$firstClubId] ?? null) === null,
+=======
+                    && collect($clubs)->contains(fn ($c) => (int) $c['id'] === $firstClubId && ! $c['blocage']),
+>>>>>>> 4d04360 (club workflow)
             ];
 
             if (! $etudiant) {
                 $item['budget'] = $row->budget === null ? null : (float) $row->budget;
+<<<<<<< HEAD
                 $item['commentaire'] = $commentsByActivity[$id] ?? null;
+=======
+                $item['commentaire'] = $row->commentaire;
+>>>>>>> 4d04360 (club workflow)
             }
 
             $activites[] = $item;
@@ -245,11 +311,15 @@ class ActiviteController extends Controller
             'activites' => $activites,
             'clubs' => $clubs,
             'is_student' => $etudiant,
+<<<<<<< HEAD
             'has_more' => $hasMore,
+=======
+>>>>>>> 4d04360 (club workflow)
         ]);
     }
 
     /**
+<<<<<<< HEAD
      * Loads the latest decision comment per activity in a single batched query (avoids per-row correlated subquery).
      *
      * @param  list<int>  $activityIds
@@ -284,6 +354,8 @@ class ActiviteController extends Controller
     }
 
     /**
+=======
+>>>>>>> 4d04360 (club workflow)
      * Loads confirmed or pending booked rooms per activity in a single DB-portable query.
      *
      * @param  list<int>  $activityIds
@@ -291,7 +363,11 @@ class ActiviteController extends Controller
      */
     private function loadRoomsByActivity(array $activityIds): array
     {
+<<<<<<< HEAD
         if ($activityIds === [] || ! DbSchema::hasTable('reservation') || ! DbSchema::hasTable('porter_sur')) {
+=======
+        if ($activityIds === [] || ! Schema::hasTable('reservation') || ! Schema::hasTable('porter_sur')) {
+>>>>>>> 4d04360 (club workflow)
             return [];
         }
 
@@ -319,7 +395,11 @@ class ActiviteController extends Controller
     }
 
     /**
+<<<<<<< HEAD
      * @return array{data: array<string, mixed>, club_id: int, club_nom: string}
+=======
+     * @return array<string, mixed>
+>>>>>>> 4d04360 (club workflow)
      */
     private function proposition(Request $request): array
     {
@@ -351,6 +431,7 @@ class ActiviteController extends Controller
             ? trim((string) $validated['lieu'])
             : null;
 
+<<<<<<< HEAD
         unset($validated['id_club']);
 
         return [
@@ -358,11 +439,20 @@ class ActiviteController extends Controller
             'club_id' => $clubId,
             'club_nom' => $clubs[$clubId],
         ];
+=======
+        return $validated;
+>>>>>>> 4d04360 (club workflow)
     }
 
     public function store(Request $request): JsonResponse
     {
+<<<<<<< HEAD
         ['data' => $data, 'club_id' => $clubId, 'club_nom' => $clubNom] = $this->proposition($request);
+=======
+        $data = $this->proposition($request);
+        $clubId = (int) $data['id_club'];
+        unset($data['id_club']);
+>>>>>>> 4d04360 (club workflow)
         $data['statut'] = StatutActivite::EnAttente->value;
 
         $id = DB::transaction(function () use ($data, $clubId) {
@@ -372,6 +462,7 @@ class ActiviteController extends Controller
             return $id;
         });
 
+<<<<<<< HEAD
         return response()->json([
             'id' => $id,
             'message' => 'Proposition transmise.',
@@ -394,6 +485,9 @@ class ActiviteController extends Controller
                 'commentaire' => null,
             ],
         ], 201);
+=======
+        return response()->json(['id' => $id, 'message' => 'Proposition transmise.'], 201);
+>>>>>>> 4d04360 (club workflow)
     }
 
     private function enAttente(int $id): object
@@ -407,7 +501,13 @@ class ActiviteController extends Controller
 
     public function update(Request $request, int $id): JsonResponse
     {
+<<<<<<< HEAD
         ['data' => $data, 'club_id' => $clubId, 'club_nom' => $clubNom] = $this->proposition($request);
+=======
+        $data = $this->proposition($request);
+        $clubId = (int) $data['id_club'];
+        unset($data['id_club']);
+>>>>>>> 4d04360 (club workflow)
 
         DB::transaction(function () use ($id, $clubId, $data) {
             $this->enAttente($id);
@@ -416,6 +516,7 @@ class ActiviteController extends Controller
             DB::table('activite')->where('id_activite', $id)->update($data);
         });
 
+<<<<<<< HEAD
         return response()->json([
             'message' => 'Proposition modifiée.',
             'activite' => [
@@ -433,6 +534,9 @@ class ActiviteController extends Controller
                 'budget' => (float) $data['budget'],
             ],
         ]);
+=======
+        return response()->json(['message' => 'Proposition modifiée.']);
+>>>>>>> 4d04360 (club workflow)
     }
 
     public function decider(Request $request, int $id, CommunicationService $messages): JsonResponse
@@ -443,7 +547,11 @@ class ActiviteController extends Controller
             'commentaire' => ['required_if:statut,refusee', 'nullable', 'string', 'max:1000'],
         ], ['commentaire.required_if' => 'Précisez le motif du refus.']);
 
+<<<<<<< HEAD
         $hasAdeColumn = DbSchema::hasColumn('activite', 'id_ade');
+=======
+        $hasAdeColumn = Schema::hasColumn('activite', 'id_ade');
+>>>>>>> 4d04360 (club workflow)
 
         $activite = DB::transaction(function () use ($request, $data, $id, $hasAdeColumn) {
             $activite = $this->enAttente($id);
@@ -466,6 +574,7 @@ class ActiviteController extends Controller
         // Dispatch in-app message and deferred emails only after the decision transaction commits.
         $this->notifierOrganisateurs($messages, $request->user(), $activite, $data, $hasAdeColumn);
 
+<<<<<<< HEAD
         return response()->json([
             'message' => 'Décision enregistrée.',
             'activite' => [
@@ -475,6 +584,9 @@ class ActiviteController extends Controller
                 'modifiable' => false,
             ],
         ]);
+=======
+        return response()->json(['message' => 'Décision enregistrée.']);
+>>>>>>> 4d04360 (club workflow)
     }
 
     /**
@@ -505,7 +617,11 @@ class ActiviteController extends Controller
 
         $audienceLabel = 'Présidence des clubs organisateurs';
 
+<<<<<<< HEAD
         if ($ids === [] && $hasAdeColumn && $activite->id_ade !== null && DbSchema::hasTable('composer')) {
+=======
+        if ($ids === [] && $hasAdeColumn && $activite->id_ade !== null && Schema::hasTable('composer')) {
+>>>>>>> 4d04360 (club workflow)
             $ids = DB::table('composer')
                 ->where('id_ade', $activite->id_ade)
                 ->pluck('id_utilisateur')
@@ -541,7 +657,22 @@ class ActiviteController extends Controller
      */
     private function insertRow(string $table, string $key, array $row): int
     {
+<<<<<<< HEAD
         if (DbSchema::hasGeneratedKey($table, $key)) {
+=======
+        if (DB::getDriverName() !== 'pgsql') {
+            return (int) DB::table($table)->insertGetId($row, $key);
+        }
+
+        $this->generatedKeys[$table] ??= (bool) DB::scalar(
+            "select a.attidentity <> '' or d.adbin is not null
+             from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+             where a.attrelid = ?::regclass and a.attname = ?",
+            [$table, $key],
+        );
+
+        if ($this->generatedKeys[$table]) {
+>>>>>>> 4d04360 (club workflow)
             return (int) DB::table($table)->insertGetId($row, $key);
         }
 

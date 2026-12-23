@@ -2,6 +2,10 @@ import { CheckCheck, Inbox, Mail, MailCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+<<<<<<< HEAD
+=======
+import AppHeader from '../components/AppHeader.jsx'
+>>>>>>> 4d04360 (club workflow)
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
@@ -78,6 +82,11 @@ export default function Messages() {
   const unreadCount = items.filter((item) => !item.read_at).length
 
   return (
+<<<<<<< HEAD
+=======
+    <>
+      <AppHeader />
+>>>>>>> 4d04360 (club workflow)
       <div className="dash-page">
         <main className="account container">
           <div className="dash-top">
@@ -192,5 +201,9 @@ export default function Messages() {
           </div>
         </main>
       </div>
+<<<<<<< HEAD
+=======
+    </>
+>>>>>>> 4d04360 (club workflow)
   )
 }

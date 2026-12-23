@@ -13,9 +13,16 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react'
+<<<<<<< HEAD
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
+=======
+import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import Alert from '../components/Alert.jsx'
+import AppHeader from '../components/AppHeader.jsx'
+>>>>>>> 4d04360 (club workflow)
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
@@ -77,7 +84,10 @@ export default function Admin() {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+<<<<<<< HEAD
   const loadedRef = useRef(new Set())
+=======
+>>>>>>> 4d04360 (club workflow)
 
   // Filters
   const [userQuery, setUserQuery] = useState('')
@@ -118,18 +128,25 @@ export default function Admin() {
   const refreshClubs = useCallback(async () => {
     const { data } = await api.get('/admin/clubs')
     setClubs(data)
+<<<<<<< HEAD
     loadedRef.current.add('clubs')
+=======
+>>>>>>> 4d04360 (club workflow)
   }, [])
 
   const refreshMessages = useCallback(async () => {
     const { data } = await api.get('/admin/messages')
     setMessages(data)
+<<<<<<< HEAD
     loadedRef.current.add('messages')
+=======
+>>>>>>> 4d04360 (club workflow)
   }, [])
 
   const refreshLogs = useCallback(async () => {
     const { data } = await api.get('/admin/audit-logs')
     setLogs(data)
+<<<<<<< HEAD
     loadedRef.current.add('logs')
   }, [])
 
@@ -150,12 +167,35 @@ export default function Admin() {
 
     api.get('/admin/overview')
       .then((ov) => {
+=======
+  }, [])
+
+  // Everything except the filtered user table, loaded once.
+  useEffect(() => {
+    let ignore = false
+
+    Promise.all([
+      api.get('/admin/overview'),
+      api.get('/admin/clubs'),
+      api.get('/admin/messages'),
+      api.get('/admin/audit-logs'),
+      api.get('/admin/users/directory'),
+    ])
+      .then(([ov, cl, ms, lg, dir]) => {
+>>>>>>> 4d04360 (club workflow)
         if (ignore) return
         setOverview(ov)
         setComposeDraft((prev) => ({
           ...prev,
           sender_name: prev.sender_name || ov.sender_presets?.[0] || 'Administration — ENSET Mohammedia',
         }))
+<<<<<<< HEAD
+=======
+        setClubs(cl.data)
+        setMessages(ms.data)
+        setLogs(lg.data)
+        setDirectory(dir.data)
+>>>>>>> 4d04360 (club workflow)
         setError(null)
       })
       .catch((failure) => {
@@ -170,6 +210,7 @@ export default function Admin() {
     }
   }, [])
 
+<<<<<<< HEAD
   // Lazy-load secondary tab lists once when first visited to avoid bursting Supabase connections.
   useEffect(() => {
     let ignore = false
@@ -201,6 +242,10 @@ export default function Admin() {
   useEffect(() => {
     if (activeTab !== 'users' && !loadedRef.current.has('users')) return undefined
 
+=======
+  // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
+  useEffect(() => {
+>>>>>>> 4d04360 (club workflow)
     let ignore = false
     const timer = setTimeout(() => {
       const params = new URLSearchParams()
@@ -210,10 +255,14 @@ export default function Admin() {
 
       api.get(`/admin/users${params.toString() ? `?${params}` : ''}`)
         .then(({ data }) => {
+<<<<<<< HEAD
           if (!ignore) {
             setUsers(data)
             loadedRef.current.add('users')
           }
+=======
+          if (!ignore) setUsers(data)
+>>>>>>> 4d04360 (club workflow)
         })
         .catch((failure) => {
           if (!ignore) setError(failure.message)
@@ -224,7 +273,11 @@ export default function Admin() {
       ignore = true
       clearTimeout(timer)
     }
+<<<<<<< HEAD
   }, [activeTab, userQuery, roleFilter, statusFilter])
+=======
+  }, [userQuery, roleFilter, statusFilter])
+>>>>>>> 4d04360 (club workflow)
 
   const openComposerFor = (audienceType, targetId = '') => {
     setComposeDraft((prev) => ({
@@ -239,7 +292,11 @@ export default function Admin() {
     try {
       const { message } = await api.post(`/admin/users/${u.id}/verify-email`)
       notify(message, 'success')
+<<<<<<< HEAD
       await Promise.all([refreshOverview(), refreshUsers(), refreshIfLoaded('logs', refreshLogs)])
+=======
+      await Promise.all([refreshOverview(), refreshUsers(), refreshLogs()])
+>>>>>>> 4d04360 (club workflow)
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -249,7 +306,11 @@ export default function Admin() {
     try {
       const { message } = await api.post(`/admin/users/${u.id}/force-password-reset`)
       notify(message, 'info')
+<<<<<<< HEAD
       await refreshIfLoaded('logs', refreshLogs)
+=======
+      await refreshLogs()
+>>>>>>> 4d04360 (club workflow)
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -259,12 +320,16 @@ export default function Admin() {
     try {
       const { message } = await api.delete(`/admin/user-sanctions/${sanctionId}`)
       notify(message, 'success')
+<<<<<<< HEAD
       await Promise.all([
         refreshOverview(),
         refreshUsers(),
         refreshIfLoaded('messages', refreshMessages),
         refreshIfLoaded('logs', refreshLogs),
       ])
+=======
+      await Promise.all([refreshOverview(), refreshUsers(), refreshMessages(), refreshLogs()])
+>>>>>>> 4d04360 (club workflow)
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -274,12 +339,16 @@ export default function Admin() {
     try {
       const { message } = await api.delete(`/admin/club-sanctions/${sanctionId}`)
       notify(message, 'success')
+<<<<<<< HEAD
       await Promise.all([
         refreshOverview(),
         refreshClubs(),
         refreshIfLoaded('messages', refreshMessages),
         refreshIfLoaded('logs', refreshLogs),
       ])
+=======
+      await Promise.all([refreshOverview(), refreshClubs(), refreshMessages(), refreshLogs()])
+>>>>>>> 4d04360 (club workflow)
     } catch (failure) {
       notify(failure.message, 'error')
     }
@@ -289,6 +358,10 @@ export default function Admin() {
 
   return (
     <>
+<<<<<<< HEAD
+=======
+      <AppHeader />
+>>>>>>> 4d04360 (club workflow)
       <div className="dash-page">
         <main className="account container">
           <div className="dash-top">
@@ -590,7 +663,11 @@ export default function Admin() {
                     clubs={clubs}
                     onSent={async (msg) => {
                       notify(msg, 'success')
+<<<<<<< HEAD
                       await Promise.all([refreshOverview(), refreshMessages(), refreshIfLoaded('logs', refreshLogs)])
+=======
+                      await Promise.all([refreshOverview(), refreshMessages(), refreshLogs()])
+>>>>>>> 4d04360 (club workflow)
                     }}
                   />
 
@@ -679,6 +756,7 @@ export default function Admin() {
           onSaved={async (msg) => {
             setSanctionModal(null)
             notify(msg, 'success')
+<<<<<<< HEAD
             await Promise.all([
               refreshOverview(),
               refreshIfLoaded('users', refreshUsers),
@@ -686,6 +764,9 @@ export default function Admin() {
               refreshIfLoaded('messages', refreshMessages),
               refreshIfLoaded('logs', refreshLogs),
             ])
+=======
+            await Promise.all([refreshOverview(), refreshUsers(), refreshClubs(), refreshMessages(), refreshLogs()])
+>>>>>>> 4d04360 (club workflow)
           }}
         />
       )}
@@ -964,8 +1045,12 @@ function AnnouncementPanel({ current, onUpdated }) {
     setPending(true)
     setError(null)
     try {
+<<<<<<< HEAD
       const { message, data } = await api.post('/admin/announcement', { title, body, level })
       window.dispatchEvent(new CustomEvent('announcement:changed', { detail: data ?? null }))
+=======
+      const { message } = await api.post('/admin/announcement', { title, body, level })
+>>>>>>> 4d04360 (club workflow)
       await onUpdated(message)
     } catch (failure) {
       setError(failure.message)
@@ -980,7 +1065,10 @@ function AnnouncementPanel({ current, onUpdated }) {
       const { message } = await api.delete('/admin/announcement')
       setTitle('')
       setBody('')
+<<<<<<< HEAD
       window.dispatchEvent(new CustomEvent('announcement:changed', { detail: null }))
+=======
+>>>>>>> 4d04360 (club workflow)
       await onUpdated(message)
     } catch (failure) {
       setError(failure.message)

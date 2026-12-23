@@ -6,9 +6,15 @@ use App\Models\AdminMessage;
 use App\Models\AdminMessageRecipient;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
+<<<<<<< HEAD
 use App\Support\DbSchema;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+=======
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+>>>>>>> 4d04360 (club workflow)
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -191,7 +197,11 @@ class CommunicationService
      */
     private function resolveClubMembers(int $clubId): array
     {
+<<<<<<< HEAD
         if (! DbSchema::hasTable('club')) {
+=======
+        if (! Schema::hasTable('club')) {
+>>>>>>> 4d04360 (club workflow)
             return [new Collection, "Club #{$clubId}"];
         }
 
@@ -200,7 +210,11 @@ class CommunicationService
             return [new Collection, "Club #{$clubId}"];
         }
 
+<<<<<<< HEAD
         $memberIds = DbSchema::hasTable('adherer')
+=======
+        $memberIds = Schema::hasTable('adherer')
+>>>>>>> 4d04360 (club workflow)
             ? DB::table('adherer')->where('id_club', $clubId)->pluck('id_utilisateur')->all()
             : [];
 

@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+<<<<<<< HEAD
+=======
+import AppHeader from '../components/AppHeader.jsx'
+>>>>>>> 4d04360 (club workflow)
 import { DataTable } from '../components/Charts.jsx'
 import YearArches, { YearArchesSkeleton } from '../components/YearArches.jsx'
 import '../dashboard.css'
@@ -79,6 +83,11 @@ export default function Dashboard() {
   const View = data?.scope.type === 'etudiant' ? StudentView : ManagementView
 
   return (
+<<<<<<< HEAD
+=======
+    <>
+      <AppHeader />
+>>>>>>> 4d04360 (club workflow)
       <main className={loading && data ? 'dash is-loading' : 'dash'} aria-busy={loading}>
         {!data && loading && <DashboardSkeleton />}
 
@@ -126,6 +135,10 @@ export default function Dashboard() {
           />
         )}
       </main>
+<<<<<<< HEAD
+=======
+    </>
+>>>>>>> 4d04360 (club workflow)
   )
 }
 
