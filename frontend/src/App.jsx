@@ -6,6 +6,8 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
 import Activites from './pages/Activites.jsx'
 import Admin from './pages/Admin.jsx'
+import Club from './pages/Club.jsx'
+import Clubs from './pages/Clubs.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ConfirmEmailChange from './pages/ConfirmEmailChange.jsx'
@@ -43,6 +45,8 @@ export default function App() {
             <Route element={<AppLayout />}>
               <Route path="/tableau-de-bord" element={<Dashboard />} />
               <Route path="/activites" element={<Activites />} />
+              <Route path="/clubs" element={<Clubs />} />
+              <Route path="/clubs/:id" element={<Club />} />
               <Route path="/messagerie" element={<Messages />} />
               <Route path="/mon-espace" element={<Account />} />
               <Route element={<RequireAdministration />}>

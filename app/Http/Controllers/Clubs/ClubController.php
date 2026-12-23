@@ -1,0 +1,262 @@
+<?php
+
+namespace App\Http\Controllers\Clubs;
+
+use App\Models\ClubSanction;
+use App\Models\User;
+use App\Support\AnneeUniversitaire;
+use App\Support\TableKey;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class ClubController extends ClubBaseController
+{
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $clubRows = $this->access->visibleTo(DB::table('club as c'), $user)
+            ->leftJoin('users as u', 'u.id_utilisateur', '=', 'c.id_utilisateur')
+            ->orderBy('c.nom')
+            ->select(['c.id_club as id', 'c.nom', 'c.categorie', 'u.prenom', 'u.nom as parrain_nom'])
+            ->get();
+
+        $clubIds = $clubRows->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $membresByClub = $clubIds === []
+            ? collect()
+            : DB::table('adherer')
+                ->whereIn('id_club', $clubIds)
+                ->groupBy('id_club')
+                ->selectRaw('id_club, count(*) as total')
+                ->pluck('total', 'id_club');
+
+        $clubs = $clubRows->map(fn ($club) => [
+            'id' => (int) $club->id,
+            'nom' => $club->nom,
+            'categorie' => $club->categorie,
+            'parrain' => trim(($club->prenom ?? '').' '.($club->parrain_nom ?? '')) ?: null,
+            'membres' => (int) ($membresByClub->get((int) $club->id) ?? 0),
+        ]);
+
+        return response()->json([
+            'data' => $clubs,
+            'can_create' => $this->access->canCreate($user),
+            // Only staff choose a sponsor, so only they receive the list.
+            'sponsors' => $this->access->isStaff($user) ? $this->sponsors() : null,
+        ]);
+    }
+
+    public function show(Request $request, int $club): JsonResponse
+    {
+        $user = $request->user();
+        $row = $this->club($user, $club);
+        $abilities = $this->access->abilities($user, $row);
+        $current = AnneeUniversitaire::current();
+
+        $sponsor = $row->id_utilisateur === null
+            ? null
+            : DB::table('users as u')
+                ->leftJoin('marrain_parrain as m', 'm.id_utilisateur', '=', 'u.id_utilisateur')
+                ->where('u.id_utilisateur', $row->id_utilisateur)
+                ->first(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'u.email', 'm.departement']);
+
+        $memberCols = ['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.niveau', 'ad.date_adhesion'];
+        if ($abilities['manage_members']) {
+            $memberCols[] = 'u.email';
+            $memberCols[] = 'e.apogee';
+        }
+
+        $membres = DB::table('adherer as ad')
+            ->join('users as u', 'u.id_utilisateur', '=', 'ad.id_utilisateur')
+            ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
+            ->where('ad.id_club', $club)
+            ->orderBy('u.nom')->orderBy('u.prenom')
+            ->get($memberCols);
+
+        $bureaux = DB::table('bureau')->where('id_club', $club)->orderByDesc('date_debut_mandat')->orderByDesc('id_bureau')->get();
+        $postes = $bureaux->isEmpty()
+            ? collect()
+            : DB::table('appartenir as ap')
+                ->join('users as u', 'u.id_utilisateur', '=', 'ap.id_utilisateur')
+                ->whereIn('ap.id_bureau', $bureaux->pluck('id_bureau'))
+                ->orderBy('u.nom')
+                ->get(['ap.id_bureau', 'ap.fonction', 'u.id_utilisateur as id', 'u.prenom', 'u.nom'])
+                ->groupBy('id_bureau');
+
+        $mandats = $bureaux->map(function ($bureau) use ($postes, $current) {
+            $annee = AnneeUniversitaire::current(CarbonImmutable::parse($bureau->date_debut_mandat));
+
+            return [
+                'id' => (int) $bureau->id_bureau,
+                'annee' => $annee->label(),
+                'debut' => substr((string) $bureau->date_debut_mandat, 0, 10),
+                'fin' => $bureau->date_fin_mandat ? substr((string) $bureau->date_fin_mandat, 0, 10) : null,
+                'actif' => $bureau->statut_mandat === 'actif' && $annee->debut === $current->debut,
+                'membres' => $postes->get($bureau->id_bureau, collect())
+                    ->sortBy(fn ($poste) => $this->rank($poste->fonction))
+                    ->map(fn ($poste) => ['id' => $poste->id, 'prenom' => $poste->prenom, 'nom' => $poste->nom, 'fonction' => $poste->fonction])
+                    ->values(),
+            ];
+        });
+
+        return response()->json([
+            'club' => [
+                'id' => (int) $row->id_club,
+                'nom' => $row->nom,
+                'categorie' => $row->categorie,
+                'email_club' => $row->email_club,
+                'date_creation' => $row->date_creation ? substr((string) $row->date_creation, 0, 10) : null,
+            ],
+            'parrain' => $sponsor,
+            'membres' => $membres,
+            'mandats' => $mandats,
+            'annee_courante' => $current->label(),
+            'abilities' => $abilities,
+            'sanctions' => $this->access->sanctions($club)->map(fn (ClubSanction $s) => [
+                'type' => $s->type,
+                'reason' => $s->reason,
+                'expires_at' => $s->expires_at?->toIso8601String(),
+            ])->values(),
+            'sponsors' => $abilities['assign_sponsor'] ? $this->sponsors() : null,
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($this->access->canCreate($user), 403, 'Vous n’avez pas le droit de créer un club.');
+
+        $data = $this->validated($request);
+
+        // A sponsor who creates a club sponsors it; staff choose who does.
+        $sponsorId = $this->access->isStaff($user)
+            ? $this->validatedSponsor($request)
+            : $user->id_utilisateur;
+
+        return DB::transaction(function () use ($request, $data, $sponsorId) {
+            $this->assertUniqueName($data['nom']);
+
+            $id = TableKey::insert('club', 'id_club', [...$data, 'logo' => null, 'id_utilisateur' => $sponsorId]);
+            $this->record($request, 'club.created', (object) ['id_club' => $id, 'nom' => $data['nom']], ['sponsor' => $sponsorId]);
+
+            return response()->json(['message' => 'Club créé.', 'id' => $id], 201);
+        });
+    }
+
+    public function update(Request $request, int $club): JsonResponse
+    {
+        return $this->change($request, $club, 'edit', function (object $row) use ($request) {
+            $data = $this->validated($request);
+            $this->assertUniqueName($data['nom'], (int) $row->id_club);
+
+            DB::table('club')->where('id_club', $row->id_club)->update($data);
+            $this->record($request, 'club.updated', $row, $data);
+
+            return response()->json(['message' => 'Club mis à jour.']);
+        });
+    }
+
+    public function assignSponsor(Request $request, int $club): JsonResponse
+    {
+        return $this->change($request, $club, 'assign_sponsor', function (object $row) use ($request) {
+            $sponsorId = $this->validatedSponsor($request);
+
+            DB::table('club')->where('id_club', $row->id_club)->update(['id_utilisateur' => $sponsorId]);
+            $this->record($request, 'club.sponsor_assigned', $row, ['from' => $row->id_utilisateur, 'to' => $sponsorId]);
+
+            return response()->json(['message' => 'Marraine / parrain affecté.']);
+        });
+    }
+
+    /** Only a club without history of activities or bookings can be deleted. */
+    public function destroy(Request $request, int $club): JsonResponse
+    {
+        return $this->change($request, $club, 'delete', function (object $row) use ($request) {
+            $id = $row->id_club;
+            if (DB::table('proposer')->where('id_club', $id)->exists() || DB::table('effectuer')->where('id_club', $id)->exists()) {
+                throw ValidationException::withMessages([
+                    'club' => 'Ce club a des activités ou des réservations : il ne peut pas être supprimé.',
+                ]);
+            }
+
+            DB::table('appartenir')->whereIn('id_bureau', DB::table('bureau')->where('id_club', $id)->select('id_bureau'))->delete();
+            DB::table('bureau')->where('id_club', $id)->delete();
+            DB::table('adherer')->where('id_club', $id)->delete();
+            DB::table('club')->where('id_club', $id)->delete();
+            // The id may be given to a new club later: it must not inherit these measures.
+            ClubSanction::active()->where('club_id', $id)->update(['revoked_at' => now(), 'revoked_by' => $request->user()->id_utilisateur]);
+            $this->record($request, 'club.deleted', $row);
+
+            return response()->json(['message' => 'Club supprimé.']);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validated(Request $request): array
+    {
+        $request->merge([
+            'nom' => Str::squish((string) $request->input('nom')),
+            'categorie' => Str::squish((string) $request->input('categorie')),
+        ]);
+
+        return $request->validate([
+            'nom' => ['required', 'string', 'min:3', 'max:100', 'regex:/^[\p{L}\p{M}\p{N} \'’&.\-]+$/u'],
+            'categorie' => ['required', 'string', 'max:50', 'regex:/^[\p{L}\p{M} \'’\-]+$/u'],
+            'email_club' => ['required', 'email', 'max:150'],
+            'date_creation' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+        ], attributes: ['nom' => 'nom du club', 'categorie' => 'catégorie', 'email_club' => 'e-mail du club', 'date_creation' => 'date de création']);
+    }
+
+    private function validatedSponsor(Request $request): string
+    {
+        $id = (string) $request->input('id_parrain');
+        $valid = Str::isUuid($id) && DB::table('marrain_parrain as m')
+            ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
+            ->where('u.role', User::ROLE_MARRAIN_PARRAIN)
+            ->where('m.id_utilisateur', $id)
+            ->exists();
+
+        if (! $valid) {
+            throw ValidationException::withMessages(['id_parrain' => 'Choisissez une marraine ou un parrain.']);
+        }
+
+        return $id;
+    }
+
+    private function assertUniqueName(string $name, ?int $except = null): void
+    {
+        // Compared in PHP: the database's lower() does not fold accented capitals on every driver.
+        $wanted = mb_strtolower($name);
+        $taken = DB::table('club')
+            ->when($except !== null, fn (Builder $q) => $q->where('id_club', '!=', $except))
+            ->pluck('nom')
+            ->contains(fn (string $existing) => mb_strtolower($existing) === $wanted);
+
+        if ($taken) {
+            throw ValidationException::withMessages(['nom' => 'Un club porte déjà ce nom.']);
+        }
+    }
+
+    private function sponsors(): mixed
+    {
+        return DB::table('marrain_parrain as m')
+            ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
+            ->where('u.role', User::ROLE_MARRAIN_PARRAIN)
+            ->orderBy('u.nom')->orderBy('u.prenom')
+            ->get(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'm.departement']);
+    }
+
+    private function rank(?string $fonction): int
+    {
+        $rank = array_search($fonction, ClubMandateController::OFFICES, true);
+
+        return $rank === false ? count(ClubMandateController::OFFICES) : $rank;
+    }
+}
