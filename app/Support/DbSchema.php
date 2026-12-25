@@ -7,15 +7,21 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Caches PostgreSQL schema/catalog introspection so production requests do not hit
- * information_schema / pg_catalog on every HTTP call, while keeping SQLite tests dynamic.
+ * Caches PostgreSQL schema/catalog introspection in a single batched snapshot so cold containers
+ * pay at most one lightweight pg_catalog query instead of 6+ serial information_schema round-trips,
+ * while keeping SQLite tests dynamic.
  */
 final class DbSchema
 {
     private const TTL_SECONDS = 86400;
 
-    /** @var array<string, bool> */
-    private static array $memo = [];
+    /**
+     * @var array<string, array{tables: array<string, true>, columns: array<string, true>, genkeys: array<string, true>}>
+     */
+    private static array $snapshots = [];
+
+    /** @var array<string, ?string> */
+    private static array $foreignKeys = [];
 
     public static function hasTable(string $table): bool
     {
@@ -23,7 +29,7 @@ final class DbSchema
             return Schema::hasTable($table);
         }
 
-        return self::remember("table:{$table}", static fn () => Schema::hasTable($table));
+        return isset(self::snapshot()['tables'][$table]);
     }
 
     public static function hasColumn(string $table, string $column): bool
@@ -32,7 +38,7 @@ final class DbSchema
             return Schema::hasColumn($table, $column);
         }
 
-        return self::remember("column:{$table}.{$column}", static fn () => Schema::hasColumn($table, $column));
+        return isset(self::snapshot()['columns']["{$table}.{$column}"]);
     }
 
     public static function hasGeneratedKey(string $table, string $key): bool
@@ -41,33 +47,108 @@ final class DbSchema
             return true;
         }
 
-        return self::remember("genkey:{$table}.{$key}", static fn () => (bool) DB::scalar(
-            "select a.attidentity <> '' or d.adbin is not null
-             from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-             where a.attrelid = ?::regclass and a.attname = ?",
-            [$table, $key],
-        ));
+        return isset(self::snapshot()['genkeys']["{$table}.{$key}"]);
+    }
+
+    public static function referencedTable(string $table, string $column): ?string
+    {
+        $connection = DB::getDefaultConnection();
+        $memoKey = "{$connection}:{$table}.{$column}";
+
+        if (DB::getDriverName() === 'pgsql' && array_key_exists($memoKey, self::$foreignKeys)) {
+            return self::$foreignKeys[$memoKey];
+        }
+
+        $resolver = static function () use ($table, $column): string {
+            foreach (Schema::getForeignKeys($table) as $key) {
+                if ($key['columns'] === [$column]) {
+                    return $key['foreign_table'];
+                }
+            }
+
+            return '';
+        };
+
+        $value = DB::getDriverName() === 'pgsql'
+            ? Cache::store('file')->remember("db-schema:{$connection}:fk:{$table}.{$column}", self::TTL_SECONDS, $resolver)
+            : $resolver();
+
+        $resolved = $value === '' ? null : $value;
+
+        if (DB::getDriverName() === 'pgsql') {
+            self::$foreignKeys[$memoKey] = $resolved;
+        }
+
+        return $resolved;
+    }
+
+    public static function acteur(string $table, string $userId): ?string
+    {
+        $reference = self::referencedTable($table, 'id_utilisateur');
+        $accepte = $reference === null
+            || $reference === 'users'
+            || DB::table($reference)->where('id_utilisateur', $userId)->exists();
+
+        return $accepte ? $userId : null;
     }
 
     public static function clearMemo(): void
     {
-        self::$memo = [];
+        self::$snapshots = [];
+        self::$foreignKeys = [];
     }
 
     /**
-     * @param  callable(): bool  $resolver
+     * @return array{tables: array<string, true>, columns: array<string, true>, genkeys: array<string, true>}
      */
-    private static function remember(string $suffix, callable $resolver): bool
+    private static function snapshot(): array
     {
         $connection = DB::getDefaultConnection();
-        $cacheKey = "db-schema:{$connection}:{$suffix}";
 
-        if (array_key_exists($cacheKey, self::$memo)) {
-            return self::$memo[$cacheKey];
+        if (isset(self::$snapshots[$connection])) {
+            return self::$snapshots[$connection];
         }
 
-        $value = (bool) Cache::store('file')->remember($cacheKey, self::TTL_SECONDS, $resolver);
+        $cacheKey = "db-schema:{$connection}:snapshot:v1";
 
-        return self::$memo[$cacheKey] = $value;
+        $snapshot = Cache::store('file')->remember($cacheKey, self::TTL_SECONDS, static function (): array {
+            $rows = DB::select(<<<'SQL'
+                select c.relname as table_name,
+                       a.attname as column_name,
+                       (a.attidentity <> '' or d.adbin is not null) as has_generated_default
+                from pg_class c
+                join pg_namespace n on n.oid = c.relnamespace
+                left join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+                where n.nspname = 'public'
+                  and c.relkind in ('r', 'p', 'v', 'm', 'f')
+                SQL);
+
+            $tables = [];
+            $columns = [];
+            $genkeys = [];
+
+            foreach ($rows as $row) {
+                $table = (string) $row->table_name;
+                $tables[$table] = true;
+
+                if ($row->column_name !== null) {
+                    $colKey = "{$table}.{$row->column_name}";
+                    $columns[$colKey] = true;
+
+                    if ($row->has_generated_default === true || $row->has_generated_default === 't' || $row->has_generated_default === 1) {
+                        $genkeys[$colKey] = true;
+                    }
+                }
+            }
+
+            return [
+                'tables' => $tables,
+                'columns' => $columns,
+                'genkeys' => $genkeys,
+            ];
+        });
+
+        return self::$snapshots[$connection] = $snapshot;
     }
 }

@@ -56,8 +56,8 @@ class PasswordResetController extends Controller
                 EmailChange::forget($user);
                 event(new PasswordReset($user));
 
-                $alert = new AccountAlert($user->prenom, 'Votre mot de passe a été modifié',
-                    'Le mot de passe de votre compte vient d’être réinitialisé depuis un lien reçu par e-mail.');
+                $alert = new AccountAlert($user->prenom, __('Votre mot de passe a été modifié'),
+                    __('Le mot de passe de votre compte vient d’être réinitialisé depuis un lien reçu par e-mail.'));
                 defer(fn () => $user->notify($alert));
             },
         );

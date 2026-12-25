@@ -17,9 +17,11 @@ import {
   formatNumber,
   formatTimeRange,
   formatWeekday,
+  localToday,
   parseDay,
 } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
+import { t, tn } from '../lib/i18n.js'
 
 /* How an activity is drawn: solid when done, light when validated, dashed while it waits for a decision. */
 const KIND_OF_STATUT = { realisee: 'done', archivee: 'done', validee: 'planned', en_attente: 'waiting' }
@@ -35,27 +37,19 @@ const OVERRUN_TOLERANCE = 1.05
 const DECISIONS_SHOWN = 4
 const MAX_LINES = 24
 
-// The no-break space keeps a number and its noun on the same line.
-const plural = (count, one, many = `${one}s`) => `${formatNumber(count)}\u00a0${count > 1 ? many : one}`
 const sum = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0)
 const add = (counts) => counts.reduce((a, b) => a + b, 0)
 const countByKind = (rows) => KINDS.map((kind) => rows.filter((row) => row.kind === kind).length)
 
-/** Today as "2026-12-14", in local time. */
-function localToday() {
-  const now = new Date()
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
-}
-
 function inDays(date, today) {
   const days = Math.round((parseDay(date) - parseDay(today)) / 86_400_000)
-  if (days === 0) return 'aujourd’hui'
-  return days === 1 ? 'demain' : `dans ${days} jours`
+  if (days === 0) return t('aujourd’hui')
+  return days === 1 ? t('demain') : tn(days, 'dans {count} jour', 'dans {count} jours')
 }
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const pageLabel = user?.is_administration ? 'Espace Administration' : 'Tableau de bord'
+  const pageLabel = user?.is_administration ? t('Espace Administration') : t('Tableau de bord')
   usePageTitle(pageLabel)
   const [annee, setAnnee] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -87,7 +81,7 @@ export default function Dashboard() {
             <h1>{pageLabel}</h1>
             <Alert>{result.error}</Alert>
             <button type="button" className="button button-outline" onClick={() => setAttempt((n) => n + 1)}>
-              <RotateCw size={18} aria-hidden="true" /> Réessayer
+              <RotateCw size={18} aria-hidden="true" />{' '}{t('Réessayer')}
             </button>
           </div>
         )}
@@ -97,20 +91,20 @@ export default function Dashboard() {
           <div className="admin-quickbar">
             <div className="container admin-quickbar-inner">
               <span className="admin-quickbar-label">
-                <Shield size={16} aria-hidden="true" /> Contrôle administratif
+                <Shield size={16} aria-hidden="true" />{' '}{t('Contrôle administratif')}
               </span>
               <div className="admin-quickbar-links">
                 <Link to="/administration?tab=users" className="button button-outline button-sm">
-                  <Users size={15} aria-hidden="true" /> Utilisateurs &amp; sanctions
+                  <Users size={15} aria-hidden="true" />{' '}{t('Utilisateurs & sanctions')}
                 </Link>
                 <Link to="/administration?tab=clubs" className="button button-outline button-sm">
-                  <Building2 size={15} aria-hidden="true" /> Gouvernance clubs
+                  <Building2 size={15} aria-hidden="true" />{' '}{t('Gouvernance clubs')}
                 </Link>
                 <Link to="/administration?tab=messages" className="button button-primary button-sm">
-                  <Mail size={15} aria-hidden="true" /> Diffuser e-mail + message
+                  <Mail size={15} aria-hidden="true" />{' '}{t('Diffuser e-mail + message')}
                 </Link>
                 <Link to="/administration?tab=audit" className="button button-quiet button-sm">
-                  <ClipboardList size={15} aria-hidden="true" /> Annonce &amp; audit
+                  <ClipboardList size={15} aria-hidden="true" />{' '}{t('Annonce & audit')}
                 </Link>
               </div>
             </div>
@@ -132,7 +126,7 @@ export default function Dashboard() {
 function YearSelect({ annees, value, onChange }) {
   return (
     <div className="year-field">
-      <label htmlFor="annee">Année universitaire</label>
+      <label htmlFor="annee">{t('Année universitaire')}</label>
       <select id="annee" value={value} onChange={(event) => onChange(event.target.value)}>
         {annees.map((label) => <option key={label} value={label}>{label}</option>)}
       </select>
@@ -143,15 +137,15 @@ function YearSelect({ annees, value, onChange }) {
 function scopeText(scope, user) {
   switch (scope.type) {
     case 'global':
-      return `${ROLE_LABELS[user.role] ?? 'Vie étudiante'}, tous les clubs et l’ADE`
+      return t('{role}, tous les clubs et l’ADE', { role: t(ROLE_LABELS[user.role] ?? 'Vie étudiante') })
     case 'parrain':
       return scope.clubs.length
-        ? `Marraine ou parrain : ${scope.clubs.map((club) => club.nom).join(', ')}`
-        : 'Marraine ou parrain, aucun club pour le moment'
+        ? t('Marraine ou parrain : {clubs}', { clubs: scope.clubs.map((club) => club.nom).join(', ') })
+        : t('Marraine ou parrain, aucun club pour le moment')
     case 'bureau':
-      return scope.clubs.map((club) => `${club.nom}, ${club.fonction}`).join(' · ')
+      return scope.clubs.map((club) => `${club.nom}, ${t(club.fonction)}`).join(' · ')
     default:
-      return `Bonjour ${user.prenom}`
+      return t('Bonjour {prenom}', { prenom: user.prenom })
   }
 }
 
@@ -180,8 +174,8 @@ function YearHero({ scope, title, yearSelect, months, activities, month, onMonth
           </ul>
           <p aria-live="polite">
             {month
-              ? `${formatMonthLong(month)} : ${plural(chosen.length, 'activité')}${waiting > 0 ? `, dont ${waiting} en attente` : ''}`
-              : activities.length > 0 && 'Une ligne = une activité. Choisissez un mois pour filtrer.'}
+              ? `${formatMonthLong(month)} : ${tn(chosen.length, '{count} activité', '{count} activités')}${waiting > 0 ? t(', dont {nombre} en attente', { nombre: waiting }) : ''}`
+              : activities.length > 0 && t('Une ligne = une activité. Choisissez un mois pour filtrer.')}
           </p>
         </div>
       </div>
@@ -192,7 +186,7 @@ function YearHero({ scope, title, yearSelect, months, activities, month, onMonth
 function MonthReset({ month, onClear }) {
   if (!month) return null
   return (
-    <button type="button" className="month-reset" onClick={onClear} aria-label={`Retirer le filtre ${formatMonthLong(month)}`}>
+    <button type="button" className="month-reset" onClick={onClear} aria-label={t('Retirer le filtre {month}', { month: formatMonthLong(month) })}>
       {formatMonthLong(month)} <X size={16} aria-hidden="true" />
     </button>
   )
@@ -208,15 +202,20 @@ function managementHeadline({ waiting, planned, done, annee, today }) {
     if (waiting.length === 1) {
       const [only] = waiting
       return [
-        'Une activité attend une décision',
-        `${only.nom}, prévue le ${formatLongDay(only.date)}${first ? `, ${inDays(only.date, today)}` : ''}.${rooms ? ' La salle est aussi à confirmer.' : ''}`,
+        t('Une activité attend une décision'),
+        [
+          first
+            ? t('{nom}, prévue le {date}, {delai}.', { nom: only.nom, date: formatLongDay(only.date), delai: inDays(only.date, today) })
+            : t('{nom}, prévue le {date}.', { nom: only.nom, date: formatLongDay(only.date) }),
+          rooms > 0 && t('La salle est aussi à confirmer.'),
+        ].filter(Boolean).join(' '),
       ]
     }
     return [
-      `${waiting.length} activités attendent une décision`,
+      tn(waiting.length, '{count} activité attend une décision', '{count} activités attendent une décision'),
       [
-        first && `La plus proche, ${first.nom}, est prévue le ${formatLongDay(first.date)}, ${inDays(first.date, today)}.`,
-        rooms > 0 && `${plural(rooms, 'demande porte', 'demandes portent')} aussi sur une salle.`,
+        first && t('La plus proche, {nom}, est prévue le {date}, {delai}.', { nom: first.nom, date: formatLongDay(first.date), delai: inDays(first.date, today) }),
+        rooms > 0 && tn(rooms, '{count} demande porte aussi sur une salle.', '{count} demandes portent aussi sur une salle.'),
       ].filter(Boolean).join(' '),
     ]
   }
@@ -224,14 +223,14 @@ function managementHeadline({ waiting, planned, done, annee, today }) {
   const first = next(planned)
   if (first) {
     return [
-      'Aucune décision en attente',
-      `Prochaine activité : ${first.nom}, le ${formatLongDay(first.date)}, ${inDays(first.date, today)}.`,
+      t('Aucune décision en attente'),
+      t('Prochaine activité : {nom}, le {date}, {delai}.', { nom: first.nom, date: formatLongDay(first.date), delai: inDays(first.date, today) }),
     ]
   }
 
   return done.length > 0
-    ? [`${plural(done.length, 'activité réalisée', 'activités réalisées')} en ${annee}`, 'Aucune autre activité n’est prévue pour cette année.']
-    : [`Aucune activité en ${annee}`, 'Les activités proposées par les clubs apparaîtront ici.']
+    ? [tn(done.length, '{count} activité réalisée en {annee}', '{count} activités réalisées en {annee}', { annee }), t('Aucune autre activité n’est prévue pour cette année.')]
+    : [t('Aucune activité en {annee}', { annee }), t('Les activités proposées par les clubs apparaîtront ici.')]
 }
 
 /* Staff, sponsors and bureau members. */
@@ -254,7 +253,7 @@ function ManagementView({ data, user, yearSelect }) {
 
   const rooms = visible(data.salles_a_confirmer.map((r) => ({
     ...r,
-    nom: r.activite ?? 'Réservation sans activité',
+    nom: r.activite ?? t('Réservation sans activité'),
     lieu: r.espaces,
     salle_demandee: true,
   })))
@@ -275,13 +274,13 @@ function ManagementView({ data, user, yearSelect }) {
         onMonth={setMonth}
         today={today}
         legend={[
-          { kind: 'done', count: done.length, label: plural(done.length, 'réalisée') },
-          { kind: 'planned', count: planned.length, label: plural(planned.length, 'validée') },
-          { kind: 'waiting', count: waiting.length, label: `${waiting.length} en attente` },
+          { kind: 'done', count: done.length, label: tn(done.length, '{count} réalisée', '{count} réalisées') },
+          { kind: 'planned', count: planned.length, label: tn(planned.length, '{count} validée', '{count} validées') },
+          { kind: 'waiting', count: waiting.length, label: t('{nombre} en attente', { nombre: waiting.length }) },
         ]}
       >
         {lead}
-        {elsewhere > 0 && ` ${plural(elsewhere, 'demande concerne', 'demandes concernent')} une autre année universitaire.`}
+        {elsewhere > 0 && ` ${tn(elsewhere, '{count} demande concerne une autre année universitaire.', '{count} demandes concernent une autre année universitaire.')}`}
       </YearHero>
 
       <div className="container">
@@ -292,11 +291,11 @@ function ManagementView({ data, user, yearSelect }) {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filtrer par activité, club, salle…"
-              aria-label="Filtrer les listes"
+              placeholder={t('Filtrer par activité, club, salle…')}
+              aria-label={t('Filtrer les listes')}
             />
             {query && (
-              <button type="button" className="dash-search-clear" onClick={() => setQuery('')} aria-label="Effacer le filtre">
+              <button type="button" className="dash-search-clear" onClick={() => setQuery('')} aria-label={t('Effacer le filtre')}>
                 <X size={15} aria-hidden="true" />
               </button>
             )}
@@ -307,20 +306,20 @@ function ManagementView({ data, user, yearSelect }) {
         <div className="agenda">
           <div>
             <Agenda
-              title={user.role === 'responsable_vie_estudiantine' ? 'À décider' : 'En attente de décision'}
-              empty={filtered ? 'Aucune demande ne correspond à ce filtre.' : 'Aucune activité en attente de décision.'}
+              title={user.role === 'responsable_vie_estudiantine' ? t('À décider') : t('En attente de décision')}
+              empty={filtered ? t('Aucune demande ne correspond à ce filtre.') : t('Aucune activité en attente de décision.')}
             >
               {visible(waiting).map((a) => <AgendaRow key={a.id} activity={a} amount={a.budget} today={today} wide />)}
             </Agenda>
 
             {rooms.length > 0 && (
-              <Agenda title="Salles à confirmer">
+              <Agenda title={t('Salles à confirmer')}>
                 {rooms.map((r) => <AgendaRow key={r.id} activity={r} today={today} wide />)}
               </Agenda>
             )}
 
             {carriedOut.length > 0 && (
-              <Agenda title="Réalisées">
+              <Agenda title={t('Réalisées')}>
                 {carriedOut.map((a) => <AgendaRow key={a.id} activity={a} amount={a.cout_reel} today={today} wide />)}
               </Agenda>
             )}
@@ -328,16 +327,16 @@ function ManagementView({ data, user, yearSelect }) {
 
           <div>
             <Agenda
-              title="Au programme"
-              empty={filtered ? 'Aucune activité validée ne correspond à ce filtre.' : 'Aucune activité validée à venir.'}
+              title={t('Au programme')}
+              empty={filtered ? t('Aucune activité validée ne correspond à ce filtre.') : t('Aucune activité validée à venir.')}
             >
               {visible(planned).map((a) => <AgendaRow key={a.id} activity={a} today={today} />)}
             </Agenda>
 
             <section className="agenda-block">
-              <h2>Dernières décisions</h2>
+              <h2>{t('Dernières décisions')}</h2>
               {decisions.length === 0 ? (
-                <p className="agenda-empty">{needle ? 'Aucune décision ne correspond à ce filtre.' : 'Aucune décision pour le moment.'}</p>
+                <p className="agenda-empty">{needle ? t('Aucune décision ne correspond à ce filtre.') : t('Aucune décision pour le moment.')}</p>
               ) : (
                 <ul className="decisions">
                   {decisions.map((d) => (
@@ -394,10 +393,10 @@ function YearInLines({ data, activities }) {
   return (
     <section className="year-lines">
       <div className="container">
-        <h2>L’année {annee} en lignes</h2>
+        <h2>{t('L’année {annee} en lignes', { annee })}</h2>
         <div className="year-lines-grid">
           <section>
-            <h3>Budget</h3>
+            <h3>{t('Budget')}</h3>
             {add(money) > 0 && (
               <div className="money" aria-hidden="true">
                 {KINDS.map((kind, i) => money[i] > 0 && (
@@ -407,38 +406,38 @@ function YearInLines({ data, activities }) {
             )}
             <dl className="sums">
               <div className={over ? 'is-over' : undefined}>
-                <dt>Dépensé{expected > 0 && ` (prévu : ${formatMoney(expected)})`}</dt>
+                <dt>{expected > 0 ? t('Dépensé (prévu : {montant})', { montant: formatMoney(expected) }) : t('Dépensé')}</dt>
                 <dd>{formatMoney(spent)}</dd>
               </div>
-              <div><dt>Validé, pas encore réalisé</dt><dd>{formatMoney(money[1])}</dd></div>
-              <div><dt>Demandé, pas encore validé</dt><dd>{formatMoney(money[2])}</dd></div>
+              <div><dt>{t('Validé, pas encore réalisé')}</dt><dd>{formatMoney(money[1])}</dd></div>
+              <div><dt>{t('Demandé, pas encore validé')}</dt><dd>{formatMoney(money[2])}</dd></div>
             </dl>
           </section>
 
           {clubs.length > 0 && (
             <section>
-              <h3>Clubs, en activités</h3>
+              <h3>{t('Clubs, en activités')}</h3>
               <Tally rows={clubs} format={formatNumber} />
               <DataTable
-                caption={`Activités par club ${annee}`}
-                columns={['Club', 'Réalisées', 'Validées', 'En attente', 'Dépensé']}
+                caption={`${t('Activités par club')} ${annee}`}
+                columns={['Club', 'Réalisées', 'Validées', 'En attente', 'Dépensé'].map((label) => t(label))}
                 rows={clubs.map((club) => [club.name, ...club.counts, formatMoney(club.spent)])}
               />
             </section>
           )}
 
           <section>
-            <h3>Salles, en heures</h3>
+            <h3>{t('Salles, en heures')}</h3>
             {usedRooms.length > 0
               ? <Tally rows={usedRooms} format={formatHours} />
-              : <p className="agenda-empty">Aucune salle réservée en {annee}.</p>}
+              : <p className="agenda-empty">{t('Aucune salle réservée en {annee}.', { annee })}</p>}
             {usedRooms.length > 0 && unusedRooms.length > 0 && (
-              <p className="year-lines-note">Aucune demande pour {unusedRooms.map((room) => room.name).join(', ')}.</p>
+              <p className="year-lines-note">{t('Aucune demande pour {v2}.', { v2: unusedRooms.map((room) => room.name).join(', ') })}</p>
             )}
             {rooms.length > 0 && (
               <DataTable
-                caption={`Occupation des salles ${annee}`}
-                columns={['Salle', 'Places', 'Passées', 'À venir', 'Demandées']}
+                caption={`${t('Occupation des salles')} ${annee}`}
+                columns={['Salle', 'Places', 'Passées', 'À venir', 'Demandées'].map((label) => t(label))}
                 rows={rooms.map((room) => [room.name, room.capacity, ...room.counts.map(formatHours)])}
               />
             )}
@@ -447,14 +446,17 @@ function YearInLines({ data, activities }) {
 
         <div className="year-lines-end">
           <p>
-            {!oneClub && `${plural(kpis.clubs, 'club')}, `}
-            {plural(kpis.membres, 'membre')}, {plural(kpis.documents, 'document généré', 'documents générés')}.
-            {notDrawn.length > 0 && ` Activités non dessinées : ${notDrawn.map((row) => `${row.label.toLowerCase()} (${row.total})`).join(', ')}.`}
+            {[
+              !oneClub && tn(kpis.clubs, '{count} club', '{count} clubs'),
+              tn(kpis.membres, '{count} membre', '{count} membres'),
+              tn(kpis.documents, '{count} document généré', '{count} documents générés'),
+            ].filter(Boolean).join(t(', '))}.
+            {notDrawn.length > 0 && ` ${t('Activités non dessinées : {liste}.', { liste: notDrawn.map((row) => `${row.label.toLowerCase()} (${row.total})`).join(t(', ')) })}`}
           </p>
           <DataTable
-            label="Voir les activités par mois"
-            caption={`Activités par mois ${annee}`}
-            columns={['Mois', 'Réalisées', 'Validées', 'En attente']}
+            label={t('Voir les activités par mois')}
+            caption={`${t('Activités par mois')} ${annee}`}
+            columns={['Mois', 'Réalisées', 'Validées', 'En attente'].map((label) => t(label))}
             rows={data.mois.map((month) => [
               formatMonthLong(month),
               ...countByKind(activities.filter((activity) => activity.date.startsWith(month))),
@@ -486,7 +488,7 @@ function Tally({ rows, format }) {
           </li>
         ))}
       </ul>
-      {unit > 1 && <p className="year-lines-note">Une ligne = {format(unit)}.</p>}
+      {unit > 1 && <p className="year-lines-note">{t('Une ligne = {unit}.', { unit: format(unit) })}</p>}
     </>
   )
 }
@@ -509,7 +511,7 @@ function StudentView({ data, user, yearSelect }) {
         scope={scopeText(data.scope, user)}
         title={next
           ? <>{next.nom}, <span className="keep">{formatWeekday(next.date)} {formatLongDay(next.date)}</span></>
-          : 'Rien de prévu pour le moment'}
+          : t('Rien de prévu pour le moment')}
         yearSelect={yearSelect}
         months={data.mois}
         activities={[...past, ...comingThisYear]}
@@ -517,51 +519,51 @@ function StudentView({ data, user, yearSelect }) {
         onMonth={setMonth}
         today={today}
         legend={[
-          { kind: 'done', count: past.length, label: plural(past.length, 'participation') },
-          { kind: 'planned', count: comingThisYear.length, label: `${comingThisYear.length} à venir` },
+          { kind: 'done', count: past.length, label: tn(past.length, '{count} participation', '{count} participations') },
+          { kind: 'planned', count: comingThisYear.length, label: t('{nombre} à venir', { nombre: comingThisYear.length }) },
         ]}
       >
         {next
           ? `${[
-            `Votre prochaine activité, ${inDays(next.date, today)}`,
+            t('Votre prochaine activité, {delai}', { delai: inDays(next.date, today) }),
             formatTimeRange(next.heure_debut, next.heure_fin),
             next.lieu,
             next.clubs,
           ].filter(Boolean).join(', ')}.`
-          : 'Les prochaines activités validées de vos clubs apparaîtront ici.'}
+          : t('Les prochaines activités validées de vos clubs apparaîtront ici.')}
       </YearHero>
 
       <div className="container">
         <div className="agenda agenda-student">
           <div>
             <Agenda
-              title="À venir dans vos clubs"
-              empty={month ? 'Rien de prévu ce mois-ci.' : 'Aucune activité validée à venir dans vos clubs.'}
+              title={t('À venir dans vos clubs')}
+              empty={month ? t('Rien de prévu ce mois-ci.') : t('Aucune activité validée à venir dans vos clubs.')}
               action={<MonthReset month={month} onClear={() => setMonth(null)} />}
             >
               {visible(coming).map((a) => (
-                <AgendaRow key={a.id} activity={a} today={today} note={a.inscrit ? 'Inscription faite' : null} />
+                <AgendaRow key={a.id} activity={a} today={today} note={a.inscrit ? t('Inscription faite') : null} />
               ))}
             </Agenda>
             <Agenda
-              title="Vous y étiez"
-              empty={month ? 'Aucune participation ce mois-ci.' : `Aucune participation en ${data.annee}.`}
+              title={t('Vous y étiez')}
+              empty={month ? t('Aucune participation ce mois-ci.') : t('Aucune participation en {annee}.', { annee: data.annee })}
             >
               {visible(past).map((a) => <AgendaRow key={a.id} activity={a} today={today} />)}
             </Agenda>
           </div>
 
           <section className="agenda-block">
-            <h2>Vos clubs</h2>
+            <h2>{t('Vos clubs')}</h2>
             {data.mes_clubs.length === 0 ? (
-              <p className="agenda-empty">Vous n’êtes membre d’aucun club pour le moment.</p>
+              <p className="agenda-empty">{t('Vous n’êtes membre d’aucun club pour le moment.')}</p>
             ) : (
               <ul className="my-clubs">
                 {data.mes_clubs.map((club) => (
                   <li key={club.id}>
                     <h3>{club.nom}</h3>
-                    <p>{[club.categorie, plural(club.membres, 'membre')].filter(Boolean).join(', ')}</p>
-                    {club.date_adhesion && <p>Membre depuis {formatMonthLong(club.date_adhesion.slice(0, 7))}</p>}
+                    <p>{[club.categorie && t(club.categorie), tn(club.membres, '{count} membre', '{count} membres')].filter(Boolean).join(', ')}</p>
+                    {club.date_adhesion && <p>{t('Membre depuis {v2}', { v2: formatMonthLong(club.date_adhesion.slice(0, 7)) })}</p>}
                   </li>
                 ))}
               </ul>
@@ -597,11 +599,11 @@ function AgendaRow({ activity, amount, note, today, wide = false }) {
       <div>
         <p className="row-title">{nom}</p>
         {clubs && <p className="row-meta">{clubs}</p>}
-        {late && <p className="row-late">Date passée</p>}
+        {late && <p className="row-late">{t('Date passée')}</p>}
       </div>
       <div className="row-place row-meta">
         <p>{when}</p>
-        {lieu && <p>{lieu}{activity.salle_demandee && ', demandée'}</p>}
+        {lieu && <p>{lieu}{activity.salle_demandee && t(', demandée')}</p>}
       </div>
       {amount != null && <p className="row-aside">{formatMoney(amount)}</p>}
       {note && <p className="row-aside">{note}</p>}
@@ -613,7 +615,7 @@ function DashboardSkeleton() {
   return (
     <section className="year-hero" role="status">
       <div className="container">
-        <span className="sr-only">Chargement du tableau de bord…</span>
+        <span className="sr-only">{t('Chargement du tableau de bord…')}</span>
         <div className="year-top year-top-loading" aria-hidden="true" />
         <YearArchesSkeleton />
         <div className="year-key" aria-hidden="true" />

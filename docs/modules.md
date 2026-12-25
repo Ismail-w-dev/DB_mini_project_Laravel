@@ -1,0 +1,60 @@
+# Les modules ajoutés
+
+## Langues
+
+Le site est en français par défaut, et les pages publiques restent en français. Dans **Mon espace → Langue**, l’utilisateur choisit Français, English ou العربية. Toute l’interface change, avec l’affichage de droite à gauche pour l’arabe. Le choix est gardé dans `users.locale`, donc il suit le compte sur un autre appareil. Les comptes de démonstration gardent le choix dans le navigateur, jusqu’à la déconnexion, car leur mot de passe est public.
+
+Les noms de clubs, les titres d’activités et les descriptions sont des données saisies : ils restent dans leur langue d’origine.
+
+## Salles (`espace`, `reservation`, `porter_sur`, `effectuer`)
+
+| Requête | Rôle |
+|---|---|
+| GET /api/espaces?date= | Espaces, disponibilité et créneaux du jour |
+| GET /api/reservations | Demandes visibles par le compte connecté |
+| POST /api/reservations | Demander une ou plusieurs salles pour une activité |
+| POST /api/reservations/{id}/decision | Accepter ou refuser (administration, responsable) |
+| POST /api/reservations/{id}/annulation | Annuler (personnel avec motif, ou présidence de l’organisateur) |
+
+Deux créneaux se chevauchent si le début de l’un est avant la fin de l’autre et inversement. Deux demandes en attente peuvent viser le même créneau. Dès que l’une est acceptée, l’autre ne peut plus l’être (erreur 409). Les lignes de `espace` sont verrouillées avec `lockForUpdate()` pendant le contrôle, donc deux acceptations simultanées ne passent pas toutes les deux.
+
+Une demande est refusée si `espace.disponibilite` est faux ou si la restriction `book_room` touche l’étudiant ou son club. Refuser ou annuler une activité libère ses salles. Changer sa date ou son horaire annule la demande de salle, qu’il faut refaire.
+
+## Suite du cycle d’une activité
+
+`en_attente` → `validee` → `realisee` → `archivee`, avec `refusee` et `annulee` à côté.
+
+| Action | Qui | Condition |
+|---|---|---|
+| Soumettre à nouveau | Présidence de l’organisateur | Activité refusée |
+| Déclarer réalisée, avec `cout_reel` | Personnel ou présidence | Activité validée, date atteinte |
+| Archiver | Personnel | Activité réalisée |
+| Annuler, avec motif | Personnel ou présidence | Activité en attente ou validée |
+
+Une activité proposée par plusieurs clubs ne peut pas être modifiée par un seul président. Seul le personnel la gère.
+
+**Participation.** Un étudiant s’inscrit à une activité validée jusqu’au jour même. À partir de ce jour, l’organisateur décoche les absents. La table `participer` n’a pas de colonne de présence : après le pointage, elle ne garde que les présents, et le retrait des absents est tracé dans le journal d’audit.
+
+## Calendrier
+
+GET /api/calendrier?debut=&fin= avec les filtres `club`, `ade`, `espace` et `statut`. Tout compte connecté voit les activités validées, réalisées et archivées. Une salle acceptée pour une activité encore en attente apparaît comme « Salle réservée », sans le nom de l’activité.
+
+## ADE et trombinoscopes (`ade`, `composer`)
+
+Chaque utilisateur ajoute sa photo dans **Mon espace → Photo de profil**. Le navigateur la recadre en carré de 400 pixels, puis elle est enregistrée dans la table `user_photos`. Sans photo, les initiales s’affichent. Les photos des bureaux et de l’ADE sont visibles par tous les comptes connectés. Celles des simples membres suivent les droits d’accès au club. Les comptes de démonstration ne peuvent pas envoyer de photo.
+
+L’administration et le responsable créent l’ADE de l’année en cours et sa composition. Président, vice-président, secrétaire général et trésorier ont un seul titulaire. Une ADE d’une année passée n’est plus modifiable. La présidence de l’ADE en cours propose des activités et demande des salles comme un président de club.
+
+Les bureaux sont visibles par tous. Les simples membres d’un club ne sont visibles que par les personnes qui peuvent ouvrir ce club.
+
+## Documents (`document`, `pre_valider`)
+
+L’affiche, la liste et le rapport sont des pages A4 à imprimer ou à enregistrer en PDF depuis le navigateur. Elles sont construites à partir des données du moment, donc aucun fichier n’est stocké sur le serveur. `document` garde la trace du document créé.
+
+La restriction `generate_documents` bloque la création et l’ouverture des listes et des rapports. Un membre de l’ADE en cours donne un avis favorable ou défavorable sur les affiches des activités validées de son année. L’avis est consultatif. Il est écrit au début de `pre_valider.commentaire`, comme dans les données de démonstration.
+
+Si une clé étrangère de `reservation.id_utilisateur` ou `document.id_utilisateur` ne vise que la table `administration`, une action faite par un autre rôle laisse cette colonne vide. L’auteur reste dans le journal d’audit pour les réservations.
+
+## Tests
+
+`php vendor/bin/phpunit --filter "VieDesActivitesTest|LangueTest"` crée les tables en mémoire avec SQLite. La base partagée n’est pas touchée.

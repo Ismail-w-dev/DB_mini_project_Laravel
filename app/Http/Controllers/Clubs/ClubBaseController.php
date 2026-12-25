@@ -25,7 +25,7 @@ abstract class ClubBaseController extends Controller
             ->where('c.id_club', $id)
             ->when($lock, fn ($q) => $q->lockForUpdate())
             ->first(['c.*']);
-        abort_if($club === null, 404, 'Club introuvable.');
+        abort_if($club === null, 404, __('Club introuvable.'));
 
         return $club;
     }
@@ -43,7 +43,7 @@ abstract class ClubBaseController extends Controller
             abort_unless(
                 $this->access->abilities($request->user(), $club)[$ability],
                 403,
-                'Vous n’avez pas le droit de faire cette action sur ce club.',
+                __('Vous n’avez pas le droit de faire cette action sur ce club.'),
             );
 
             return $change($club);

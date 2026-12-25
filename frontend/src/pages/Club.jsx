@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarPlus, Pencil, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, FileText, Pencil, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
@@ -8,6 +8,7 @@ import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { formatDate } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
+import { t } from '../lib/i18n.js'
 import '../club.css'
 
 const OFFICES = ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier']
@@ -19,7 +20,7 @@ export default function Club() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [dialog, setDialog] = useState(null)
-  usePageTitle(data?.club.nom ?? 'Club')
+  usePageTitle(data?.club.nom ?? t('Club'))
 
   const load = useCallback(
     () => api.get(`/clubs/${id}`).then((result) => { setData(result); setError(null) }).catch((failure) => setError(failure.message)),
@@ -42,10 +43,10 @@ export default function Club() {
 
   if (error) {
     return (
-      <div className="dash-page"><main className="account container"><Alert>{error}</Alert><Link to="/clubs">Retour aux clubs</Link></main></div>
+      <div className="dash-page"><main className="account container"><Alert>{error}</Alert><Link to="/clubs">{t('Retour aux clubs')}</Link></main></div>
     )
   }
-  if (!data) return <div className="dash-page"><main className="account container"><p className="chart-empty">Chargement du club…</p></main></div>
+  if (!data) return <div className="dash-page"><main className="account container"><p className="chart-empty">{t('Chargement du club…')}</p></main></div>
 
   const { club, parrain, membres, mandats, abilities, sanctions, annee_courante: annee } = data
   const active = mandats.find((m) => m.actif)
@@ -63,58 +64,61 @@ export default function Club() {
     <>
       <div className="dash-page">
         <main className="account container">
-          <Link to="/clubs" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Clubs</Link>
+          <Link to="/clubs" className="back-link"><ArrowLeft size={16} aria-hidden="true" />{' '}{t('Clubs')}</Link>
           <div className="dash-top">
             <div>
               <h1>{club.nom}</h1>
               <p className="dash-scope">
-                <span className="scope-pill">{club.categorie}</span>
-                <span>Créé le {club.date_creation ? formatDate(club.date_creation) : '—'} · {club.email_club}</span>
+                <span className="scope-pill">{t(club.categorie)}</span>
+                <span>{t('Créé le')}{' '}{club.date_creation ? formatDate(club.date_creation) : '—'} · {club.email_club}</span>
               </p>
             </div>
             <div className="row-actions">
-              {abilities.edit && <button type="button" className="button button-outline" onClick={() => setDialog({ type: 'edit' })}><Pencil size={16} aria-hidden="true" /> Modifier</button>}
-              {abilities.delete && <button type="button" className="button button-danger-outline" onClick={() => setDialog({ type: 'delete' })}><Trash2 size={16} aria-hidden="true" /> Supprimer</button>}
+              {abilities.manage_members && (
+                <Link to={`/documents/clubs/${club.id}`} target="_blank" className="button button-outline"><FileText size={16} aria-hidden="true" /> {t('Rapport annuel')}</Link>
+              )}
+              {abilities.edit && <button type="button" className="button button-outline" onClick={() => setDialog({ type: 'edit' })}><Pencil size={16} aria-hidden="true" />{' '}{t('Modifier')}</button>}
+              {abilities.delete && <button type="button" className="button button-danger-outline" onClick={() => setDialog({ type: 'delete' })}><Trash2 size={16} aria-hidden="true" />{' '}{t('Supprimer')}</button>}
             </div>
           </div>
 
           {sanctions.map((s) => (
             <div className="dash-section" key={`${s.type}-${s.reason}`}>
-              <Alert>{s.type === 'suspension' ? 'Club suspendu' : 'Club restreint'} par l’administration : {s.reason}</Alert>
+              <Alert>{t(s.type === 'suspension' ? 'Club suspendu par l’administration : {motif}' : 'Club restreint par l’administration : {motif}', { motif: s.reason })}</Alert>
             </div>
           ))}
 
           <div className="club-grid dash-section">
-            <section className="panel" aria-label="Marraine ou parrain">
-              <header className="panel-header"><h2>Marraine / parrain</h2></header>
+            <section className="panel" aria-label={t('Marraine ou parrain')}>
+              <header className="panel-header"><h2>{t('Marraine / parrain')}</h2></header>
               {parrain ? (
                 <p className="club-person"><strong>{parrain.prenom} {parrain.nom}</strong><span>{parrain.departement ?? parrain.email}</span></p>
-              ) : <p className="chart-empty">Aucun parrain affecté.</p>}
+              ) : <p className="chart-empty">{t('Aucun parrain affecté.')}</p>}
               {abilities.assign_sponsor && (
                 <button type="button" className="button button-outline button-sm club-panel-action" onClick={() => setDialog({ type: 'sponsor' })}>
-                  Changer de marraine / parrain
+                  {t('Changer de marraine / parrain')}
                 </button>
               )}
             </section>
 
-            <section className="panel" aria-label="Bureau">
+            <section className="panel" aria-label={t('Bureau')}>
               <header className="panel-header panel-header-row">
-                <h2>Bureau {active ? active.annee : annee}</h2>
+                <h2>{t('Bureau')}{' '}{active ? active.annee : annee}</h2>
                 {abilities.manage_bureau && active && (
-                  <button type="button" className="link-button" onClick={() => setDialog({ type: 'close', mandat: active })}>Clôturer le mandat</button>
+                  <button type="button" className="link-button" onClick={() => setDialog({ type: 'close', mandat: active })}>{t('Clôturer le mandat')}</button>
                 )}
               </header>
               {active ? (
                 <>
-                  {active.membres.length === 0 && <p className="chart-empty">Bureau vide. Ajoutez des membres du club.</p>}
+                  {active.membres.length === 0 && <p className="chart-empty">{t('Bureau vide. Ajoutez des membres du club.')}</p>}
                   <ul className="club-rows">
                     {active.membres.map((m) => (
                       <li key={m.id}>
-                        <span><strong>{m.prenom} {m.nom}</strong><small>{m.fonction}</small></span>
+                        <span><strong>{m.prenom} {m.nom}</strong><small>{t(m.fonction)}</small></span>
                         {abilities.manage_bureau && (
                           <span className="row-actions">
-                            <button type="button" className="button button-quiet button-sm" onClick={() => setDialog({ type: 'office', mandat: active, member: m })} aria-label={`Modifier la fonction de ${m.prenom} ${m.nom}`}><Pencil size={15} aria-hidden="true" /></button>
-                            <button type="button" className="button button-quiet button-sm" onClick={() => act(() => api.delete(`/clubs/${club.id}/mandats/${active.id}/membres/${m.id}`))} aria-label={`Retirer ${m.prenom} ${m.nom} du bureau`}><UserMinus size={15} aria-hidden="true" /></button>
+                            <button type="button" className="button button-quiet button-sm" onClick={() => setDialog({ type: 'office', mandat: active, member: m })} aria-label={t('Modifier la fonction de {prenom} {nom}', { prenom: m.prenom, nom: m.nom })}><Pencil size={15} aria-hidden="true" /></button>
+                            <button type="button" className="button button-quiet button-sm" onClick={() => act(() => api.delete(`/clubs/${club.id}/mandats/${active.id}/membres/${m.id}`))} aria-label={t('Retirer {prenom} {nom} du bureau', { prenom: m.prenom, nom: m.nom })}><UserMinus size={15} aria-hidden="true" /></button>
                           </span>
                         )}
                       </li>
@@ -122,16 +126,16 @@ export default function Club() {
                   </ul>
                   {abilities.manage_bureau && (
                     <button type="button" className="button button-outline button-sm club-panel-action" onClick={() => setDialog({ type: 'office', mandat: active })}>
-                      <UserPlus size={16} aria-hidden="true" /> Ajouter au bureau
+                      <UserPlus size={16} aria-hidden="true" />{' '}{t('Ajouter au bureau')}
                     </button>
                   )}
                 </>
               ) : (
                 <>
-                  <p className="chart-empty">Aucun mandat ouvert pour {annee}.</p>
+                  <p className="chart-empty">{t('Aucun mandat ouvert pour {annee}.', { annee })}</p>
                   {abilities.manage_bureau && (
                     <button type="button" className="button button-primary button-sm club-panel-action" onClick={() => act(() => api.post(`/clubs/${club.id}/mandats`))}>
-                      <CalendarPlus size={16} aria-hidden="true" /> Ouvrir le mandat {annee}
+                      <CalendarPlus size={16} aria-hidden="true" />{' '}{t('Ouvrir le mandat {annee}', { annee })}
                     </button>
                   )}
                 </>
@@ -139,19 +143,19 @@ export default function Club() {
             </section>
           </div>
 
-          <section className="panel dash-section" aria-label="Membres">
+          <section className="panel dash-section" aria-label={t('Membres')}>
             <header className="panel-header panel-header-row">
-              <h2>Membres <span className="panel-count">{membres.length}</span></h2>
+              <h2>{t('Membres')}{' '}<span className="panel-count">{membres.length}</span></h2>
               {abilities.add_members && (
                 <button type="button" className="button button-primary button-sm" onClick={() => setDialog({ type: 'member' })}>
-                  <UserPlus size={16} aria-hidden="true" /> Ajouter un membre
+                  <UserPlus size={16} aria-hidden="true" />{' '}{t('Ajouter un membre')}
                 </button>
               )}
             </header>
-            {membres.length === 0 ? <p className="chart-empty">Aucun membre.</p> : (
+            {membres.length === 0 ? <p className="chart-empty">{t('Aucun membre.')}</p> : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
-                  <thead><tr><th>Nom</th><th>Niveau</th><th>Adhésion</th>{abilities.manage_members && <th className="num">Actions</th>}</tr></thead>
+                  <thead><tr><th>{t('Nom')}</th><th>{t('Niveau')}</th><th>{t('Adhésion')}</th>{abilities.manage_members && <th className="num">{t('Actions')}</th>}</tr></thead>
                   <tbody>
                     {membres.map((m) => (
                       <tr key={m.id}>
@@ -159,13 +163,13 @@ export default function Club() {
                           <p className="admin-cell-title">{m.prenom} {m.nom}</p>
                           {abilities.manage_members && <p className="admin-cell-sub">{m.apogee} · {m.email}</p>}
                         </td>
-                        <td>{m.niveau ?? '—'}</td>
+                        <td>{m.niveau ? t(m.niveau) : '—'}</td>
                         <td>{m.date_adhesion ? formatDate(m.date_adhesion) : '—'}</td>
                         {abilities.manage_members && (
                           <td className="num">
                             {inBureau.has(m.id)
-                              ? <span className="badge badge-neutral">Au bureau</span>
-                              : <button type="button" className="button button-quiet button-sm" onClick={() => setDialog({ type: 'remove', member: m })}><UserMinus size={15} aria-hidden="true" /> Retirer</button>}
+                              ? <span className="badge badge-neutral">{t('Au bureau')}</span>
+                              : <button type="button" className="button button-quiet button-sm" onClick={() => setDialog({ type: 'remove', member: m })}><UserMinus size={15} aria-hidden="true" />{' '}{t('Retirer')}</button>}
                           </td>
                         )}
                       </tr>
@@ -177,14 +181,14 @@ export default function Club() {
           </section>
 
           {history.length > 0 && (
-            <section className="panel dash-section" aria-label="Historique des mandats">
-              <header className="panel-header"><h2>Mandats précédents</h2><p>L’historique des bureaux n’est jamais modifié.</p></header>
+            <section className="panel dash-section" aria-label={t('Historique des mandats')}>
+              <header className="panel-header"><h2>{t('Mandats précédents')}</h2><p>{t('L’historique des bureaux n’est jamais modifié.')}</p></header>
               <ul className="club-history">
                 {history.map((m) => (
                   <li key={m.id}>
                     <h3>{m.annee}</h3>
-                    {m.membres.length === 0 ? <p className="chart-empty">Bureau non renseigné.</p> : (
-                      <p>{m.membres.map((p) => `${p.prenom} ${p.nom} (${p.fonction})`).join(' · ')}</p>
+                    {m.membres.length === 0 ? <p className="chart-empty">{t('Bureau non renseigné.')}</p> : (
+                      <p>{m.membres.map((p) => `${p.prenom} ${p.nom} (${t(p.fonction)})`).join(' · ')}</p>
                     )}
                   </li>
                 ))}
@@ -207,21 +211,21 @@ export default function Club() {
           onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await load() }} />
       )}
       {dialog?.type === 'remove' && (
-        <Confirm title="Retirer du club" confirm="Retirer" onClose={() => setDialog(null)}
+        <Confirm title={t('Retirer du club')} confirm={t('Retirer')} onClose={() => setDialog(null)}
           onConfirm={async () => { await removeMember(dialog.member); setDialog(null) }}>
-          {dialog.member.prenom} {dialog.member.nom} ne sera plus membre de {club.nom}.
+          {t('{prenom} {nom} ne sera plus membre de {nom2}.', { prenom: dialog.member.prenom, nom: dialog.member.nom, nom2: club.nom })}
         </Confirm>
       )}
       {dialog?.type === 'close' && (
-        <Confirm title={`Clôturer le mandat ${dialog.mandat.annee}`} confirm="Clôturer" onClose={() => setDialog(null)}
+        <Confirm title={t('Clôturer le mandat {annee}', { annee: dialog.mandat.annee })} confirm={t('Clôturer')} onClose={() => setDialog(null)}
           onConfirm={async () => { await act(() => api.post(`/clubs/${club.id}/mandats/${dialog.mandat.id}/cloture`)); setDialog(null) }}>
-          Le bureau ne pourra plus être modifié et ses membres perdront l’accès de gestion du club.
+          {t('Le bureau ne pourra plus être modifié et ses membres perdront l’accès de gestion du club.')}
         </Confirm>
       )}
       {dialog?.type === 'delete' && (
-        <Confirm title="Supprimer le club" confirm="Supprimer" danger onClose={() => setDialog(null)}
+        <Confirm title={t('Supprimer le club')} confirm={t('Supprimer')} danger onClose={() => setDialog(null)}
           onConfirm={async () => { await deleteClub(); setDialog(null) }}>
-          {club.nom}, ses membres et ses bureaux seront supprimés. Impossible si le club a des activités ou des réservations.
+          {t('{nom}, ses membres et ses bureaux seront supprimés. Impossible si le club a des activités ou des réservations.', { nom: club.nom })}
         </Confirm>
       )}
     </>
@@ -235,9 +239,9 @@ function Confirm({ title, confirm, danger, children, onConfirm, onClose }) {
       <div className="modal-actions">
         <button type="button" className={`button ${danger ? 'button-danger' : 'button-primary'} button-wide`} disabled={pending}
           onClick={async () => { setPending(true); await onConfirm(); setPending(false) }}>
-          {pending ? 'En cours…' : confirm}
+          {pending ? t('En cours…') : confirm}
         </button>
-        <button type="button" className="button button-quiet" onClick={onClose}>Annuler</button>
+        <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
       </div>
     </Modal>
   )
@@ -254,19 +258,19 @@ function SponsorDialog({ club, current, sponsors, onClose, onDone }) {
     } catch (failure) { setError(failure.message) }
   }
   return (
-    <Modal title="Marraine / parrain" description={`Qui parraine ${club.nom} ?`} onClose={onClose}>
+    <Modal title={t('Marraine / parrain')} description={t('Qui parraine {nom} ?', { nom: club.nom })} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <Alert>{error}</Alert>
         <div className="field">
-          <label htmlFor="sponsor">Marraine / parrain</label>
+          <label htmlFor="sponsor">{t('Marraine / parrain')}</label>
           <select id="sponsor" value={value} onChange={(e) => setValue(e.target.value)}>
-            <option value="" disabled>Choisir…</option>
+            <option value="" disabled>{t('Choisir…')}</option>
             {sponsors.map((s) => <option key={s.id} value={s.id}>{s.prenom} {s.nom}{s.departement ? ` — ${s.departement}` : ''}</option>)}
           </select>
         </div>
         <div className="modal-actions">
-          <button type="submit" className="button button-primary button-wide" disabled={!value || value === current}>Affecter</button>
-          <button type="button" className="button button-quiet" onClick={onClose}>Annuler</button>
+          <button type="submit" className="button button-primary button-wide" disabled={!value || value === current}>{t('Affecter')}</button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>
     </Modal>
@@ -302,23 +306,23 @@ function AddMemberDialog({ club, onClose, onAdded }) {
   }
 
   return (
-    <Modal title="Ajouter un membre" description="Cherchez un étudiant par nom, e-mail ou numéro Apogée (3 caractères au moins)." onClose={onClose}>
+    <Modal title={t('Ajouter un membre')} description={t('Cherchez un étudiant par nom, e-mail ou numéro Apogée (3 caractères au moins).')} onClose={onClose}>
       <div className="modal-form">
         <Alert>{error}</Alert>
         <div className="field">
-          <label htmlFor="member-search">Rechercher un étudiant</label>
+          <label htmlFor="member-search">{t('Rechercher un étudiant')}</label>
           <div className="club-search"><Search size={16} aria-hidden="true" /><input id="member-search" value={q} onChange={(e) => { setQ(e.target.value); setError(null) }} autoFocus /></div>
         </div>
         <ul className="club-rows">
           {shown.map((s) => (
             <li key={s.id}>
-              <span><strong>{s.prenom} {s.nom}</strong><small>{s.apogee} · {s.niveau ?? 'niveau non renseigné'}</small></span>
-              <button type="button" className="button button-outline button-sm" onClick={() => add(s)}><UserPlus size={15} aria-hidden="true" /> Ajouter</button>
+              <span><strong>{s.prenom} {s.nom}</strong><small>{s.apogee} · {s.niveau ?? t('niveau non renseigné')}</small></span>
+              <button type="button" className="button button-outline button-sm" onClick={() => add(s)}><UserPlus size={15} aria-hidden="true" />{' '}{t('Ajouter')}</button>
             </li>
           ))}
         </ul>
-        {q.trim().length >= 3 && shown.length === 0 && <p className="chart-empty">Aucun étudiant trouvé.</p>}
-        <button type="button" className="button button-quiet" onClick={onClose}>Fermer</button>
+        {q.trim().length >= 3 && shown.length === 0 && <p className="chart-empty">{t('Aucun étudiant trouvé.')}</p>}
+        <button type="button" className="button button-quiet" onClick={onClose}>{t('Fermer')}</button>
       </div>
     </Modal>
   )
@@ -339,25 +343,25 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
   }
 
   return (
-    <Modal title={member ? 'Modifier la fonction' : 'Ajouter au bureau'} description={`Mandat ${mandat.annee}. Seuls les membres du club peuvent siéger au bureau.`} onClose={onClose}>
+    <Modal title={member ? t('Modifier la fonction') : t('Ajouter au bureau')} description={t('Mandat {annee}. Seuls les membres du club peuvent siéger au bureau.', { annee: mandat.annee })} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <Alert>{error}</Alert>
         <div className="field">
-          <label htmlFor="office-member">Membre</label>
+          <label htmlFor="office-member">{t('Membre')}</label>
           <select id="office-member" value={userId} onChange={(e) => setUserId(e.target.value)} disabled={Boolean(member)}>
-            <option value="" disabled>Choisir…</option>
+            <option value="" disabled>{t('Choisir…')}</option>
             {members.map((m) => <option key={m.id} value={m.id}>{m.prenom} {m.nom}</option>)}
           </select>
         </div>
         <div className="field">
-          <label htmlFor="office-fonction">Fonction</label>
-          <input id="office-fonction" list="offices" value={fonction} onChange={(e) => setFonction(e.target.value)} maxLength={50} placeholder="Ex. Chargé de communication" />
-          <datalist id="offices">{OFFICES.filter((o) => !takenBy[o] || takenBy[o] === userId).map((o) => <option key={o} value={o} />)}</datalist>
-          <p className="field-hint">Président, vice-président, secrétaire général et trésorier ne peuvent avoir qu’un titulaire.</p>
+          <label htmlFor="office-fonction">{t('Fonction')}</label>
+          <input id="office-fonction" list="offices" value={fonction} onChange={(e) => setFonction(e.target.value)} maxLength={50} placeholder={t('Ex. Chargé de communication')} />
+          <datalist id="offices">{OFFICES.filter((o) => !takenBy[o] || takenBy[o] === userId).map((o) => <option key={o} value={o} label={t(o)} />)}</datalist>
+          <p className="field-hint">{t('Président, vice-président, secrétaire général et trésorier ne peuvent avoir qu’un titulaire.')}</p>
         </div>
         <div className="modal-actions">
-          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim()}>Enregistrer</button>
-          <button type="button" className="button button-quiet" onClick={onClose}>Annuler</button>
+          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim()}>{t('Enregistrer')}</button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>
     </Modal>

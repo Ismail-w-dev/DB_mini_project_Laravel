@@ -22,7 +22,11 @@ final class NameChangeCooldown
 
     public static function nextAllowedAt(User $user): ?CarbonImmutable
     {
-        $value = self::cache()->get(self::key($user));
+        return self::parseValue(self::cache()->get(self::key($user)));
+    }
+
+    public static function parseValue(mixed $value): ?CarbonImmutable
+    {
         if (! is_string($value)) {
             return null;
         }
@@ -37,12 +41,12 @@ final class NameChangeCooldown
         return self::nextAllowedAt($user) !== null;
     }
 
-    private static function cache(): \Illuminate\Contracts\Cache\Repository
+    public static function cache(): \Illuminate\Contracts\Cache\Repository
     {
         return Cache::store((string) config('cache.persistent_store', config('cache.default')));
     }
 
-    private static function key(User $user): string
+    public static function key(User $user): string
     {
         return 'name-change-cooldown:'.$user->getKey();
     }

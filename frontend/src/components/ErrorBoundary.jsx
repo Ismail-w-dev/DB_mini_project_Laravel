@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { t } from '../lib/i18n.js'
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -14,14 +15,14 @@ export default class ErrorBoundary extends Component {
     if (this.state.hasError) {
       return (
         <main className="not-found container" role="alert">
-          <h1>Une erreur est survenue</h1>
-          <p>L’affichage de cette page a été interrompu. Rechargez la page pour réessayer.</p>
+          <h1>{t('Une erreur est survenue')}</h1>
+          <p>{t('L’affichage de cette page a été interrompu. Rechargez la page pour réessayer.')}</p>
           <button
             type="button"
             className="button button-primary button-large"
             onClick={() => window.location.reload()}
           >
-            Recharger la page
+            {t('Recharger la page')}
           </button>
         </main>
       )

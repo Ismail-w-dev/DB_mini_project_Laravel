@@ -2,6 +2,7 @@ import { Download } from 'lucide-react'
 import { useState } from 'react'
 import { formatNumber, formatPercent } from '../lib/format.js'
 import { useElementWidth } from '../lib/useElementWidth.js'
+import { t } from '../lib/i18n.js'
 
 /*
  * Small SVG/HTML charts, no library. Each chart has a hover and focus tooltip, and its ChartCard
@@ -37,7 +38,7 @@ export function Legend({ items }) {
 }
 
 function exportCsv(caption, columns, rows) {
-  const escape = (cell) => `"${String(cell ?? '').replaceAll('"', '""')}"`
+  const escape = (cell) => `"${String(cell ?? '').replace(/[\u2068\u2069]/g, '').replaceAll('"', '""')}"`
   const lines = [columns.map(escape).join(';'), ...rows.map((row) => row.map(escape).join(';'))]
   const blob = new Blob([`\uFEFF${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
@@ -48,7 +49,7 @@ function exportCsv(caption, columns, rows) {
   URL.revokeObjectURL(url)
 }
 
-export function DataTable({ label = 'Voir les données', caption, columns, rows }) {
+export function DataTable({ label = t('Voir les données'), caption, columns, rows }) {
   return (
     <details className="data-table">
       <summary>
@@ -62,7 +63,7 @@ export function DataTable({ label = 'Voir les données', caption, columns, rows 
               exportCsv(caption, columns, rows)
             }}
           >
-            <Download size={14} aria-hidden="true" /> CSV
+            <Download size={14} aria-hidden="true" />{' '}CSV
           </button>
         )}
       </summary>
@@ -144,7 +145,7 @@ export function ColumnChart({ data, series, height = 232, formatValue = formatNu
 
   return (
     <div className="chart" ref={ref} onMouseLeave={() => setActive(null)}>
-      <svg width={width} height={height} role="img" aria-label={`${data.length} colonnes, voir les données pour le détail`}>
+      <svg width={width} height={height} role="img" aria-label={t('{count} colonnes, voir les données pour le détail', { count: data.length })}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line className={tick === 0 ? 'axis-base' : 'grid'} x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} />
@@ -294,8 +295,8 @@ export function SegmentedBar({ parts, emptyText }) {
           <Tooltip
             title={activePart.label}
             lines={[
-              { label: 'Activités', value: formatNumber(activePart.value) },
-              { label: 'Part', value: formatPercent(activePart.value / total) },
+              { label: t('Activités'), value: formatNumber(activePart.value) },
+              { label: t('Part'), value: formatPercent(activePart.value / total) },
             ]}
             style={{ left: '50%', top: 'calc(100% + 6px)' }}
           />

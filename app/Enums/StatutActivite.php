@@ -18,12 +18,12 @@ enum StatutActivite: string
     public function label(): string
     {
         return match ($this) {
-            self::EnAttente => 'En attente de validation',
-            self::Validee => 'Validée',
-            self::Refusee => 'Refusée',
-            self::Realisee => 'Réalisée',
-            self::Archivee => 'Archivée',
-            self::Annulee => 'Annulée',
+            self::EnAttente => __('En attente de validation'),
+            self::Validee => __('Validée'),
+            self::Refusee => __('Refusée'),
+            self::Realisee => __('Réalisée'),
+            self::Archivee => __('Archivée'),
+            self::Annulee => __('Annulée'),
         };
     }
 
@@ -33,7 +33,7 @@ enum StatutActivite: string
     public static function labelFor(?string $value): string
     {
         if ($value === null || $value === '') {
-            return 'Sans statut';
+            return __('Sans statut');
         }
 
         return self::tryFrom($value)?->label() ?? ucfirst(str_replace('_', ' ', $value));

@@ -14,6 +14,23 @@ class UserSanction extends Model
 
     public const TYPE_RESTRICTION = 'restriction';
 
+    /**
+     * Monotonic generation counter bumped whenever any UserSanction is saved or deleted,
+     * so request-level memoization on User models never serves stale sanctions.
+     */
+    public static int $cacheVersion = 0;
+
+    protected static function booted(): void
+    {
+        static::saved(static function (): void {
+            static::$cacheVersion++;
+        });
+
+        static::deleted(static function (): void {
+            static::$cacheVersion++;
+        });
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id_utilisateur');

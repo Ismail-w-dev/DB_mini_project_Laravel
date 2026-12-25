@@ -19,7 +19,9 @@ import Alert from '../components/Alert.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
+import { formatDateTime } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
+import { t, tn } from '../lib/i18n.js'
 
 const TABS = [
   { id: 'users', label: 'Utilisateurs & sanctions', icon: Users },
@@ -55,13 +57,32 @@ const ACTION_LABELS = {
   'communication.sent': 'Envoi e-mail + message interne',
   'announcement.published': 'Publication d’annonce officielle',
   'announcement.cleared': 'Retrait d’annonce officielle',
+  'club.created': 'Création de club',
+  'club.updated': 'Modification de club',
+  'club.deleted': 'Suppression de club',
+  'club.sponsor_assigned': 'Affectation de marraine / parrain',
+  'club.mandate_opened': 'Ouverture de mandat',
+  'club.mandate_closed': 'Clôture de mandat',
+  'club.bureau_member_set': 'Modification du bureau',
+  'club.bureau_member_removed': 'Retrait du bureau',
+  'club.member_added': 'Ajout de membre',
+  'club.member_removed': 'Retrait de membre',
+  'activite.realisee': 'Activité réalisée',
+  'activite.archivee': 'Activité archivée',
+  'activite.annulee': 'Activité annulée',
+  'activite.pointage': 'Pointage des présences',
+  'reservation.demandee': 'Demande de salle',
+  'reservation.acceptee': 'Réservation acceptée',
+  'reservation.refusee': 'Réservation refusée',
+  'reservation.annulee': 'Réservation annulée',
+  'ade.creee': 'Création de l’ADE',
+  'ade.modifiee': 'Modification de l’ADE',
+  'ade.membre_defini': 'Composition de l’ADE',
+  'ade.membre_retire': 'Retrait de l’ADE',
 }
 
-const formatDateTime = (iso) =>
-  iso ? new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '—'
-
 export default function Admin() {
-  usePageTitle('Administration')
+  usePageTitle(t('Administration'))
   const [searchParams, setSearchParams] = useSearchParams()
   const { notify } = useToast()
 
@@ -91,7 +112,7 @@ export default function Admin() {
   const [composeDraft, setComposeDraft] = useState({
     audience_type: 'all',
     audience_target: '',
-    sender_name: 'Administration — ENSET Mohammedia',
+    sender_name: t('Administration — ENSET Mohammedia'),
     category: 'officiel',
     subject: '',
     body: '',
@@ -102,7 +123,7 @@ export default function Admin() {
     setOverview(data)
     setComposeDraft((prev) => ({
       ...prev,
-      sender_name: prev.sender_name || data.sender_presets?.[0] || 'Administration — ENSET Mohammedia',
+      sender_name: prev.sender_name || data.sender_presets?.[0] || t('Administration — ENSET Mohammedia'),
     }))
   }, [])
 
@@ -154,7 +175,7 @@ export default function Admin() {
         setOverview(ov)
         setComposeDraft((prev) => ({
           ...prev,
-          sender_name: prev.sender_name || ov.sender_presets?.[0] || 'Administration — ENSET Mohammedia',
+          sender_name: prev.sender_name || ov.sender_presets?.[0] || t('Administration — ENSET Mohammedia'),
         }))
         setError(null)
       })
@@ -293,10 +314,10 @@ export default function Admin() {
         <main className="account container">
           <div className="dash-top">
             <div>
-              <h1>Centre d’administration</h1>
+              <h1>{t('Centre d’administration')}</h1>
               <p className="dash-scope">
-                <span className="scope-pill">Direction &amp; Administration ENSET</span>
-                <span>Contrôle des comptes, gouvernance des clubs, messagerie officielle et journal d’audit.</span>
+                <span className="scope-pill">{t('Direction & Administration ENSET')}</span>
+                <span>{t('Contrôle des comptes, gouvernance des clubs, messagerie officielle et journal d’audit.')}</span>
               </p>
             </div>
           </div>
@@ -304,36 +325,36 @@ export default function Admin() {
           {error && <div className="dash-section"><Alert>{error}</Alert></div>}
 
           {kpis && (
-            <section className="admin-kpis" aria-label="Indicateurs d’administration">
+            <section className="admin-kpis" aria-label={t('Indicateurs d’administration')}>
               <div className="admin-kpi">
-                <span>Comptes inscrits</span>
+                <span>{t('Comptes inscrits')}</span>
                 <strong>{kpis.users_total}</strong>
-                <small>{kpis.users_unverified} en attente de confirmation</small>
+                <small>{t('{users_unverified} en attente de confirmation', { users_unverified: kpis.users_unverified })}</small>
               </div>
               <div className={`admin-kpi${kpis.users_suspended > 0 ? ' is-alert' : ''}`}>
-                <span>Comptes suspendus</span>
+                <span>{t('Comptes suspendus')}</span>
                 <strong>{kpis.users_suspended}</strong>
-                <small>Accès bloqué</small>
+                <small>{t('Accès bloqué')}</small>
               </div>
               <div className={`admin-kpi${kpis.users_restricted > 0 ? ' is-warn' : ''}`}>
-                <span>Comptes restreints</span>
+                <span>{t('Comptes restreints')}</span>
                 <strong>{kpis.users_restricted}</strong>
-                <small>Restrictions ciblées</small>
+                <small>{t('Restrictions ciblées')}</small>
               </div>
               <div className={`admin-kpi${kpis.clubs_sanctioned > 0 ? ' is-warn' : ''}`}>
-                <span>Clubs sanctionnés</span>
+                <span>{t('Clubs sanctionnés')}</span>
                 <strong>{kpis.clubs_sanctioned}</strong>
-                <small>Suspendus ou restreints</small>
+                <small>{t('Suspendus ou restreints')}</small>
               </div>
               <div className="admin-kpi">
-                <span>Communications envoyées</span>
+                <span>{t('Communications envoyées')}</span>
                 <strong>{kpis.messages_sent}</strong>
-                <small>E-mail + messagerie interne</small>
+                <small>{t('E-mail + messagerie interne')}</small>
               </div>
             </section>
           )}
 
-          <nav className="admin-tabs" role="tablist" aria-label="Sections d’administration">
+          <nav className="admin-tabs" role="tablist" aria-label={t('Sections d’administration')}>
             {TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -344,17 +365,17 @@ export default function Admin() {
                 onClick={() => setTab(id)}
               >
                 <Icon size={16} aria-hidden="true" />
-                <span>{label}</span>
+                <span>{t(label)}</span>
               </button>
             ))}
           </nav>
 
           {loading && !overview ? (
-            <div className="panel dash-section"><p className="chart-empty">Chargement du centre d’administration…</p></div>
+            <div className="panel dash-section"><p className="chart-empty">{t('Chargement du centre d’administration…')}</p></div>
           ) : (
             <div className="dash-section">
               {activeTab === 'users' && (
-                <section className="panel" aria-label="Gestion des utilisateurs">
+                <section className="panel" aria-label={t('Gestion des utilisateurs')}>
                   <div className="admin-filter-bar">
                     <div className="dash-search">
                       <Search size={16} aria-hidden="true" />
@@ -362,35 +383,35 @@ export default function Admin() {
                         type="search"
                         value={userQuery}
                         onChange={(e) => setUserQuery(e.target.value)}
-                        placeholder="Rechercher par nom, e-mail ou Apogée…"
-                        aria-label="Rechercher un utilisateur"
+                        placeholder={t('Rechercher par nom, e-mail ou Apogée…')}
+                        aria-label={t('Rechercher un utilisateur')}
                       />
                     </div>
                     <select
                       className="admin-select"
                       value={roleFilter}
                       onChange={(e) => setRoleFilter(e.target.value)}
-                      aria-label="Filtrer par rôle"
+                      aria-label={t('Filtrer par rôle')}
                     >
-                      <option value="">Tous les rôles</option>
+                      <option value="">{t('Tous les rôles')}</option>
                       {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                        <option key={key} value={key}>{label}</option>
+                        <option key={key} value={key}>{t(label)}</option>
                       ))}
                     </select>
                     <select
                       className="admin-select"
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
-                      aria-label="Filtrer par statut"
+                      aria-label={t('Filtrer par statut')}
                     >
-                      <option value="all">Tous les statuts</option>
-                      <option value="active">Actifs</option>
-                      <option value="suspended">Suspendus</option>
-                      <option value="restricted">Restreints</option>
-                      <option value="unverified">E-mail non confirmé</option>
+                      <option value="all">{t('Tous les statuts')}</option>
+                      <option value="active">{t('Actifs')}</option>
+                      <option value="suspended">{t('Suspendus')}</option>
+                      <option value="restricted">{t('Restreints')}</option>
+                      <option value="unverified">{t('E-mail non confirmé')}</option>
                     </select>
                     <button type="button" className="button button-primary button-sm" onClick={() => openComposerFor('all')}>
-                      <Send size={15} aria-hidden="true" /> Diffuser à tous
+                      <Send size={15} aria-hidden="true" />{' '}{t('Diffuser à tous')}
                     </button>
                   </div>
 
@@ -398,44 +419,44 @@ export default function Admin() {
                     <table className="admin-table">
                       <thead>
                         <tr>
-                          <th>Utilisateur</th>
-                          <th>Rôle</th>
-                          <th>Statut &amp; mesures actives</th>
-                          <th className="num">Actions</th>
+                          <th>{t('Utilisateur')}</th>
+                          <th>{t('Rôle')}</th>
+                          <th>{t('Statut & mesures actives')}</th>
+                          <th className="num">{t('Actions')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {users.length === 0 ? (
-                          <tr><td colSpan="4" className="chart-empty">Aucun utilisateur ne correspond à ces critères.</td></tr>
+                          <tr><td colSpan="4" className="chart-empty">{t('Aucun utilisateur ne correspond à ces critères.')}</td></tr>
                         ) : users.map((u) => (
                           <tr key={u.id}>
                             <td>
                               <p className="admin-cell-title">{u.prenom} {u.nom}</p>
                               <p className="admin-cell-sub">
                                 {u.email}
-                                {u.apogee ? ` · Apogée ${u.apogee}` : ''}
-                                {u.niveau ? ` · ${u.niveau}` : ''}
+                                {u.apogee ? ` · ${t('Apogée')} ${u.apogee}` : ''}
+                                {u.niveau ? ` · ${t(u.niveau)}` : ''}
                               </p>
                             </td>
                             <td>
-                              <span className="badge badge-neutral">{ROLE_LABELS[u.role] ?? u.role}</span>
-                              {!u.email_verified && <span className="badge badge-warn">Non confirmé</span>}
+                              <span className="badge badge-neutral">{t(ROLE_LABELS[u.role] ?? u.role)}</span>
+                              {!u.email_verified && <span className="badge badge-warn">{t('Non confirmé')}</span>}
                             </td>
                             <td>
                               {u.sanctions.length === 0 ? (
-                                <span className="badge badge-success">Actif</span>
+                                <span className="badge badge-success">{t('Actif')}</span>
                               ) : (
                                 <div className="sanction-chips">
                                   {u.sanctions.map((s) => (
                                     <div key={s.id} className="sanction-pill">
                                       <span className={`badge ${s.type === 'suspension' ? 'badge-error' : 'badge-warn'}`}>
-                                        {s.type === 'suspension' ? 'Suspendu' : 'Restreint'}
-                                        {s.permanent ? ' (permanent)' : ` jusqu’au ${formatDateTime(s.expires_at)}`}
+                                        {t(s.type === 'suspension' ? 'Suspendu' : 'Restreint')}{' '}
+                                        {s.permanent ? t('(permanent)') : t('jusqu’au {date}', { date: formatDateTime(s.expires_at) })}
                                       </span>
                                       <small>{s.reason}</small>
                                       {s.capabilities.length > 0 && (
                                         <small className="sanction-caps">
-                                          Restrictions : {s.capabilities.join(', ')}
+                                          {t('Restrictions : {v2}', { v2: s.capabilities.join(', ') })}
                                         </small>
                                       )}
                                       <button
@@ -443,7 +464,7 @@ export default function Admin() {
                                         className="link-button"
                                         onClick={() => handleRevokeUserSanction(s.id)}
                                       >
-                                        <RotateCcw size={13} aria-hidden="true" /> Lever la mesure
+                                        <RotateCcw size={13} aria-hidden="true" />{' '}{t('Lever la mesure')}
                                       </button>
                                     </div>
                                   ))}
@@ -456,9 +477,9 @@ export default function Admin() {
                                   type="button"
                                   className="button button-quiet button-sm"
                                   onClick={() => openComposerFor('user', u.id)}
-                                  title="Envoyer un e-mail et un message interne"
+                                  title={t('Envoyer un e-mail et un message interne')}
                                 >
-                                  <Mail size={15} aria-hidden="true" /> Contacter
+                                  <Mail size={15} aria-hidden="true" />{' '}{t('Contacter')}
                                 </button>
                                 {!u.email_verified && (
                                   <button
@@ -466,7 +487,7 @@ export default function Admin() {
                                     className="button button-outline button-sm"
                                     onClick={() => handleVerifyEmail(u)}
                                   >
-                                    <CheckCircle2 size={15} aria-hidden="true" /> Vérifier
+                                    <CheckCircle2 size={15} aria-hidden="true" />{' '}{t('Vérifier')}
                                   </button>
                                 )}
                                 {!u.is_demo && (
@@ -474,9 +495,9 @@ export default function Admin() {
                                     type="button"
                                     className="button button-quiet button-sm"
                                     onClick={() => handleForceReset(u)}
-                                    title="Envoyer un lien de réinitialisation (15 min)"
+                                    title={t('Envoyer un lien de réinitialisation (15 min)')}
                                   >
-                                    <KeyRound size={15} aria-hidden="true" /> MDP
+                                    <KeyRound size={15} aria-hidden="true" />{' '}{t('MDP')}
                                   </button>
                                 )}
                                 {u.role !== 'administration' && (
@@ -485,7 +506,7 @@ export default function Admin() {
                                     className="button button-danger-outline button-sm"
                                     onClick={() => setSanctionModal({ kind: 'user', target: u })}
                                   >
-                                    <Ban size={15} aria-hidden="true" /> Sanctionner
+                                    <Ban size={15} aria-hidden="true" />{' '}{t('Sanctionner')}
                                   </button>
                                 )}
                               </div>
@@ -499,55 +520,55 @@ export default function Admin() {
               )}
 
               {activeTab === 'clubs' && (
-                <section className="panel" aria-label="Gouvernance des clubs">
+                <section className="panel" aria-label={t('Gouvernance des clubs')}>
                   <header className="panel-header">
-                    <h2>Clubs et mesures de gouvernance</h2>
-                    <p>Suspendez temporairement ou définitivement un club, ou restreignez des actions précises (propositions d’activités, réservations, recrutement…).</p>
+                    <h2>{t('Clubs et mesures de gouvernance')}</h2>
+                    <p>{t('Suspendez temporairement ou définitivement un club, ou restreignez des actions précises (propositions d’activités, réservations, recrutement…).')}</p>
                   </header>
                   <div className="admin-table-wrap">
                     <table className="admin-table">
                       <thead>
                         <tr>
-                          <th>Club</th>
-                          <th>Parrain &amp; activité</th>
-                          <th>Statut &amp; mesures</th>
-                          <th className="num">Actions</th>
+                          <th>{t('Club')}</th>
+                          <th>{t('Parrain & activité')}</th>
+                          <th>{t('Statut & mesures')}</th>
+                          <th className="num">{t('Actions')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {clubs.length === 0 ? (
-                          <tr><td colSpan="4" className="chart-empty">Aucun club enregistré.</td></tr>
+                          <tr><td colSpan="4" className="chart-empty">{t('Aucun club enregistré.')}</td></tr>
                         ) : clubs.map((club) => (
                           <tr key={club.id}>
                             <td>
                               <p className="admin-cell-title">{club.nom}</p>
-                              <p className="admin-cell-sub">{club.categorie ?? 'Club'} {club.email_club ? `· ${club.email_club}` : ''}</p>
+                              <p className="admin-cell-sub">{t(club.categorie ?? 'Club')} {club.email_club ? `· ${club.email_club}` : ''}</p>
                             </td>
                             <td>
-                              <p className="admin-cell-title">{club.parrain ?? 'Sans parrain'}</p>
-                              <p className="admin-cell-sub">{club.membres} membres · {club.activites} activités</p>
+                              <p className="admin-cell-title">{club.parrain ?? t('Sans parrain')}</p>
+                              <p className="admin-cell-sub">{tn(club.membres, '{count} membre', '{count} membres')} · {tn(club.activites, '{count} activité', '{count} activités')}</p>
                             </td>
                             <td>
                               {club.sanctions.length === 0 ? (
-                                <span className="badge badge-success">Actif</span>
+                                <span className="badge badge-success">{t('Actif')}</span>
                               ) : (
                                 <div className="sanction-chips">
                                   {club.sanctions.map((s) => (
                                     <div key={s.id} className="sanction-pill">
                                       <span className={`badge ${s.type === 'suspension' ? 'badge-error' : 'badge-warn'}`}>
-                                        {s.type === 'suspension' ? 'Club suspendu' : 'Club restreint'}
-                                        {s.permanent ? ' (permanent)' : ` jusqu’au ${formatDateTime(s.expires_at)}`}
+                                        {t(s.type === 'suspension' ? 'Club suspendu' : 'Club restreint')}{' '}
+                                        {s.permanent ? t('(permanent)') : t('jusqu’au {date}', { date: formatDateTime(s.expires_at) })}
                                       </span>
                                       <small>{s.reason}</small>
                                       {s.capabilities.length > 0 && (
-                                        <small className="sanction-caps">Restrictions : {s.capabilities.join(', ')}</small>
+                                        <small className="sanction-caps">{t('Restrictions : {v2}', { v2: s.capabilities.join(', ') })}</small>
                                       )}
                                       <button
                                         type="button"
                                         className="link-button"
                                         onClick={() => handleRevokeClubSanction(s.id)}
                                       >
-                                        <RotateCcw size={13} aria-hidden="true" /> Lever la mesure
+                                        <RotateCcw size={13} aria-hidden="true" />{' '}{t('Lever la mesure')}
                                       </button>
                                     </div>
                                   ))}
@@ -561,14 +582,14 @@ export default function Admin() {
                                   className="button button-quiet button-sm"
                                   onClick={() => openComposerFor('club', club.id)}
                                 >
-                                  <Mail size={15} aria-hidden="true" /> Contacter
+                                  <Mail size={15} aria-hidden="true" />{' '}{t('Contacter')}
                                 </button>
                                 <button
                                   type="button"
                                   className="button button-danger-outline button-sm"
                                   onClick={() => setSanctionModal({ kind: 'club', target: club })}
                                 >
-                                  <ShieldAlert size={15} aria-hidden="true" /> Sanctionner
+                                  <ShieldAlert size={15} aria-hidden="true" />{' '}{t('Sanctionner')}
                                 </button>
                               </div>
                             </td>
@@ -594,13 +615,13 @@ export default function Admin() {
                     }}
                   />
 
-                  <section className="panel" aria-label="Historique des communications">
+                  <section className="panel" aria-label={t('Historique des communications')}>
                     <header className="panel-header">
-                      <h2>Historique des envois</h2>
-                      <p>Suivi des messages déposés dans l’application et transmis par e-mail.</p>
+                      <h2>{t('Historique des envois')}</h2>
+                      <p>{t('Suivi des messages déposés dans l’application et transmis par e-mail.')}</p>
                     </header>
                     {messages.length === 0 ? (
-                      <p className="chart-empty">Aucune communication envoyée pour le moment.</p>
+                      <p className="chart-empty">{t('Aucune communication envoyée pour le moment.')}</p>
                     ) : (
                       <ul className="item-list">
                         {messages.map((m) => (
@@ -608,11 +629,11 @@ export default function Admin() {
                             <div className="item-body">
                               <div className="details-row-head">
                                 <p className="item-title">{m.subject}</p>
-                                <span className="badge badge-neutral">{m.read_count} / {m.recipients_count} lus</span>
+                                <span className="badge badge-neutral">{t('{read_count} / {recipients_count} lus', { read_count: m.read_count, recipients_count: m.recipients_count })}</span>
                               </div>
                               <p className="item-meta">
-                                <span><strong>Expéditeur :</strong> {m.sender_name}</span>
-                                <span><strong>Cible :</strong> {m.audience_label}</span>
+                                <span><strong>{t('Expéditeur :')}</strong> {m.sender_name}</span>
+                                <span><strong>{t('Cible :')}</strong> {m.audience_label}</span>
                                 <span>{formatDateTime(m.created_at)}</span>
                               </p>
                               <p className="item-comment">{m.body.slice(0, 160)}{m.body.length > 160 ? '…' : ''}</p>
@@ -635,28 +656,28 @@ export default function Admin() {
                     }}
                   />
 
-                  <section className="panel" aria-label="Journal d’audit administratif">
+                  <section className="panel" aria-label={t('Journal d’audit administratif')}>
                     <header className="panel-header">
-                      <h2>Journal d’audit</h2>
-                      <p>Historique immuable des décisions et actions de l’administration.</p>
+                      <h2>{t('Journal d’audit')}</h2>
+                      <p>{t('Historique immuable des décisions et actions de l’administration.')}</p>
                     </header>
                     {logs.length === 0 ? (
-                      <p className="chart-empty">Aucune entrée enregistrée pour le moment.</p>
+                      <p className="chart-empty">{t('Aucune entrée enregistrée pour le moment.')}</p>
                     ) : (
                       <ul className="item-list">
                         {logs.map((log) => (
                           <li key={log.id} className="item">
                             <div className="item-body">
                               <div className="details-row-head">
-                                <p className="item-title">{ACTION_LABELS[log.action] ?? log.action}</p>
+                                <p className="item-title">{t(ACTION_LABELS[log.action] ?? log.action)}</p>
                                 {log.target_label && <span className="badge badge-neutral">{log.target_label}</span>}
                               </div>
                               <p className="item-meta">
-                                <span>Par {log.actor}</span>
+                                <span>{t('Par {actor}', { actor: log.actor })}</span>
                                 <span>{formatDateTime(log.created_at)}</span>
-                                {log.ip_address && <span>IP {log.ip_address}</span>}
+                                {log.ip_address && <span>{t('IP {ip_address}', { ip_address: log.ip_address })}</span>}
                               </p>
-                              {log.metadata?.reason && <p className="item-comment">Motif : {log.metadata.reason}</p>}
+                              {log.metadata?.reason && <p className="item-comment">{t('Motif : {reason}', { reason: log.metadata.reason })}</p>}
                             </div>
                           </li>
                         ))}
@@ -708,11 +729,11 @@ function SanctionModal({ kind, target, capabilities, onClose, onSaved }) {
   const submit = async (event) => {
     event.preventDefault()
     if (reason.trim().length < 5) {
-      setError('Indiquez un motif administratif clair (au moins 5 caractères).')
+      setError(t('Indiquez un motif administratif clair (au moins 5 caractères).'))
       return
     }
     if (type === 'restriction' && selectedCaps.length === 0) {
-      setError('Sélectionnez au moins une action à restreindre.')
+      setError(t('Sélectionnez au moins une action à restreindre.'))
       return
     }
     setPending(true)
@@ -740,24 +761,24 @@ function SanctionModal({ kind, target, capabilities, onClose, onSaved }) {
   return (
     <Modal
       open
-      title={kind === 'user' ? `Mesure sur le compte — ${label}` : `Mesure sur le club — ${label}`}
-      description="L’utilisateur (ou le bureau du club) sera automatiquement notifié par e-mail et dans la messagerie interne."
+      title={t(kind === 'user' ? 'Mesure sur le compte — {nom}' : 'Mesure sur le club — {nom}', { nom: label })}
+      description={t('L’utilisateur (ou le bureau du club) sera automatiquement notifié par e-mail et dans la messagerie interne.')}
       onClose={onClose}
     >
       <form className="modal-form" onSubmit={submit} noValidate>
         <Alert>{error}</Alert>
 
         <div className="field">
-          <label htmlFor="sanction-type">Type de mesure</label>
+          <label htmlFor="sanction-type">{t('Type de mesure')}</label>
           <select id="sanction-type" value={type} onChange={(e) => setType(e.target.value)}>
-            <option value="suspension">Suspension complète (accès bloqué)</option>
-            <option value="restriction">Restriction ciblée (interdire certaines actions)</option>
+            <option value="suspension">{t('Suspension complète (accès bloqué)')}</option>
+            <option value="restriction">{t('Restriction ciblée (interdire certaines actions)')}</option>
           </select>
         </div>
 
         {type === 'restriction' && (
           <fieldset className="cap-fieldset">
-            <legend>Actions interdites</legend>
+            <legend>{t('Actions interdites')}</legend>
             {capabilities.map((cap) => (
               <label key={cap.key} className="checkbox">
                 <input
@@ -772,29 +793,29 @@ function SanctionModal({ kind, target, capabilities, onClose, onSaved }) {
         )}
 
         <div className="field">
-          <label htmlFor="sanction-duration">Durée</label>
+          <label htmlFor="sanction-duration">{t('Durée')}</label>
           <select id="sanction-duration" value={duration} onChange={(e) => setDuration(e.target.value)}>
-            {DURATIONS.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+            {DURATIONS.map((d) => <option key={d.id} value={d.id}>{t(d.label)}</option>)}
           </select>
         </div>
 
         <div className="field">
-          <label htmlFor="sanction-reason">Motif officiel</label>
+          <label htmlFor="sanction-reason">{t('Motif officiel')}</label>
           <textarea
             id="sanction-reason"
             rows="3"
             maxLength={1000}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="Ex. Non-respect du règlement intérieur des clubs lors de l’événement…"
+            placeholder={t('Ex. Non-respect du règlement intérieur des clubs lors de l’événement…')}
           />
         </div>
 
         <div className="modal-actions">
           <button type="submit" className="button button-danger button-wide" disabled={pending}>
-            {pending ? 'Application en cours…' : 'Confirmer la mesure'}
+            {t(pending ? 'Application en cours…' : 'Confirmer la mesure')}
           </button>
-          <button type="button" className="button button-quiet" onClick={onClose}>Annuler</button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>
     </Modal>
@@ -827,15 +848,15 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
   }
 
   return (
-    <section className="panel" aria-label="Envoyer une communication officielle">
+    <section className="panel" aria-label={t('Envoyer une communication officielle')}>
       <header className="panel-header">
-        <h2>Nouvelle communication officielle</h2>
-        <p>Envoi synchronisé : chaque envoi crée automatiquement un message dans l’application et transmet une copie par e-mail.</p>
+        <h2>{t('Nouvelle communication officielle')}</h2>
+        <p>{t('Envoi synchronisé : chaque envoi crée automatiquement un message dans l’application et transmet une copie par e-mail.')}</p>
       </header>
 
       <div className="info-banner" style={{ marginTop: '1rem' }}>
         <ShieldCheck size={17} aria-hidden="true" />
-        <span>Double canal garanti : <strong>E-mail officiel ⇔ Messagerie de l’application</strong>.</span>
+        <span>{t('Double canal garanti :')} <strong>{t('E-mail officiel ⇔ Messagerie de l’application')}</strong>.</span>
       </div>
 
       <form onSubmit={submit} noValidate>
@@ -843,37 +864,37 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
 
         <div className="form-grid">
           <div className="field">
-            <label htmlFor="msg-audience">Destinataires</label>
+            <label htmlFor="msg-audience">{t('Destinataires')}</label>
             <select
               id="msg-audience"
               value={draft.audience_type}
               onChange={(e) => setDraft((prev) => ({ ...prev, audience_type: e.target.value, audience_target: '' }))}
             >
-              <option value="all">Tous les utilisateurs</option>
-              <option value="role">Par rôle</option>
-              <option value="club">Membres d’un club</option>
-              <option value="user">Un utilisateur spécifique</option>
+              <option value="all">{t('Tous les utilisateurs')}</option>
+              <option value="role">{t('Par rôle')}</option>
+              <option value="club">{t('Membres d’un club')}</option>
+              <option value="user">{t('Un utilisateur spécifique')}</option>
             </select>
           </div>
 
           <div className="field">
-            <label htmlFor="msg-category">Catégorie</label>
+            <label htmlFor="msg-category">{t('Catégorie')}</label>
             <select id="msg-category" value={draft.category} onChange={(e) => update('category', e.target.value)}>
-              <option value="officiel">Officiel</option>
-              <option value="information">Information</option>
-              <option value="important">Important</option>
-              <option value="avertissement">Avertissement</option>
+              <option value="officiel">{t('Officiel')}</option>
+              <option value="information">{t('Information')}</option>
+              <option value="important">{t('Important')}</option>
+              <option value="avertissement">{t('Avertissement')}</option>
             </select>
           </div>
         </div>
 
         {draft.audience_type === 'role' && (
           <div className="field">
-            <label htmlFor="msg-role-target">Rôle cible</label>
+            <label htmlFor="msg-role-target">{t('Rôle cible')}</label>
             <select id="msg-role-target" value={draft.audience_target} onChange={(e) => update('audience_target', e.target.value)}>
-              <option value="">Choisir un rôle…</option>
+              <option value="">{t('Choisir un rôle…')}</option>
               {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                <option key={key} value={key}>{label}</option>
+                <option key={key} value={key}>{t(label)}</option>
               ))}
             </select>
           </div>
@@ -881,11 +902,11 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
 
         {draft.audience_type === 'club' && (
           <div className="field">
-            <label htmlFor="msg-club-target">Club cible</label>
+            <label htmlFor="msg-club-target">{t('Club cible')}</label>
             <select id="msg-club-target" value={draft.audience_target} onChange={(e) => update('audience_target', e.target.value)}>
-              <option value="">Choisir un club…</option>
+              <option value="">{t('Choisir un club…')}</option>
               {clubs.map((c) => (
-                <option key={c.id} value={String(c.id)}>{c.nom} ({c.membres} membres)</option>
+                <option key={c.id} value={String(c.id)}>{c.nom} ({tn(c.membres, '{count} membre', '{count} membres')})</option>
               ))}
             </select>
           </div>
@@ -893,9 +914,9 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
 
         {draft.audience_type === 'user' && (
           <div className="field">
-            <label htmlFor="msg-user-target">Utilisateur cible</label>
+            <label htmlFor="msg-user-target">{t('Utilisateur cible')}</label>
             <select id="msg-user-target" value={draft.audience_target} onChange={(e) => update('audience_target', e.target.value)}>
-              <option value="">Choisir un utilisateur…</option>
+              <option value="">{t('Choisir un utilisateur…')}</option>
               {users.map((u) => (
                 <option key={u.id} value={u.id}>{u.prenom} {u.nom} ({u.email})</option>
               ))}
@@ -904,7 +925,7 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
         )}
 
         <div className="field">
-          <label htmlFor="msg-sender">Nom professionnel de l’expéditeur</label>
+          <label htmlFor="msg-sender">{t('Nom professionnel de l’expéditeur')}</label>
           <input
             id="msg-sender"
             type="text"
@@ -912,7 +933,7 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
             maxLength={120}
             value={draft.sender_name}
             onChange={(e) => update('sender_name', e.target.value)}
-            placeholder="Ex. Direction de l’ENSET Mohammedia"
+            placeholder={t('Ex. Direction de l’ENSET Mohammedia')}
           />
           <datalist id="sender-presets">
             {presets.map((preset) => <option key={preset} value={preset} />)}
@@ -920,32 +941,32 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
         </div>
 
         <div className="field">
-          <label htmlFor="msg-subject">Objet</label>
+          <label htmlFor="msg-subject">{t('Objet')}</label>
           <input
             id="msg-subject"
             type="text"
             maxLength={180}
             value={draft.subject}
             onChange={(e) => update('subject', e.target.value)}
-            placeholder="Ex. Calendrier de clôture des activités du semestre"
+            placeholder={t('Ex. Calendrier de clôture des activités du semestre')}
           />
         </div>
 
         <div className="field">
-          <label htmlFor="msg-body">Message</label>
+          <label htmlFor="msg-body">{t('Message')}</label>
           <textarea
             id="msg-body"
             rows="6"
             maxLength={5000}
             value={draft.body}
             onChange={(e) => update('body', e.target.value)}
-            placeholder="Rédigez votre communication officielle…"
+            placeholder={t('Rédigez votre communication officielle…')}
           />
         </div>
 
         <button type="submit" className="button button-primary button-wide" disabled={pending}>
           <Send size={17} aria-hidden="true" />
-          {pending ? 'Envoi synchronisé…' : 'Envoyer par e-mail et dans l’application'}
+          {pending ? t('Envoi synchronisé…') : t('Envoyer par e-mail et dans l’application')}
         </button>
       </form>
     </section>
@@ -990,17 +1011,17 @@ function AnnouncementPanel({ current, onUpdated }) {
   }
 
   return (
-    <section className="panel" aria-label="Bannière d’annonce officielle">
+    <section className="panel" aria-label={t('Bannière d’annonce officielle')}>
       <header className="panel-header">
-        <h2>Annonce officielle épinglée</h2>
-        <p>Affiche un bandeau en haut de la plateforme pour tous les utilisateurs connectés.</p>
+        <h2>{t('Annonce officielle épinglée')}</h2>
+        <p>{t('Affiche un bandeau en haut de la plateforme pour tous les utilisateurs connectés.')}</p>
       </header>
 
       {current && (
         <div className={`info-banner`} style={{ marginTop: '1rem' }}>
           <Megaphone size={17} aria-hidden="true" />
           <div>
-            <strong>Annonce active : {current.title}</strong>
+            <strong>{t('Annonce active : {title}', { title: current.title })}</strong>
             <p className="details-sub">{current.body}</p>
           </div>
         </div>
@@ -1009,29 +1030,29 @@ function AnnouncementPanel({ current, onUpdated }) {
       <form onSubmit={submit} noValidate>
         <Alert>{error}</Alert>
         <div className="field">
-          <label htmlFor="ann-title">Titre</label>
-          <input id="ann-title" type="text" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. Période d’examens" />
+          <label htmlFor="ann-title">{t('Titre')}</label>
+          <input id="ann-title" type="text" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('Ex. Période d’examens')} />
         </div>
         <div className="field">
-          <label htmlFor="ann-level">Niveau d’alerte</label>
+          <label htmlFor="ann-level">{t('Niveau d’alerte')}</label>
           <select id="ann-level" value={level} onChange={(e) => setLevel(e.target.value)}>
-            <option value="info">Information</option>
-            <option value="warning">Avertissement</option>
-            <option value="urgent">Urgent</option>
+            <option value="info">{t('Information')}</option>
+            <option value="warning">{t('Avertissement')}</option>
+            <option value="urgent">{t('Urgent')}</option>
           </select>
         </div>
         <div className="field">
-          <label htmlFor="ann-body">Contenu</label>
-          <textarea id="ann-body" rows="3" maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Les nouvelles réservations de salles sont suspendues du 15 au 25 janvier." />
+          <label htmlFor="ann-body">{t('Contenu')}</label>
+          <textarea id="ann-body" rows="3" maxLength={600} value={body} onChange={(e) => setBody(e.target.value)} placeholder={t('Les nouvelles réservations de salles sont suspendues du 15 au 25 janvier.')} />
         </div>
         <div className="form-actions">
           <button type="submit" className="button button-primary button-wide" disabled={pending}>
             <Megaphone size={16} aria-hidden="true" />
-            {pending ? 'Publication…' : 'Publier l’annonce'}
+            {pending ? t('Publication…') : t('Publier l’annonce')}
           </button>
           {current && (
             <button type="button" className="button button-outline" onClick={clear} disabled={pending}>
-              Retirer l’annonce active
+              {t('Retirer l’annonce active')}
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ use App\Models\UserSanction;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
 use App\Support\NameChangeCooldown;
+use App\Support\Photos;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,6 +32,26 @@ class UserResource extends JsonResource
             ]);
         })->unique('key')->values()->all();
 
+        $isDemo = $this->isDemo();
+        $isInstitutional = $this->isInstitutional();
+        $canChangeEmail = ! $isInstitutional && ! $isDemo;
+
+        // Demo accounts cannot change name or email, and institutional accounts cannot self-change email.
+        // Fetch remaining persistent-cache keys in a single Cache::many() round-trip.
+        $nameChangeAvailableAt = null;
+        $pendingEmailChange = null;
+        if (! $isDemo) {
+            $nameKey = NameChangeCooldown::key($this->resource);
+            $emailKey = EmailChange::key($this->resource);
+            $keys = $canChangeEmail ? [$nameKey, $emailKey] : [$nameKey];
+            $cached = NameChangeCooldown::cache()->many($keys);
+
+            $nameChangeAvailableAt = NameChangeCooldown::parseValue($cached[$nameKey] ?? null)?->toIso8601String();
+            if ($canChangeEmail) {
+                $pendingEmailChange = EmailChange::parsePending($cached[$emailKey] ?? null);
+            }
+        }
+
         return [
             'id' => $this->id_utilisateur,
             'prenom' => $this->prenom,
@@ -40,12 +61,14 @@ class UserResource extends JsonResource
             'email_verified' => $this->hasVerifiedEmail(),
             'tel' => $this->tel,
             'role' => $this->role,
+            'locale' => $this->locale,
+            'photo' => Photos::urls([$this->id_utilisateur])[$this->id_utilisateur] ?? null,
             'is_administration' => $this->isAdministration(),
-            'is_institutional' => $this->isInstitutional(),
-            'is_demo' => $this->isDemo(),
-            'can_change_email' => ! $this->isInstitutional() && ! $this->isDemo(),
-            'name_change_available_at' => NameChangeCooldown::nextAllowedAt($this->resource)?->toIso8601String(),
-            'pending_email_change' => EmailChange::pendingFor($this->resource),
+            'is_institutional' => $isInstitutional,
+            'is_demo' => $isDemo,
+            'can_change_email' => $canChangeEmail,
+            'name_change_available_at' => $nameChangeAvailableAt,
+            'pending_email_change' => $pendingEmailChange,
             'active_restrictions' => $restrictions,
             'unread_messages_count' => $this->receivedMessages()->whereNull('read_at')->count(),
             'created_at' => $this->created_at,

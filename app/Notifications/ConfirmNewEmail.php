@@ -22,12 +22,12 @@ class ConfirmNewEmail extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Confirmez votre nouvelle adresse e-mail')
-            ->greeting("Bonjour {$this->prenom},")
-            ->line('Confirmez cette adresse pour qu’elle remplace l’ancienne sur votre compte.')
-            ->action('Confirmer ma nouvelle adresse', config('app.frontend_url').'/changer-email/'.$this->token)
-            ->line('Ce lien expire dans '.EmailChange::MINUTES.' minutes. Vous devrez être connecté à votre compte.')
-            ->line('Si vous n’avez rien demandé, ignorez cet e-mail.')
+            ->subject(__('Confirmez votre nouvelle adresse e-mail'))
+            ->greeting(__('Bonjour :prenom,', ['prenom' => $this->prenom]))
+            ->line(__('Confirmez cette adresse pour qu’elle remplace l’ancienne sur votre compte.'))
+            ->action(__('Confirmer ma nouvelle adresse'), config('app.frontend_url').'/changer-email/'.$this->token)
+            ->line(__('Ce lien expire dans :minutes minutes. Vous devrez être connecté à votre compte.', ['minutes' => EmailChange::MINUTES]))
+            ->line(__('Si vous n’avez rien demandé, ignorez cet e-mail.'))
             ->salutation(config('app.name'));
     }
 }

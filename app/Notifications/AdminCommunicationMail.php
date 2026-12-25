@@ -29,15 +29,15 @@ class AdminCommunicationMail extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $prefix = match ($this->category) {
-            'officiel' => '[Officiel] ',
-            'important' => '[Important] ',
-            'avertissement' => '[Avertissement] ',
+            'officiel' => '['.__('Officiel').'] ',
+            'important' => '['.__('Important').'] ',
+            'avertissement' => '['.__('Avertissement').'] ',
             default => '',
         };
 
         $mail = (new MailMessage)
             ->subject($prefix.$this->subject)
-            ->greeting("Bonjour {$this->recipientFirstName},");
+            ->greeting(__('Bonjour :prenom,', ['prenom' => $this->recipientFirstName]));
 
         $fromAddress = config('mail.from.address');
         if (is_string($fromAddress) && $fromAddress !== '') {
@@ -53,8 +53,8 @@ class AdminCommunicationMail extends Notification
         }
 
         return $mail
-            ->action('Consulter dans ma messagerie', config('app.frontend_url').'/messagerie')
-            ->line('Ce message officiel a également été déposé dans votre messagerie interne sur la plateforme.')
+            ->action(__('Consulter dans ma messagerie'), config('app.frontend_url').'/messagerie')
+            ->line(__('Ce message officiel a également été déposé dans votre messagerie interne sur la plateforme.'))
             ->salutation($this->senderName);
     }
 }

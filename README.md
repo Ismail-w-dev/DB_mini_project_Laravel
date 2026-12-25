@@ -14,16 +14,16 @@ Done:
 - [x] "Mon espace": member card and contact details
 - [x] Role-based dashboard (`/tableau-de-bord`): activities carried out, pending validations, upcoming activities, room bookings, members, budget planned vs spent, charts per month, status, club and room
 - [x] Demo data for testing every role
+- [x] Clubs, members, bureaux and mandats per academic year
+- [x] Site in French, English and Arabic (right to left), chosen in "Mon espace"
+- [x] Activity workflow: propose, validate or refuse, submit again, carry out with the actual cost, cancel, archive
+- [x] Student registration and attendance (`participer`)
+- [x] Room bookings: availability, requests, overlap checks, accept / refuse / cancel
+- [x] Calendar of activities and booked rooms (month or list, filters by club, ADE, room and status)
+- [x] ADE of the year and trombinoscopes of the ADE and the clubs
+- [x] Posters, participant lists, activity and club reports to print or save as PDF, with the ADE's opinion on posters
 
-From the project brief, still to build:
-
-- [ ] Clubs: create and manage, members and their fonctions
-- [ ] Bureaux and mandats per academic year
-- [ ] Activity workflow: propose, submit, validate or refuse, carry out, archive, with the history of decisions
-- [ ] Global calendar of activities
-- [ ] Room and space booking requests
-- [ ] Generated documents: posters, lists, printable reports
-- [ ] Trombinoscopes of the ADE and the clubs
+How each new module works: [docs/modules.md](docs/modules.md) (in French).
 
 ## Tech stack
 
@@ -43,7 +43,7 @@ app/
   Models/                User, Etudiant
   Services/              DashboardService (all dashboard queries)
 database/
-  migrations/            Laravel tables + users (renamed from utilisateur)
+  migrations/            Laravel tables + users (renamed from utilisateur, with locale)
   seeders/DemoSeeder.php demo data
 frontend/src/
   pages/                 Home, Login, Register, Account, Dashboard…
@@ -87,12 +87,25 @@ Environment variables on the host (Vercel, Render…), besides the `DB_` ones an
 | `APP_URL` | the public URL, e.g. `https://your-app.vercel.app` (Sanctum trusts this domain for logins) |
 | `FRONTEND_URL` | the same URL (used in confirmation and password e-mails) |
 | `SESSION_SECURE_COOKIE` | `true` |
-| `SESSION_DRIVER` | `cookie` (encrypted HttpOnly cookie — avoids extra database round-trips on every request) |
-| `CACHE_STORE` | `database` (or `redis`, so rate limits and email-change tokens persist across requests) |
+| `SESSION_DRIVER` | `cookie` (encrypted HttpOnly cookie — avoids extra database round-trips on every request; do **not** override to `database` on Vercel) |
+| `CACHE_STORE` | `file` (keeps high-frequency rate limits off PostgreSQL; email-change tokens & cooldowns still use `persistent_store=database` or `redis`) |
+| `DB_CONNECT_TIMEOUT` | `5` (seconds — fails fast and retries instead of hanging on transient network/pooler stalls) |
 
-`SESSION_DRIVER=cookie` keeps logins working across serverless requests without hitting PostgreSQL on every page load, and `CACHE_STORE=database` (or `redis`) keeps login rate limits and email-change tokens active.
+`SESSION_DRIVER=cookie` and `CACHE_STORE=file` keep logins and rate limiters fast across serverless requests without hitting PostgreSQL on every page load, while `vercel.json` pins the container to `dub1` (`eu-west-1`) next to Supabase.
 
 To check a production build locally: `cd frontend && npm run build`, then `php artisan serve` and open http://localhost:8000.
+
+## Languages
+
+The French text is the key, on both sides. A text without translation stays in French.
+
+- React: `t('Texte')`, `tn(count, one, many)` and `rich()` from `frontend/src/lib/i18n.js`, translations in `frontend/src/locales/en.json` and `ar.json`
+- Laravel: `__('Texte')`, translations in `lang/en.json`, `lang/ar.json` and the `lang/<locale>/` folders
+- The choice is saved in `users.locale` and in the browser. The app sends it in the `X-Locale` header, so API messages follow it. Notifications use the language of each recipient.
+
+French is the default, and the public pages are always in French.
+
+Run `php artisan migrate` once to add `users.locale` and the `user_photos` table (profile photos).
 
 ## Tableau de bord
 

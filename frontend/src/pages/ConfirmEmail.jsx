@@ -8,10 +8,11 @@ import { api, ApiError } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { email, studentEmail } from '../lib/validation.js'
+import { rich, t } from '../lib/i18n.js'
 
 const mailFailure = (error) =>
   error.status >= 500
-    ? new ApiError('L’e-mail n’a pas pu être envoyé. Réessayez dans quelques minutes.', error.status)
+    ? new ApiError(t('L’e-mail n’a pas pu être envoyé. Réessayez dans quelques minutes.'), error.status)
     : error
 
 function ChangeEmail({ onDone, onCancel }) {
@@ -36,21 +37,21 @@ function ChangeEmail({ onDone, onCancel }) {
     <form onSubmit={handleSubmit} noValidate>
       <Alert>{formError}</Alert>
       <TextField
-        label={isStudent ? 'Adresse e-mail étudiante' : 'Adresse e-mail'}
+        label={isStudent ? t('Adresse e-mail étudiante') : t('Adresse e-mail')}
         type="email"
         autoComplete="email"
         maxLength={150}
         hint={isStudent ? 'prenom.nom-etu@etu.univh2c.ma' : undefined}
         {...field('email')}
       />
-      <SubmitButton pending={pending} pendingLabel="Envoi…">Enregistrer et renvoyer l’e-mail</SubmitButton>
-      <button type="button" className="button button-quiet" onClick={onCancel}>Annuler</button>
+      <SubmitButton pending={pending} pendingLabel={t('Envoi…')}>{t('Enregistrer et renvoyer l’e-mail')}</SubmitButton>
+      <button type="button" className="button button-quiet" onClick={onCancel}>{t('Annuler')}</button>
     </form>
   )
 }
 
 export default function ConfirmEmail() {
-  usePageTitle('Confirmez votre adresse')
+  usePageTitle(t('Confirmez votre adresse'))
   const { user, refresh, logout } = useAuth()
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState(null)
@@ -90,10 +91,11 @@ export default function ConfirmEmail() {
 
   return (
     <>
-      <h1>Confirmez votre adresse</h1>
+      <h1>{t('Confirmez votre adresse')}</h1>
       <p className="lead">
-        Un e-mail de confirmation est envoyé à <strong>{user.email}</strong>. Ouvrez le lien qu’il contient pour
-        activer votre compte. Pensez à vérifier vos courriers indésirables.
+        {rich('Un e-mail de confirmation est envoyé à {adresse}. Ouvrez le lien qu’il contient pour activer votre compte. Pensez à vérifier vos courriers indésirables.', {
+          adresse: <strong>{user.email}</strong>,
+        })}
       </p>
 
       {editing ? (
@@ -102,7 +104,7 @@ export default function ConfirmEmail() {
           onDone={() => {
             setEditing(false)
             setError(null)
-            setNotice('Adresse modifiée. Un nouvel e-mail de confirmation vient de vous être envoyé.')
+            setNotice(t('Adresse modifiée. Un nouvel e-mail de confirmation vient de vous être envoyé.'))
           }}
         />
       ) : (
@@ -115,16 +117,16 @@ export default function ConfirmEmail() {
             onClick={() => run(resend)}
             aria-disabled={pending}
           >
-            Renvoyer l’e-mail
+            {t('Renvoyer l’e-mail')}
           </button>
           <button type="button" className="button button-outline button-wide" onClick={() => setEditing(true)}>
-            Corriger mon adresse
+            {t('Corriger mon adresse')}
           </button>
         </div>
       )}
 
       <p className="switch">
-        <button type="button" className="link-button" onClick={() => run(logout)}>Se déconnecter</button>
+        <button type="button" className="link-button" onClick={() => run(logout)}>{t('Se déconnecter')}</button>
       </p>
     </>
   )

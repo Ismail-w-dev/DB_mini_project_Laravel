@@ -1,4 +1,6 @@
 {
     "All rights reserved.": "Tous droits réservés.",
-    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Si le bouton « :actionText » ne fonctionne pas, copiez cette adresse dans votre navigateur :"
+    "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:": "Si le bouton « :actionText » ne fonctionne pas, copiez cette adresse dans votre navigateur :",
+    "{0} Pointage enregistré : aucun présent.|{1} Pointage enregistré : :count présent.|[2,*] Pointage enregistré : :count présents.": "{0} Pointage enregistré : aucun présent.|{1} Pointage enregistré : :count présent.|[2,*] Pointage enregistré : :count présents.",
+    "{1} Message déposé dans l’application et e-mail envoyé à :count destinataire.|[2,*] Message déposé dans l’application et e-mail envoyé à :count destinataires.": "{1} Message déposé dans l’application et e-mail envoyé à :count destinataire.|[2,*] Message déposé dans l’application et e-mail envoyé à :count destinataires."
 }

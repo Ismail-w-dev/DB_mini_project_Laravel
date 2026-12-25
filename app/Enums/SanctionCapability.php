@@ -18,13 +18,13 @@ enum SanctionCapability: string
     public function label(): string
     {
         return match ($this) {
-            self::ProposeActivity => 'Proposer des activités',
-            self::BookRoom => 'Réserver des salles et espaces',
-            self::JoinClub => 'Adhérer à un club',
-            self::EditProfile => 'Modifier le profil et l’adresse e-mail',
-            self::GenerateDocuments => 'Générer ou soumettre des documents',
-            self::RecruitMembers => 'Accepter de nouveaux membres',
-            self::ManageBureau => 'Modifier le bureau du club',
+            self::ProposeActivity => __('Proposer des activités'),
+            self::BookRoom => __('Réserver des salles et espaces'),
+            self::JoinClub => __('Adhérer à un club'),
+            self::EditProfile => __('Modifier le profil et l’adresse e-mail'),
+            self::GenerateDocuments => __('Générer ou soumettre des documents'),
+            self::RecruitMembers => __('Accepter de nouveaux membres'),
+            self::ManageBureau => __('Modifier le bureau du club'),
         };
     }
 

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\SanctionCapability;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
 // role is left out on purpose: it must be set explicitly, never from request input.
 #[Fillable(['nom', 'prenom', 'email', 'tel', 'password'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail
+class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasUuids, Notifiable;
@@ -32,7 +33,19 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public const ROLE_ADMINISTRATION = 'administration';
 
+    public const LOCALES = ['fr', 'en', 'ar'];
+
     protected $primaryKey = 'id_utilisateur';
+
+    /** @var Collection<int, UserSanction>|null */
+    private ?Collection $activeSanctionsCache = null;
+
+    private int $activeSanctionsCacheVersion = -1;
+
+    public function preferredLocale(): string
+    {
+        return $this->locale ?? self::LOCALES[0];
+    }
 
     public function etudiant(): HasOne
     {
@@ -54,13 +67,30 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->role === self::ROLE_ADMINISTRATION;
     }
 
+    /**
+     * Loads all active sanctions for this user once per request (reused by suspension & restriction checks).
+     *
+     * @return Collection<int, UserSanction>
+     */
+    public function activeSanctions(): Collection
+    {
+        if (
+            $this->activeSanctionsCache === null
+            || $this->activeSanctionsCacheVersion !== UserSanction::$cacheVersion
+        ) {
+            $this->activeSanctionsCache = $this->sanctions()
+                ->active()
+                ->latest('id')
+                ->get();
+            $this->activeSanctionsCacheVersion = UserSanction::$cacheVersion;
+        }
+
+        return $this->activeSanctionsCache;
+    }
+
     public function activeSuspension(): ?UserSanction
     {
-        return $this->sanctions()
-            ->active()
-            ->where('type', UserSanction::TYPE_SUSPENSION)
-            ->latest('id')
-            ->first();
+        return $this->activeSanctions()->firstWhere('type', UserSanction::TYPE_SUSPENSION);
     }
 
     public function isSuspended(): bool
@@ -73,11 +103,9 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function activeRestrictions(): Collection
     {
-        return $this->sanctions()
-            ->active()
+        return $this->activeSanctions()
             ->where('type', UserSanction::TYPE_RESTRICTION)
-            ->latest('id')
-            ->get();
+            ->values();
     }
 
     public function hasRestriction(SanctionCapability|string $capability): bool

@@ -95,15 +95,30 @@ return [
             'charset' => env('DB_CHARSET', 'utf8'),
             'prefix' => '',
             'prefix_indexes' => true,
-            'search_path' => 'public',
+            // Leave null by default: Supabase's search_path already includes public, and omitting it avoids
+            // an extra "SET search_path" round-trip on every new connection (especially on Supavisor port 6543).
+            'search_path' => env('DB_SEARCH_PATH'),
             'sslmode' => env('DB_SSLMODE', 'prefer'),
-            // Required by Supavisor Transaction Mode (port 6543) to avoid prepared-statement collisions.
+            // TCP keepalives detect stalled / frozen container sockets quickly instead of hanging until PHP timeout.
+            'keepalives' => (int) env('DB_KEEPALIVES', 1),
+            'keepalives_idle' => (int) env('DB_KEEPALIVES_IDLE', 30),
+            'keepalives_interval' => (int) env('DB_KEEPALIVES_INTERVAL', 10),
+            'keepalives_count' => (int) env('DB_KEEPALIVES_COUNT', 3),
+            // Required by Supavisor Transaction Mode (port 6543) to avoid prepared-statement collisions,
+            // plus a bounded connect_timeout (PDO::ATTR_TIMEOUT) so transient network stalls fail fast and retry.
             'options' => extension_loaded('pdo_pgsql') ? array_filter([
+                \PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 5),
                 \PDO::ATTR_EMULATE_PREPARES => filter_var(
-                    env('DB_EMULATE_PREPARES', (string) env('DB_PORT', '5432') === '6543'),
+                    env(
+                        'DB_EMULATE_PREPARES',
+                        (string) env('DB_PORT', '5432') === '6543'
+                            || (string) parse_url((string) env('DB_URL', ''), PHP_URL_PORT) === '6543'
+                            || str_contains((string) env('DB_HOST', ''), 'pooler.supabase.com')
+                            || str_contains((string) env('DB_URL', ''), 'pooler.supabase.com'),
+                    ),
                     FILTER_VALIDATE_BOOLEAN,
                 ),
-            ], static fn (mixed $value): bool => $value === true) : [],
+            ], static fn (mixed $value): bool => $value !== false && $value !== null) : [],
         ],
 
         'sqlsrv' => [

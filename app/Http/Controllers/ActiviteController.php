@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use App\Enums\SanctionCapability;
 use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
-use App\Models\ClubSanction;
 use App\Models\User;
+use App\Services\Activites\ActiviteAccess;
 use App\Services\Administration\CommunicationService;
 use App\Services\DashboardScope;
-use App\Services\DashboardService;
+use App\Services\Reservations\ReservationService;
 use App\Support\DbSchema;
+use App\Support\TableKey;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class ActiviteController extends Controller
 {
@@ -23,77 +23,22 @@ class ActiviteController extends Controller
 
     private const MAX_LIMIT = 200;
 
-    public function __construct(private DashboardService $dashboard) {}
-
-    private function estPresident(?string $fonction): bool
-    {
-        return in_array(Str::lower(Str::ascii(trim((string) $fonction))), ['president', 'presidente'], true);
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function clubsPresides(User $user, DashboardScope $scope): array
-    {
-        if ($user->role !== User::ROLE_ETUDIANT || $scope->type !== DashboardScope::BUREAU) {
-            return [];
-        }
-
-        $clubs = [];
-        foreach ($scope->clubs as $club) {
-            if ($this->estPresident($club['fonction'])) {
-                $clubs[(int) $club['id']] = $club['nom'];
-            }
-        }
-
-        return $clubs;
-    }
-
-    private function blocage(User $user, int $clubId): ?string
-    {
-        return $this->blocagesParClub($user, [$clubId])[$clubId] ?? null;
-    }
-
-    /**
-     * Resolves proposal restrictions for all given clubs in at most 2 queries (instead of 2 * N).
-     *
-     * @param  list<int>  $clubIds
-     * @return array<int, string|null>
-     */
-    private function blocagesParClub(User $user, array $clubIds): array
-    {
-        if ($clubIds === []) {
-            return [];
-        }
-
-        $action = SanctionCapability::ProposeActivity;
-        if ($user->hasRestriction($action)) {
-            return array_fill_keys($clubIds, 'Votre compte ne peut pas proposer d’activité actuellement.');
-        }
-
-        $sanctionsByClub = ClubSanction::active()
-            ->whereIn('club_id', $clubIds)
-            ->get(['club_id', 'type', 'capabilities'])
-            ->groupBy('club_id');
-
-        $result = [];
-        foreach ($clubIds as $clubId) {
-            $blocked = $sanctionsByClub->get($clubId, collect())->contains(
-                fn (ClubSanction $sanction) => $sanction->type === ClubSanction::TYPE_SUSPENSION
-                    || in_array($action->value, $sanction->capabilities ?? [], true),
-            );
-            $result[$clubId] = $blocked ? 'Une sanction empêche ce club de proposer une activité.' : null;
-        }
-
-        return $result;
-    }
+    public function __construct(
+        private ActiviteAccess $access,
+        private ReservationService $reservations,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $scope = $this->dashboard->scopeFor($user);
-        $presides = $this->clubsPresides($user, $scope);
-        $blocages = $this->blocagesParClub($user, array_keys($presides));
+        $scope = $this->access->scope($user);
+        $presides = $this->access->clubsPresides($user, $scope);
+        $blocages = $this->access->blocagesParClub($user, array_keys($presides), SanctionCapability::ProposeActivity);
+        $ade = $this->access->adeCourante($user);
+        $adeId = $ade['id'] ?? null;
+        $adePropose = $ade !== null && $ade['president'];
+        $blocageAde = $adePropose ? $this->access->blocageCompte($user, SanctionCapability::ProposeActivity) : null;
+        $staff = $scope->isGlobal();
 
         $clubs = [];
         foreach ($presides as $id => $nom) {
@@ -106,33 +51,41 @@ class ActiviteController extends Controller
 
         $query = DB::table('activite as a');
 
+        if ($request->filled('id')) {
+            $query->where('a.id_activite', $request->integer('id'));
+        }
+
         if ($etudiant) {
             $mesClubs = DB::table('adherer')->where('id_utilisateur', $user->getKey())->select('id_club');
-            $query
-                ->whereIn('a.statut', [StatutActivite::Validee->value, ...StatutActivite::realisees()])
-                ->where(function (Builder $q) use ($mesClubs, $hasAdeColumn, $hasParticiper, $user) {
-                    $q->whereExists(fn (Builder $s) => $s
-                        ->from('proposer as p')
-                        ->whereColumn('p.id_activite', 'a.id_activite')
-                        ->whereIn('p.id_club', $mesClubs));
+            $query->where(fn (Builder $visible) => $visible
+                ->when($adeId !== null && $hasAdeColumn, fn (Builder $q) => $q->where('a.id_ade', $adeId))
+                ->orWhere(fn (Builder $publiques) => $publiques
+                    ->whereIn('a.statut', [StatutActivite::Validee->value, ...StatutActivite::realisees()])
+                    ->where(function (Builder $q) use ($mesClubs, $hasAdeColumn, $hasParticiper, $user) {
+                        $q->whereExists(fn (Builder $s) => $s
+                            ->from('proposer as p')
+                            ->whereColumn('p.id_activite', 'a.id_activite')
+                            ->whereIn('p.id_club', $mesClubs));
 
-                    if ($hasAdeColumn) {
-                        $q->orWhereNotNull('a.id_ade');
-                    }
+                        if ($hasAdeColumn) {
+                            $q->orWhereNotNull('a.id_ade');
+                        }
 
-                    if ($hasParticiper) {
-                        $q->orWhereExists(fn (Builder $s) => $s
-                            ->from('participer as pa')
-                            ->whereColumn('pa.id_activite', 'a.id_activite')
-                            ->where('pa.id_utilisateur', $user->getKey()));
-                    }
-                });
+                        if ($hasParticiper) {
+                            $q->orWhereExists(fn (Builder $s) => $s
+                                ->from('participer as pa')
+                                ->whereColumn('pa.id_activite', 'a.id_activite')
+                                ->where('pa.id_utilisateur', $user->getKey()));
+                        }
+                    })));
         } elseif (! $scope->isGlobal()) {
             // Use whereExists so co-organized activities keep all partner clubs visible.
-            $query->whereExists(fn (Builder $s) => $s
-                ->from('proposer as p')
-                ->whereColumn('p.id_activite', 'a.id_activite')
-                ->whereIn('p.id_club', $scope->clubIds ?? []));
+            $query->where(fn (Builder $q) => $q
+                ->whereExists(fn (Builder $s) => $s
+                    ->from('proposer as p')
+                    ->whereColumn('p.id_activite', 'a.id_activite')
+                    ->whereIn('p.id_club', $scope->clubIds ?? []))
+                ->when($adeId !== null && $hasAdeColumn, fn (Builder $q) => $q->orWhere('a.id_ade', $adeId)));
         } else {
             // Global staff see every club-proposed activity as well as ADE activities.
             $query->where(function (Builder $q) use ($hasAdeColumn) {
@@ -165,8 +118,11 @@ class ActiviteController extends Controller
         if ($hasAdeColumn) {
             $columns[] = 'a.id_ade';
         }
-        if (! $etudiant) {
+        if (! $etudiant || $adeId !== null) {
             $columns[] = 'a.budget';
+        }
+        if (DbSchema::hasColumn('activite', 'cout_reel')) {
+            $columns[] = 'a.cout_reel';
         }
         $query->select($columns);
 
@@ -194,9 +150,17 @@ class ActiviteController extends Controller
                 ->groupBy(fn ($row) => (int) $row->id_activite);
 
         $roomsByActivity = $this->loadRoomsByActivity($activityIds);
-        $commentsByActivity = (! $etudiant && $activityIds !== [])
+        $commentsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [])
             ? $this->loadLatestCommentsByActivity($activityIds)
             : [];
+
+        $inscriptions = $hasParticiper && $activityIds !== []
+            ? DB::table('participer')->whereIn('id_activite', $activityIds)->groupBy('id_activite')->selectRaw('id_activite, count(*) as total')->pluck('total', 'id_activite')
+            : collect();
+        $mesInscriptions = $hasParticiper && $user->role === User::ROLE_ETUDIANT && $activityIds !== []
+            ? DB::table('participer')->whereIn('id_activite', $activityIds)->where('id_utilisateur', $user->getKey())->pluck('id_activite')->map(fn ($id) => (int) $id)->all()
+            : [];
+        $aujourdhui = today()->toDateString();
 
         $activites = [];
         foreach ($rows as $row) {
@@ -212,6 +176,13 @@ class ActiviteController extends Controller
             $nbClubs = $linkedClubs->count();
             $room = $roomsByActivity[$id] ?? ['salle' => null, 'salle_demandee' => false];
 
+            $details = ! $etudiant || ($isAde && (int) $row->id_ade === $adeId);
+            $seulOrganisateur = $isAde
+                ? $adePropose && (int) $row->id_ade === $adeId
+                : $nbClubs === 1 && isset($presides[$firstClubId]);
+            $libre = $isAde ? $blocageAde === null : ($blocages[$firstClubId] ?? null) === null;
+            $jour = substr((string) $row->date_activite, 0, 10);
+
             $item = [
                 'id_activite' => $id,
                 'nom' => $row->nom,
@@ -226,15 +197,16 @@ class ActiviteController extends Controller
                 'club' => $isAde ? 'ADE' : $linkedClubs->pluck('nom')->implode(', '),
                 'id_club' => $firstClubId,
                 'is_ade' => $isAde,
-                'modifiable' => $row->statut === StatutActivite::EnAttente->value
-                    && $nbClubs === 1
-                    && $firstClubId !== null
-                    && isset($presides[$firstClubId])
-                    && ($blocages[$firstClubId] ?? null) === null,
+                'id_ade' => $isAde ? (int) $row->id_ade : null,
+                'modifiable' => $row->statut === StatutActivite::EnAttente->value && $seulOrganisateur && $libre,
+                'inscrits' => (int) ($inscriptions->get($id) ?? 0),
+                'inscrit' => in_array($id, $mesInscriptions, true),
+                'actions' => $this->actions($user, (string) $row->statut, $jour <= $aujourdhui, $jour >= $aujourdhui, $staff, $seulOrganisateur, $libre, $details),
             ];
 
-            if (! $etudiant) {
+            if ($details) {
                 $item['budget'] = $row->budget === null ? null : (float) $row->budget;
+                $item['cout_reel'] = ($row->cout_reel ?? null) === null ? null : (float) $row->cout_reel;
                 $item['commentaire'] = $commentsByActivity[$id] ?? null;
             }
 
@@ -244,9 +216,32 @@ class ActiviteController extends Controller
         return response()->json([
             'activites' => $activites,
             'clubs' => $clubs,
-            'is_student' => $etudiant,
+            'ade' => $adePropose ? ['id' => $ade['id'], 'nom' => 'ADE '.$ade['annee'], 'blocage' => $blocageAde] : null,
+            'is_student' => $etudiant && $ade === null,
             'has_more' => $hasMore,
         ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function actions(User $user, string $statut, bool $commencee, bool $aVenir, bool $staff, bool $organisateur, bool $libre, bool $details): array
+    {
+        $gere = $staff || $organisateur;
+        $etat = StatutActivite::tryFrom($statut);
+        $publique = in_array($etat, [StatutActivite::Validee, StatutActivite::Realisee, StatutActivite::Archivee], true);
+
+        return array_keys(array_filter([
+            'decider' => $etat === StatutActivite::EnAttente && $user->role === User::ROLE_RESPONSABLE,
+            'modifier' => $etat === StatutActivite::EnAttente && $organisateur && $libre,
+            'resoumettre' => $etat === StatutActivite::Refusee && $organisateur && $libre,
+            'realiser' => $etat === StatutActivite::Validee && $commencee && $gere,
+            'archiver' => $etat === StatutActivite::Realisee && $staff,
+            'annuler' => in_array($etat, [StatutActivite::EnAttente, StatutActivite::Validee], true) && $gere,
+            'participants' => $publique && $details,
+            'documents' => $publique && $details,
+            'inscrire' => $etat === StatutActivite::Validee && $aVenir && $user->role === User::ROLE_ETUDIANT,
+        ]));
     }
 
     /**
@@ -319,21 +314,33 @@ class ActiviteController extends Controller
     }
 
     /**
-     * @return array{data: array<string, mixed>, club_id: int, club_nom: string}
+     * @return array{data: array<string, mixed>, club_id: int|null, ade_id: int|null, nom: string}
      */
     private function proposition(Request $request): array
     {
         $user = $request->user();
-        $clubs = $this->clubsPresides($user, $this->dashboard->scopeFor($user));
-        $clubId = $request->integer('id_club');
-        abort_unless(isset($clubs[$clubId]), 403, 'Seul le président de ce club peut proposer une activité.');
-        $motif = $this->blocage($user, $clubId);
+        $clubId = null;
+        $adeId = null;
+
+        if ($request->filled('id_ade')) {
+            $ade = $this->access->adeCourante($user);
+            abort_unless($ade !== null && $ade['president'] && $ade['id'] === $request->integer('id_ade'), 403, __('Seul le président de l’ADE en cours peut proposer une activité de l’ADE.'));
+            $motif = $this->access->blocageCompte($user, SanctionCapability::ProposeActivity);
+            $adeId = $ade['id'];
+            $nom = 'ADE';
+        } else {
+            $clubs = $this->access->clubsPresides($user);
+            $clubId = $request->integer('id_club');
+            abort_unless(isset($clubs[$clubId]), 403, __('Seul le président de ce club peut proposer une activité.'));
+            $motif = $this->access->blocagesParClub($user, [$clubId], SanctionCapability::ProposeActivity)[$clubId];
+            $nom = $clubs[$clubId];
+        }
         if ($motif !== null) {
             abort(403, $motif);
         }
 
         $validated = $request->validate([
-            'id_club' => ['required', 'integer'],
+            'id_club' => ['required_without:id_ade', 'nullable', 'integer'],
             'nom' => ['required', 'string', 'max:50'],
             'description' => ['required', 'string', 'max:2000'],
             'date_activite' => ['required', 'date_format:Y-m-d', 'after_or_equal:today'],
@@ -342,8 +349,8 @@ class ActiviteController extends Controller
             'lieu' => ['nullable', 'string', 'max:50'],
             'budget' => ['required', 'numeric', 'min:0', 'max:99999999.99'],
         ], [
-            'date_activite.after_or_equal' => 'Choisissez aujourd’hui ou une date future.',
-            'heure_fin.after' => 'La fin doit être après le début.',
+            'date_activite.after_or_equal' => __('Choisissez aujourd’hui ou une date future.'),
+            'heure_fin.after' => __('La fin doit être après le début.'),
         ]);
 
         // Keep lieu null when blank so confirmed room bookings are never shadowed on the Dashboard.
@@ -353,45 +360,63 @@ class ActiviteController extends Controller
 
         unset($validated['id_club']);
 
+        return ['data' => $validated, 'club_id' => $clubId, 'ade_id' => $adeId, 'nom' => $nom];
+    }
+
+    /**
+     * @param  array{data: array<string, mixed>, club_id: int|null, ade_id: int|null, nom: string}  $proposition
+     * @return array<string, mixed>
+     */
+    private function presenter(int $id, array $proposition): array
+    {
+        $data = $proposition['data'];
+
         return [
-            'data' => $validated,
-            'club_id' => $clubId,
-            'club_nom' => $clubs[$clubId],
+            'id_activite' => $id,
+            'nom' => $data['nom'],
+            'description' => $data['description'],
+            'date_activite' => $data['date_activite'],
+            'heure_debut' => $data['heure_debut'],
+            'heure_fin' => $data['heure_fin'],
+            'lieu' => $data['lieu'],
+            'statut' => StatutActivite::EnAttente->value,
+            'club' => $proposition['nom'],
+            'id_club' => $proposition['club_id'],
+            'id_ade' => $proposition['ade_id'],
+            'is_ade' => $proposition['ade_id'] !== null,
+            'modifiable' => true,
+            'actions' => ['modifier', 'annuler'],
+            'budget' => (float) $data['budget'],
         ];
     }
 
     public function store(Request $request): JsonResponse
     {
-        ['data' => $data, 'club_id' => $clubId, 'club_nom' => $clubNom] = $this->proposition($request);
-        $data['statut'] = StatutActivite::EnAttente->value;
+        $proposition = $this->proposition($request);
+        $data = [...$proposition['data'], 'statut' => StatutActivite::EnAttente->value];
+        if ($proposition['ade_id'] !== null) {
+            $data['id_ade'] = $proposition['ade_id'];
+        }
 
-        $id = DB::transaction(function () use ($data, $clubId) {
-            $id = $this->insertRow('activite', 'id_activite', $data);
-            DB::table('proposer')->insert(['id_activite' => $id, 'id_club' => $clubId]);
+        $id = DB::transaction(function () use ($data, $proposition) {
+            $id = TableKey::insert('activite', 'id_activite', $data);
+            if ($proposition['club_id'] !== null) {
+                DB::table('proposer')->insert(['id_activite' => $id, 'id_club' => $proposition['club_id']]);
+            }
 
             return $id;
         });
 
         return response()->json([
             'id' => $id,
-            'message' => 'Proposition transmise.',
+            'message' => __('Proposition transmise.'),
             'activite' => [
-                'id_activite' => $id,
-                'nom' => $data['nom'],
-                'description' => $data['description'],
-                'date_activite' => $data['date_activite'],
-                'heure_debut' => $data['heure_debut'],
-                'heure_fin' => $data['heure_fin'],
-                'lieu' => $data['lieu'],
+                ...$this->presenter($id, $proposition),
                 'salle' => null,
                 'salle_demandee' => false,
-                'statut' => StatutActivite::EnAttente->value,
-                'club' => $clubNom,
-                'id_club' => $clubId,
-                'is_ade' => false,
-                'modifiable' => true,
-                'budget' => (float) $data['budget'],
                 'commentaire' => null,
+                'inscrits' => 0,
+                'inscrit' => false,
             ],
         ], 201);
     }
@@ -400,37 +425,53 @@ class ActiviteController extends Controller
     {
         $activite = DB::table('activite')->where('id_activite', $id)->lockForUpdate()->first();
         abort_unless($activite, 404);
-        abort_if($activite->statut !== StatutActivite::EnAttente->value, 409, 'Cette activité n’est plus en attente.');
+        abort_if($activite->statut !== StatutActivite::EnAttente->value, 409, __('Cette activité n’est plus en attente.'));
 
         return $activite;
     }
 
     public function update(Request $request, int $id): JsonResponse
     {
-        ['data' => $data, 'club_id' => $clubId, 'club_nom' => $clubNom] = $this->proposition($request);
+        return $this->corriger($request, $id, StatutActivite::EnAttente, __('Proposition modifiée.'));
+    }
 
-        DB::transaction(function () use ($id, $clubId, $data) {
-            $this->enAttente($id);
-            $clubs = DB::table('proposer')->where('id_activite', $id)->pluck('id_club');
-            abort_unless($clubs->count() === 1 && (int) $clubs->first() === $clubId, 403);
-            DB::table('activite')->where('id_activite', $id)->update($data);
+    public function resoumettre(Request $request, int $id): JsonResponse
+    {
+        return $this->corriger($request, $id, StatutActivite::Refusee, __('Proposition soumise à nouveau.'));
+    }
+
+    private function corriger(Request $request, int $id, StatutActivite $attendu, string $message): JsonResponse
+    {
+        $proposition = $this->proposition($request);
+        $data = $proposition['data'];
+
+        $liberees = DB::transaction(function () use ($id, $proposition, $data, $attendu) {
+            $activite = $this->access->trouver($id, verrou: true);
+            $this->access->exigerStatut($activite, [$attendu], $attendu === StatutActivite::EnAttente
+                ? __('Cette activité n’est plus en attente.')
+                : __('Cette activité n’est pas refusée.'));
+
+            $clubs = $this->access->clubsDe($id);
+            abort_unless($proposition['club_id'] !== null
+                ? $clubs === [$proposition['club_id']]
+                : $clubs === [] && (int) ($activite->id_ade ?? 0) === $proposition['ade_id'], 403);
+
+            DB::table('activite')->where('id_activite', $id)->update([...$data, 'statut' => StatutActivite::EnAttente->value]);
+
+            $creneauChange = substr((string) $activite->date_activite, 0, 10) !== $data['date_activite']
+                || substr((string) $activite->heure_debut, 0, 5) !== $data['heure_debut']
+                || substr((string) $activite->heure_fin, 0, 5) !== $data['heure_fin'];
+
+            return $creneauChange ? $this->reservations->liberer($id) : 0;
         });
 
         return response()->json([
-            'message' => 'Proposition modifiée.',
+            'message' => $liberees > 0
+                ? $message.' '.__('Le créneau a changé : refaites la demande de salle.')
+                : $message,
             'activite' => [
-                'id_activite' => $id,
-                'nom' => $data['nom'],
-                'description' => $data['description'],
-                'date_activite' => $data['date_activite'],
-                'heure_debut' => $data['heure_debut'],
-                'heure_fin' => $data['heure_fin'],
-                'lieu' => $data['lieu'],
-                'statut' => StatutActivite::EnAttente->value,
-                'club' => $clubNom,
-                'id_club' => $clubId,
-                'modifiable' => true,
-                'budget' => (float) $data['budget'],
+                ...$this->presenter($id, $proposition),
+                ...($liberees > 0 ? ['salle' => null, 'salle_demandee' => false] : []),
             ],
         ]);
     }
@@ -441,7 +482,7 @@ class ActiviteController extends Controller
         $data = $request->validate([
             'statut' => ['required', 'in:validee,refusee'],
             'commentaire' => ['required_if:statut,refusee', 'nullable', 'string', 'max:1000'],
-        ], ['commentaire.required_if' => 'Précisez le motif du refus.']);
+        ], ['commentaire.required_if' => __('Précisez le motif du refus.')]);
 
         $hasAdeColumn = DbSchema::hasColumn('activite', 'id_ade');
 
@@ -451,7 +492,7 @@ class ActiviteController extends Controller
             $isAde = $hasAdeColumn && $activite->id_ade !== null;
             abort_unless($hasClubs || $isAde, 404);
 
-            $this->insertRow('decider', 'id_decision', [
+            TableKey::insert('decider', 'id_decision', [
                 'id_activite' => $id,
                 'id_utilisateur' => $request->user()->getKey(),
                 'statut_validation' => $data['statut'],
@@ -459,20 +500,26 @@ class ActiviteController extends Controller
                 'commentaire' => $data['commentaire'] ?? null,
             ]);
             DB::table('activite')->where('id_activite', $id)->update(['statut' => $data['statut']]);
+            if ($data['statut'] === StatutActivite::Refusee->value) {
+                $this->reservations->liberer($id, activiteRefusee: true);
+            }
 
             return $activite;
         });
 
         // Dispatch in-app message and deferred emails only after the decision transaction commits.
-        $this->notifierOrganisateurs($messages, $request->user(), $activite, $data, $hasAdeColumn);
+        $this->notifierOrganisateurs($messages, $request->user(), $activite, $data);
 
         return response()->json([
-            'message' => 'Décision enregistrée.',
+            'message' => __('Décision enregistrée.'),
             'activite' => [
                 'id_activite' => $id,
                 'statut' => $data['statut'],
                 'commentaire' => $data['commentaire'] ?? null,
                 'modifiable' => false,
+                'actions' => $data['statut'] === StatutActivite::Validee->value
+                    ? array_values(array_filter(['annuler', 'participants', 'documents', substr((string) $activite->date_activite, 0, 10) <= today()->toDateString() ? 'realiser' : null]))
+                    : [],
             ],
         ]);
     }
@@ -480,76 +527,26 @@ class ActiviteController extends Controller
     /**
      * @param  array<string, mixed>  $data
      */
-    private function notifierOrganisateurs(
-        CommunicationService $messages,
-        User $responsable,
-        object $activite,
-        array $data,
-        bool $hasAdeColumn,
-    ): void {
-        $id = (int) $activite->id_activite;
-
-        $membres = DB::table('proposer as p')
-            ->join('bureau as b', 'p.id_club', '=', 'b.id_club')
-            ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
-            ->where('p.id_activite', $id)
-            ->where('b.statut_mandat', 'actif')
-            ->whereDate('b.date_debut_mandat', '<=', today())
-            ->where(fn ($q) => $q->whereNull('b.date_fin_mandat')->orWhereDate('b.date_fin_mandat', '>=', today()))
-            ->get(['ap.id_utilisateur', 'ap.fonction']);
-
-        $ids = $membres
-            ->filter(fn ($m) => $this->estPresident($m->fonction))
-            ->pluck('id_utilisateur')
-            ->all();
-
-        $audienceLabel = 'Présidence des clubs organisateurs';
-
-        if ($ids === [] && $hasAdeColumn && $activite->id_ade !== null && DbSchema::hasTable('composer')) {
-            $ids = DB::table('composer')
-                ->where('id_ade', $activite->id_ade)
-                ->pluck('id_utilisateur')
-                ->all();
-            $audienceLabel = 'Bureau de l’ADE';
-        }
-
-        if ($ids === []) {
-            return;
-        }
-
+    private function notifierOrganisateurs(CommunicationService $messages, User $responsable, object $activite, array $data): void
+    {
         $nom = (string) $activite->nom;
-        $statut = $data['statut'] === StatutActivite::Validee->value ? 'validée' : 'refusée';
+        $validee = $data['statut'] === StatutActivite::Validee->value;
+        $ade = ($activite->id_ade ?? null) !== null;
 
         $messages->notifyUsers(
             sender: $responsable,
-            recipients: User::whereIn('id_utilisateur', array_unique($ids))->get(),
+            recipients: $this->access->organisateurs($activite),
             audienceType: 'activite',
-            audienceTarget: (string) $id,
-            audienceLabel: $audienceLabel,
+            audienceTarget: (string) $activite->id_activite,
+            audienceLabel: fn () => $ade ? __('Bureau de l’ADE') : __('Présidence des clubs organisateurs'),
             category: 'officiel',
-            subject: "Activité $statut — $nom",
-            body: trim("Votre activité « $nom » a été $statut.\n\n".($data['commentaire'] ?? '')),
+            subject: fn () => $validee
+                ? __('Activité validée — :nom', ['nom' => $nom])
+                : __('Activité refusée — :nom', ['nom' => $nom]),
+            body: fn () => trim(($validee
+                ? __('Votre activité « :nom » a été validée.', ['nom' => $nom])
+                : __('Votre activité « :nom » a été refusée.', ['nom' => $nom]))."\n\n".($data['commentaire'] ?? '')),
             senderName: 'Service de la Vie Estudiantine — ENSET',
         );
-    }
-
-    /**
-     * Inserts a row and returns its integer primary key. Supports both auto-generated keys
-     * (identity/serial in PostgreSQL, INTEGER PRIMARY KEY in SQLite) and plain bigint PKs in Supabase.
-     *
-     * @param  array<string, mixed>  $row
-     */
-    private function insertRow(string $table, string $key, array $row): int
-    {
-        if (DbSchema::hasGeneratedKey($table, $key)) {
-            return (int) DB::table($table)->insertGetId($row, $key);
-        }
-
-        // Advisory transaction lock serializes max(id)+1 allocation when Supabase PK has no sequence.
-        DB::statement('select pg_advisory_xact_lock(hashtext(?))', ["{$table}.{$key}"]);
-        $id = (int) DB::table($table)->max($key) + 1;
-        DB::table($table)->insert([$key => $id, ...$row]);
-
-        return $id;
     }
 }
