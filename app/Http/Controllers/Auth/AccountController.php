@@ -10,6 +10,7 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Notifications\AccountAlert;
 use App\Notifications\ConfirmNewEmail;
+use App\Support\DbSchema;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
 use App\Support\NameChangeCooldown;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -56,6 +58,19 @@ class AccountController extends Controller
         return new UserResource($user);
     }
 
+    public function updateLocale(Request $request): UserResource
+    {
+        $user = $request->user();
+        $data = $request->validate(['locale' => ['required', Rule::in(User::LOCALES)]]);
+
+        if (! $user->isDemo() && DbSchema::hasColumn('users', 'locale')) {
+            $user->forceFill(['locale' => $data['locale']])->save();
+        }
+        app()->setLocale($data['locale']);
+
+        return new UserResource($user);
+    }
+
     /**
      * Send a link to the new address. Only student accounts may self-change their email.
      */
@@ -72,10 +87,10 @@ class AccountController extends Controller
         $email = $request->validated('email');
 
         $token = EmailChange::start($user, $email);
-        Notification::route('mail', $email)->notify(new ConfirmNewEmail($user->prenom, $token));
+        Notification::route('mail', $email)->notify((new ConfirmNewEmail($user->prenom, $token))->locale(app()->getLocale()));
 
-        $this->alert($user->email, $user, 'Demande de changement d’adresse e-mail',
-            "Une demande a été faite pour remplacer l’adresse de votre compte par {$email}.");
+        $this->alert($user->email, $user, __('Demande de changement d’adresse e-mail'),
+            __('Une demande a été faite pour remplacer l’adresse de votre compte par :email.', ['email' => $email]));
 
         return response()->json([
             'message' => __('auth.email_change_sent', [
@@ -119,8 +134,8 @@ class AccountController extends Controller
         $user->forceFill(['email' => $email, 'email_verified_at' => now()])->save();
         EmailChange::forget($user);
 
-        $this->alert($oldEmail, $user, 'Votre adresse e-mail a été modifiée',
-            "L’adresse de votre compte est maintenant {$email}. Cette adresse-ci ne permet plus de se connecter.");
+        $this->alert($oldEmail, $user, __('Votre adresse e-mail a été modifiée'),
+            __('L’adresse de votre compte est maintenant :email. Cette adresse-ci ne permet plus de se connecter.', ['email' => $email]));
 
         return new UserResource($user);
     }
@@ -159,7 +174,7 @@ class AccountController extends Controller
      */
     private function alert(string $email, User $user, string $subject, string $message): void
     {
-        $alert = new AccountAlert($user->prenom, $subject, $message);
+        $alert = (new AccountAlert($user->prenom, $subject, $message))->locale(app()->getLocale());
 
         defer(fn () => Notification::route('mail', $email)->notify($alert));
     }

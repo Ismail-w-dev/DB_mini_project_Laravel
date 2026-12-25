@@ -16,7 +16,7 @@ class EnsureAdministration
         abort_unless(
             $request->user()?->isAdministration(),
             403,
-            'Accès réservé à l’administration de l’ENSET.',
+            __('Accès réservé à l’administration de l’ENSET.'),
         );
 
         return $next($request);

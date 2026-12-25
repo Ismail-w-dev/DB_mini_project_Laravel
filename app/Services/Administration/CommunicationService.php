@@ -7,8 +7,11 @@ use App\Models\AdminMessageRecipient;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
 use App\Support\DbSchema;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Localizable;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,6 +20,8 @@ use Illuminate\Validation\ValidationException;
  */
 class CommunicationService
 {
+    use Localizable;
+
     /**
      * @return array{message: AdminMessage, recipients: Collection<int, User>}
      */
@@ -33,7 +38,7 @@ class CommunicationService
 
         if ($recipients->isEmpty()) {
             throw ValidationException::withMessages([
-                'audience_target' => 'Aucun destinataire trouvé pour cette sélection.',
+                'audience_target' => __('Aucun destinataire trouvé pour cette sélection.'),
             ]);
         }
 
@@ -61,10 +66,10 @@ class CommunicationService
         Collection $recipients,
         string $audienceType,
         ?string $audienceTarget,
-        string $audienceLabel,
+        string|Closure $audienceLabel,
         string $category,
-        string $subject,
-        string $body,
+        string|Closure $subject,
+        string|Closure $body,
         string $senderName = 'Administration — ENSET Mohammedia',
     ): ?AdminMessage {
         $unique = $recipients->unique('id_utilisateur')->values();
@@ -72,17 +77,22 @@ class CommunicationService
             return null;
         }
 
-        return $this->dispatchCoupled(
-            sender: $sender,
-            senderName: $senderName,
-            audienceType: $audienceType,
-            audienceTarget: $audienceTarget,
-            audienceLabel: $audienceLabel,
-            category: $category,
-            subject: $subject,
-            body: $body,
-            recipients: $unique,
-        )['message'];
+        $message = null;
+        foreach ($unique->groupBy(fn (User $user) => $user->preferredLocale()) as $locale => $group) {
+            $message = $this->withLocale($locale, fn () => $this->dispatchCoupled(
+                sender: $sender,
+                senderName: __($senderName),
+                audienceType: $audienceType,
+                audienceTarget: $audienceTarget,
+                audienceLabel: value($audienceLabel),
+                category: $category,
+                subject: Str::limit(value($subject), 177),
+                body: value($body),
+                recipients: $group,
+            )['message']);
+        }
+
+        return $message;
     }
 
     /**
@@ -161,11 +171,11 @@ class CommunicationService
         return match ($type) {
             'all' => [
                 User::query()->orderBy('nom')->get(),
-                'Tous les utilisateurs de la plateforme',
+                __('Tous les utilisateurs de la plateforme'),
             ],
             'role' => [
                 User::query()->where('role', (string) $target)->orderBy('nom')->get(),
-                'Rôle : '.$this->roleLabel((string) $target),
+                __('Rôle : :role', ['role' => $this->roleLabel((string) $target)]),
             ],
             'club' => $this->resolveClubMembers((int) $target),
             'user' => $this->resolveSingleUser((string) $target),
@@ -212,16 +222,16 @@ class CommunicationService
             ? new Collection
             : User::query()->whereIn('id_utilisateur', array_unique($memberIds))->orderBy('nom')->get();
 
-        return [$users, "Club : {$club->nom}"];
+        return [$users, __('Club : :nom', ['nom' => $club->nom])];
     }
 
     private function roleLabel(string $role): string
     {
         return match ($role) {
-            User::ROLE_ETUDIANT => 'Étudiants',
-            User::ROLE_MARRAIN_PARRAIN => 'Marraines et parrains',
-            User::ROLE_RESPONSABLE => 'Responsables Vie Estudiantine',
-            User::ROLE_ADMINISTRATION => 'Administration',
+            User::ROLE_ETUDIANT => __('Étudiants'),
+            User::ROLE_MARRAIN_PARRAIN => __('Marraines et parrains'),
+            User::ROLE_RESPONSABLE => __('Responsables Vie Estudiantine'),
+            User::ROLE_ADMINISTRATION => __('Administration'),
             default => $role,
         };
     }

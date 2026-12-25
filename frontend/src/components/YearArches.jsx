@@ -1,4 +1,5 @@
 import { formatMonthLong, formatMonthShort } from '../lib/format.js'
+import { t, tn } from '../lib/i18n.js'
 
 /*
  * The academic year as a row of arches, after the parallel lines of the school's UH emblem.
@@ -50,7 +51,7 @@ export default function YearArches({ months, activities, selected, onSelect, tod
   const max = Math.max(...byMonth.map((kinds) => kinds.length))
 
   return (
-    <div className={selected ? 'arcade has-selection' : 'arcade'} role="group" aria-label="Activités par mois">
+    <div className={selected ? 'arcade has-selection' : 'arcade'} role="group" aria-label={t('Activités par mois')}>
       {months.map((month, i) => {
         const count = byMonth[i].length
         const isNow = today.startsWith(month)
@@ -61,7 +62,7 @@ export default function YearArches({ months, activities, selected, onSelect, tod
             className={isNow ? 'arcade-month is-now' : 'arcade-month'}
             disabled={count === 0}
             aria-pressed={selected === month}
-            aria-label={`${formatMonthLong(month)}${isNow ? ', mois en cours' : ''} : ${count} activité${count > 1 ? 's' : ''}`}
+            aria-label={`${formatMonthLong(month)}${isNow ? t(', mois en cours') : ''} : ${tn(count, '{count} activité', '{count} activités')}`}
             onClick={() => onSelect(selected === month ? null : month)}
           >
             <Arch kinds={byMonth[i]} max={max} />

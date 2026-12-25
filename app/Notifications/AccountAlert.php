@@ -22,10 +22,10 @@ class AccountAlert extends Notification
     {
         return (new MailMessage)
             ->subject($this->subject)
-            ->greeting("Bonjour {$this->prenom},")
+            ->greeting(__('Bonjour :prenom,', ['prenom' => $this->prenom]))
             ->line($this->message)
-            ->line('Si c’était vous, vous n’avez rien à faire.')
-            ->line('Sinon, changez tout de suite votre mot de passe depuis « Mot de passe oublié » et prévenez l’administration.')
+            ->line(__('Si c’était vous, vous n’avez rien à faire.'))
+            ->line(__('Sinon, changez tout de suite votre mot de passe depuis « Mot de passe oublié » et prévenez l’administration.'))
             ->salutation(config('app.name'));
     }
 }

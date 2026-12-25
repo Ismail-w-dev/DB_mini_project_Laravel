@@ -1,0 +1,264 @@
+import { Pencil, Plus, Search, UserMinus, UserPlus, Users } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import Alert from '../components/Alert.jsx'
+import Avatar from '../components/Avatar.jsx'
+import { TextField } from '../components/Field.jsx'
+import Modal from '../components/Modal.jsx'
+import { useToast } from '../components/useToast.js'
+import { api } from '../lib/api.js'
+import { t } from '../lib/i18n.js'
+import { usePageTitle } from '../lib/usePageTitle.js'
+
+const POSTES = ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de communication']
+
+const initiales = (nom) => nom.split(/\s+/).map((mot) => mot[0]).join('').slice(0, 2).toUpperCase()
+
+function Personne({ personne, children }) {
+  return (
+    <li className="trombi-card">
+      <Avatar personne={personne} className="trombi-photo" />
+      <strong>{personne.prenom} {personne.nom}</strong>
+      {personne.fonction && <span className="trombi-role">{t(personne.fonction)}</span>}
+      {personne.niveau && <small>{t(personne.niveau)}</small>}
+      {children}
+    </li>
+  )
+}
+
+function Logo({ club }) {
+  const image = club.logo && /^(\/|data:image\/)/.test(club.logo)
+  return image
+    ? <img className="trombi-logo" src={club.logo} alt="" />
+    : <span className="trombi-logo" aria-hidden="true">{initiales(club.nom.replace(/^Club /, ''))}</span>
+}
+
+export default function Trombinoscopes() {
+  usePageTitle(t('Trombinoscopes'))
+  const { notify } = useToast()
+  const [annee, setAnnee] = useState('')
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
+  const [dialogue, setDialogue] = useState(null)
+
+  const charger = useCallback(() => api.get(`/trombinoscopes${annee ? `?annee=${annee}` : ''}`), [annee])
+
+  useEffect(() => {
+    let ignore = false
+    charger()
+      .then((result) => !ignore && setData(result))
+      .catch((failure) => !ignore && setError(failure.message))
+    return () => {
+      ignore = true
+    }
+  }, [charger])
+
+  const terminer = async (message) => {
+    notify(message)
+    setDialogue(null)
+    setData(await charger())
+  }
+
+  const retirer = async (membre) => {
+    try {
+      const { message } = await api.delete(`/ade/${data.ade.id}/membres/${membre.id}`)
+      await terminer(message)
+    } catch (failure) {
+      notify(failure.message, 'error')
+    }
+  }
+
+  const gere = data?.peut_gerer && data.annee === data.annee_courante
+
+  return (
+    <div className="dash-page">
+      <main className="account container">
+        <div className="dash-top">
+          <div>
+            <h1>{t('Trombinoscopes')}</h1>
+            <p className="dash-scope">{t('L’ADE et les bureaux des clubs, par année universitaire.')}</p>
+          </div>
+          {data && (
+            <select className="admin-select" value={annee || data.annee} onChange={(event) => setAnnee(event.target.value)} aria-label={t('Année universitaire')}>
+              {data.annees.map((label) => <option key={label}>{label}</option>)}
+            </select>
+          )}
+        </div>
+
+        <Alert>{error}</Alert>
+        {!data && !error && <p className="chart-empty">{t('Chargement…')}</p>}
+
+        {data && (
+          <>
+            <section className="panel dash-section" aria-label={t('ADE')}>
+              <header className="panel-header panel-header-row">
+                <div>
+                  <h2>{t('ADE')} {data.annee}</h2>
+                  {data.ade?.email && <p>{data.ade.email}</p>}
+                </div>
+                {gere && data.ade && (
+                  <div className="row-actions">
+                    <button type="button" className="button button-quiet button-sm" onClick={() => setDialogue({ type: 'email' })}><Pencil size={15} aria-hidden="true" /> {t('E-mail')}</button>
+                    <button type="button" className="button button-primary button-sm" onClick={() => setDialogue({ type: 'membre' })}><UserPlus size={15} aria-hidden="true" /> {t('Ajouter à l’ADE')}</button>
+                  </div>
+                )}
+              </header>
+              {!data.ade && (
+                <div className="empty-state">
+                  <Users size={28} aria-hidden="true" />
+                  <p>{t('Aucune ADE enregistrée pour {annee}.', { annee: data.annee })}</p>
+                  {gere && <button type="button" className="button button-primary" onClick={() => setDialogue({ type: 'email' })}><Plus size={17} aria-hidden="true" /> {t('Créer l’ADE {annee}', { annee: data.annee })}</button>}
+                </div>
+              )}
+              {data.ade?.membres.length === 0 && <p className="chart-empty">{t('L’ADE n’a pas encore de membre.')}</p>}
+              <ul className="trombi">
+                {data.ade?.membres.map((m) => (
+                  <Personne key={m.id} personne={m}>
+                    {gere && (
+                      <span className="trombi-actions">
+                        <button type="button" className="button button-quiet button-sm" onClick={() => setDialogue({ type: 'membre', membre: m })} aria-label={t('Modifier le poste de {nom}', { nom: `${m.prenom} ${m.nom}` })}><Pencil size={15} aria-hidden="true" /></button>
+                        <button type="button" className="button button-quiet button-sm" onClick={() => retirer(m)} aria-label={t('Retirer {nom} de l’ADE', { nom: `${m.prenom} ${m.nom}` })}><UserMinus size={15} aria-hidden="true" /></button>
+                      </span>
+                    )}
+                  </Personne>
+                ))}
+              </ul>
+            </section>
+
+            {data.clubs.map((club) => <Club key={club.id} club={club} annee={data.annee} courante={data.annee === data.annee_courante} />)}
+          </>
+        )}
+      </main>
+
+      {dialogue?.type === 'email' && <EmailDialogue ade={data.ade} annee={data.annee} onClose={() => setDialogue(null)} onDone={terminer} />}
+      {dialogue?.type === 'membre' && <MembreDialogue ade={data.ade} membre={dialogue.membre} onClose={() => setDialogue(null)} onDone={terminer} />}
+    </div>
+  )
+}
+
+function Club({ club, annee, courante }) {
+  const [membres, setMembres] = useState(null)
+  const { notify } = useToast()
+  const auBureau = new Set(club.bureau.map((m) => m.id))
+
+  const basculer = async () => {
+    if (membres) {
+      setMembres(null)
+      return
+    }
+    try {
+      setMembres((await api.get(`/trombinoscopes/clubs/${club.id}`)).membres)
+    } catch (failure) {
+      notify(failure.message, 'error')
+    }
+  }
+
+  return (
+    <section className="panel dash-section" aria-label={club.nom}>
+      <header className="panel-header panel-header-row">
+        <div className="trombi-club">
+          <Logo club={club} />
+          <div>
+            <h2>{club.membres_visibles ? <Link to={`/clubs/${club.id}`}>{club.nom}</Link> : club.nom}</h2>
+            <p>{t(club.categorie)}</p>
+          </div>
+        </div>
+        {club.membres_visibles && courante && (
+          <button type="button" className="button button-outline button-sm" aria-expanded={Boolean(membres)} onClick={basculer}>
+            <Users size={15} aria-hidden="true" /> {membres ? t('Masquer les membres') : t('Voir les membres')}
+          </button>
+        )}
+      </header>
+      {club.bureau.length === 0 && <p className="chart-empty">{t('Aucun bureau renseigné pour {annee}.', { annee })}</p>}
+      <ul className="trombi">
+        {club.bureau.map((m) => <Personne key={m.id} personne={m} />)}
+        {membres?.filter((m) => !auBureau.has(m.id)).map((m) => <Personne key={m.id} personne={{ ...m, fonction: 'Membre' }} />)}
+      </ul>
+    </section>
+  )
+}
+
+function EmailDialogue({ ade, annee, onClose, onDone }) {
+  const [error, setError] = useState(null)
+  const submit = async (event) => {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    try {
+      const { message } = ade ? await api.put(`/ade/${ade.id}`, values) : await api.post('/ade', values)
+      await onDone(message)
+    } catch (failure) {
+      setError(failure.message)
+    }
+  }
+  return (
+    <Modal title={ade ? t('E-mail de l’ADE') : t('Créer l’ADE {annee}', { annee })} onClose={onClose}>
+      <form className="modal-form" onSubmit={submit}>
+        <Alert>{error}</Alert>
+        <TextField name="email_ade" type="email" label={t('E-mail de l’ADE')} defaultValue={ade?.email ?? ''} maxLength={150} required autoFocus />
+        <button type="submit" className="button button-primary button-wide">{t('Enregistrer')}</button>
+      </form>
+    </Modal>
+  )
+}
+
+function MembreDialogue({ ade, membre, onClose, onDone }) {
+  const [q, setQ] = useState('')
+  const [resultats, setResultats] = useState([])
+  const [choisi, setChoisi] = useState(membre ?? null)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    if (q.trim().length < 3) return undefined
+    let ignore = false
+    const timer = setTimeout(() => {
+      api.get(`/ade/${ade.id}/candidats?q=${encodeURIComponent(q.trim())}`)
+        .then((result) => !ignore && setResultats(result.data))
+        .catch((failure) => !ignore && setError(failure.message))
+    }, 250)
+    return () => {
+      ignore = true
+      clearTimeout(timer)
+    }
+  }, [q, ade.id])
+
+  const submit = async (event) => {
+    event.preventDefault()
+    const { poste } = Object.fromEntries(new FormData(event.currentTarget))
+    try {
+      const { message } = await api.put(`/ade/${ade.id}/membres`, { id_utilisateur: choisi.id, poste })
+      await onDone(message)
+    } catch (failure) {
+      setError(failure.message)
+    }
+  }
+  const affiches = q.trim().length >= 3 ? resultats : []
+
+  return (
+    <Modal title={membre ? t('Modifier le poste') : t('Ajouter à l’ADE')} description={choisi ? undefined : t('Cherchez un étudiant par nom, e-mail ou numéro Apogée (3 caractères au moins).')} onClose={onClose}>
+      <form className="modal-form" onSubmit={submit}>
+        <Alert>{error}</Alert>
+        {!choisi && (
+          <>
+            <div className="club-search"><Search size={16} aria-hidden="true" /><input value={q} onChange={(event) => setQ(event.target.value)} aria-label={t('Rechercher un étudiant')} autoFocus /></div>
+            <ul className="club-rows">
+              {affiches.map((e) => (
+                <li key={e.id}>
+                  <span><strong>{e.prenom} {e.nom}</strong><small>{[e.apogee, e.niveau].filter(Boolean).join(' · ')}</small></span>
+                  <button type="button" className="button button-outline button-sm" onClick={() => setChoisi(e)}>{t('Choisir')}</button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {choisi && (
+          <>
+            <p><strong>{choisi.prenom} {choisi.nom}</strong></p>
+            <TextField name="poste" label={t('Poste')} list="ade-postes" defaultValue={membre?.fonction ?? ''} maxLength={50} required autoFocus />
+            <datalist id="ade-postes">{POSTES.map((poste) => <option key={poste} value={poste} label={t(poste)} />)}</datalist>
+            <button type="submit" className="button button-primary button-wide">{t('Enregistrer')}</button>
+          </>
+        )}
+      </form>
+    </Modal>
+  )
+}

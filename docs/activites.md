@@ -18,6 +18,9 @@ La page `frontend/src/pages/Activites.jsx` affiche les formulaires et appelle l�
 | POST /api/activites | store | Créer l’activité et la rattacher au club |
 | PUT /api/activites/{id} | update | Corriger une proposition en attente du club présidé |
 | POST /api/activites/{id}/decision | decider | Enregistrer une validation ou un refus |
+| POST /api/activites/{id}/resoumission | resoumettre | Corriger une proposition refusée et la soumettre à nouveau |
+
+La réalisation, l’archivage, l’annulation et les inscriptions sont expliqués dans [modules.md](modules.md).
 
 ## Trois questions possibles du professeur
 
@@ -34,6 +37,6 @@ La page `frontend/src/pages/Activites.jsx` affiche les formulaires et appelle l�
 3. Revenir au compte président. Actualiser la liste, ouvrir **Refusée** et montrer le motif et la messagerie.
 4. Valider une deuxième proposition et montrer qu’elle ne peut plus être modifiée.
 
-Le lieu est indicatif. Cette étape ne réserve aucune salle. La réalisation, l’archivage et la nouvelle soumission après refus restent hors du périmètre.
+Le lieu est indicatif et sert aux activités hors campus. Une salle se demande dans la page **Salles** (voir [modules.md](modules.md)).
 
 Les tests de `tests/Feature/ActiviteTest.php` créent les tables nécessaires en mémoire avec SQLite. Depuis la copie de développement configurée pour les tests, lancer `php vendor/bin/phpunit --filter ActiviteTest`. Les notifications sont simulées.

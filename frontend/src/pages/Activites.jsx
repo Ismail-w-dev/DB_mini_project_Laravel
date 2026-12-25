@@ -1,13 +1,15 @@
-import { Plus } from 'lucide-react'
+import { Archive, Ban, CalendarCheck, CheckCheck, FileText, Pencil, Plus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+import ActiviteDialog from '../components/ActiviteDialog.jsx'
 import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDate, formatMoney, formatTimeRange } from '../lib/format.js'
+import { formatDate, formatMoney, formatTimeRange, localToday } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
+import { t, tn } from '../lib/i18n.js'
 import '../activites.css'
 
 const STATUTS = {
@@ -21,68 +23,86 @@ const STATUTS = {
 
 const STUDENT_STATUTS = ['validee', 'realisee', 'archivee']
 
-function localToday() {
-  const now = new Date()
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
-}
-
 function formatPlace(activity) {
   const room = activity.salle
-    ? `${activity.salle}${activity.salle_demandee ? ' (demandée)' : ''}`
+    ? `${activity.salle}${activity.salle_demandee ? t(' (demandée)') : ''}`
     : null
   const parts = [activity.lieu, room].filter(Boolean)
-  return parts.length > 0 ? parts.join(' · ') : 'Lieu à préciser'
+  return parts.length > 0 ? parts.join(' · ') : t('Lieu à préciser')
 }
 
-function Proposition({ clubs, activite, pending, submit }) {
-  const disponibles = clubs.filter((club) => !club.blocage)
+const BOUTONS = [
+  { action: 'decider', label: 'Examiner', icon: CheckCheck, primary: true },
+  { action: 'realiser', label: 'Déclarer réalisée', icon: CalendarCheck, primary: true },
+  { action: 'resoumettre', label: 'Corriger et soumettre à nouveau', icon: RotateCcw, primary: true },
+  { action: 'modifier', label: 'Modifier', icon: Pencil },
+  { action: 'participants', label: 'Participants', icon: Users },
+  { action: 'documents', label: 'Documents', icon: FileText },
+  { action: 'archiver', label: 'Archiver', icon: Archive },
+  { action: 'annuler', label: 'Annuler l’activité', icon: Ban, danger: true },
+]
+
+const TITRES = {
+  creer: 'Proposer une activité',
+  modifier: 'Modifier la proposition',
+  resoumettre: 'Corriger la proposition',
+  decider: 'Examiner la proposition',
+}
+
+const CHEMINS = { decider: 'decision', resoumettre: 'resoumission' }
+const PROPOSITIONS = ['creer', 'modifier', 'resoumettre']
+
+const cleOrganisateur = (activite) => (activite.is_ade ? `ade:${activite.id_ade}` : `club:${activite.id_club}`)
+
+function Proposition({ clubs, ade, activite, mode, pending, submit }) {
+  const organisateurs = [
+    ...clubs.filter((club) => !club.blocage).map((club) => ({ cle: `club:${club.id}`, nom: club.nom })),
+    ...(ade && !ade.blocage ? [{ cle: `ade:${ade.id}`, nom: ade.nom }] : []),
+  ].filter(({ cle }) => !activite || cle === cleOrganisateur(activite))
+  const aujourdhui = localToday()
   return (
     <form className="act-form" onSubmit={submit}>
       <label>
-        Club
-        <select name="id_club" required defaultValue={activite?.id_club}>
-          {disponibles
-            .filter((c) => !activite || c.id === activite.id_club)
-            .map((c) => (
-              <option key={c.id} value={c.id}>{c.nom}</option>
-            ))}
+        {t('Organisateur')}
+        <select name="organisateur" required defaultValue={organisateurs[0]?.cle}>
+          {organisateurs.map(({ cle, nom }) => <option key={cle} value={cle}>{nom}</option>)}
         </select>
       </label>
-      <TextField name="nom" label="Nom de l’activité" defaultValue={activite?.nom} required maxLength={50} />
+      <TextField name="nom" label={t('Nom de l’activité')} defaultValue={activite?.nom} required maxLength={50} />
       <label>
-        Description
+        {t('Description')}
         <textarea name="description" rows={3} defaultValue={activite?.description} required maxLength={2000} />
       </label>
       <TextField
         name="date_activite"
-        label="Date"
+        label={t('Date')}
         type="date"
-        min={localToday()}
+        min={aujourdhui}
         defaultValue={activite?.date_activite ?? ''}
         required
       />
       <div className="act-times">
-        <TextField name="heure_debut" label="Début" type="time" defaultValue={activite?.heure_debut?.slice(0, 5)} required />
-        <TextField name="heure_fin" label="Fin" type="time" defaultValue={activite?.heure_fin?.slice(0, 5)} required />
+        <TextField name="heure_debut" label={t('Début')} type="time" defaultValue={activite?.heure_debut?.slice(0, 5)} required />
+        <TextField name="heure_fin" label={t('Fin')} type="time" defaultValue={activite?.heure_fin?.slice(0, 5)} required />
       </div>
       <TextField
         name="lieu"
-        label="Lieu hors campus"
+        label={t('Lieu hors campus')}
         optional
-        hint="Laissez vide pour une activité sur campus (aucune salle n’est réservée ici)."
+        hint={t('Laissez vide pour une activité sur campus (la salle se demande dans la page Salles).')}
         defaultValue={activite?.lieu ?? ''}
         maxLength={50}
       />
-      <TextField name="budget" label="Budget (DH)" type="number" min="0" step="0.01" defaultValue={activite?.budget} required />
+      <TextField name="budget" label={t('Budget (DH)')} type="number" min="0" step="0.01" defaultValue={activite?.budget} required />
       <button type="submit" className="button button-primary" disabled={pending}>
-        {activite ? 'Enregistrer les modifications' : 'Soumettre au responsable'}
+        {mode === 'modifier' ? t('Enregistrer les modifications') : t('Soumettre au responsable')}
       </button>
     </form>
   )
 }
 
 export default function Activites() {
-  usePageTitle('Activités')
+  usePageTitle(t('Activités'))
   const { user } = useAuth()
   const responsable = user.role === 'responsable_vie_estudiantine'
   const { notify } = useToast()
@@ -123,16 +143,19 @@ export default function Activites() {
     event.preventDefault()
     if (pending) return
     const values = Object.fromEntries(new FormData(event.currentTarget))
-    if (modal.mode !== 'decision' && typeof values.lieu === 'string' && values.lieu.trim() === '') {
-      values.lieu = null
+    if (PROPOSITIONS.includes(modal.mode)) {
+      if (values.lieu?.trim() === '') values.lieu = null
+      const [type, organisateur] = values.organisateur.split(':')
+      delete values.organisateur
+      values[type === 'ade' ? 'id_ade' : 'id_club'] = Number(organisateur)
     }
     const id = modal.activite?.id_activite
     setPending(true)
     setFormError('')
     try {
       let result
-      if (modal.mode === 'decision') {
-        result = await api.post(`/activites/${id}/decision`, values)
+      if (CHEMINS[modal.mode]) {
+        result = await api.post(`/activites/${id}/${CHEMINS[modal.mode]}`, values)
       } else if (modal.mode === 'modifier') {
         result = await api.put(`/activites/${id}`, values)
       } else {
@@ -140,7 +163,7 @@ export default function Activites() {
       }
       notify(result.message)
       setModal(null)
-      if (modal.mode !== 'decision') setFiltre('en_attente')
+      if (modal.mode !== 'decider') setFiltre('en_attente')
       if (result.activite) {
         const updated = result.activite
         setData((prev) => {
@@ -175,7 +198,28 @@ export default function Activites() {
     }
   }
 
+  async function agir(chemin, activite, methode = 'post') {
+    setPending(true)
+    try {
+      const result = await api[methode](`/activites/${activite.id_activite}/${chemin}`)
+      notify(result.message)
+    } catch (e) {
+      notify(e.message, 'error')
+    } finally {
+      setPending(false)
+      reload()
+    }
+  }
+
+  const terminer = () => {
+    setModal(null)
+    reload()
+  }
+
   const clubs = data?.clubs ?? []
+  const ade = data?.ade ?? null
+  const blocages = [...clubs, ade].filter((organisateur) => organisateur?.blocage)
+  const peutProposer = clubs.some((c) => !c.blocage) || Boolean(ade && !ade.blocage)
   const statusOptions = data?.is_student
     ? STUDENT_STATUTS.map((key) => [key, STATUTS[key]])
     : Object.entries(STATUTS)
@@ -184,86 +228,117 @@ export default function Activites() {
   return (
       <main className="activites">
         <div className="act-heading">
-          <h1>Activités</h1>
-          {clubs.some((c) => !c.blocage) && (
+          <h1>{t('Activités')}</h1>
+          {peutProposer && (
             <button type="button" className="button button-primary" onClick={() => ouvrir('creer')}>
-              <Plus size={18} aria-hidden="true" /> Proposer une activité
+              <Plus size={18} aria-hidden="true" />{' '}{t('Proposer une activité')}
             </button>
           )}
         </div>
-        {clubs.filter((c) => c.blocage).map((c) => <Alert key={c.id}>{c.nom} — {c.blocage}</Alert>)}
+        {blocages.map((c) => <Alert key={c.nom}>{c.nom} — {c.blocage}</Alert>)}
         <Alert>{error}</Alert>
-        {error && <button type="button" className="button button-outline" onClick={reload}>Réessayer</button>}
-        {!data && !error && <p role="status">Chargement…</p>}
+        {error && <button type="button" className="button button-outline" onClick={reload}>{t('Réessayer')}</button>}
+        {!data && !error && <p role="status">{t('Chargement…')}</p>}
         {data && (
           <>
             <div className="act-heading">
-              <select aria-label="Filtrer par statut" value={filtre} onChange={(e) => setFiltre(e.target.value)}>
-                <option value="">Tous les statuts</option>
-                {statusOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <select aria-label={t('Filtrer par statut')} value={filtre} onChange={(e) => setFiltre(e.target.value)}>
+                <option value="">{t('Tous les statuts')}</option>
+                {statusOptions.map(([key, label]) => <option key={key} value={key}>{t(label)}</option>)}
               </select>
-              <button type="button" className="button button-quiet" onClick={reload}>Actualiser</button>
+              <button type="button" className="button button-quiet" onClick={reload}>{t('Actualiser')}</button>
             </div>
-            {liste.length === 0 && <p>Aucune activité pour cette sélection.</p>}
+            {liste.length === 0 && <p>{t('Aucune activité pour cette sélection.')}</p>}
             {liste.map((a) => (
               <article key={a.id_activite}>
                 <div className="act-heading">
                   <strong>{a.club}</strong>
-                  <span className={`act-status ${a.statut}`}>{STATUTS[a.statut] ?? a.statut}</span>
+                  <span className={`act-status ${a.statut}`}>{t(STATUTS[a.statut] ?? a.statut)}</span>
                 </div>
-                <h2>{a.nom}</h2>
+                <h2><bdi>{a.nom}</bdi></h2>
                 <p>
                   {[
-                    a.date_activite ? formatDate(a.date_activite) : 'Date à préciser',
+                    a.date_activite ? formatDate(a.date_activite) : t('Date à préciser'),
                     formatTimeRange(a.heure_debut, a.heure_fin),
                     formatPlace(a),
                   ].filter(Boolean).join(' · ')}
                 </p>
-                {a.description && <p>{a.description}</p>}
-                {a.budget != null && <p>Budget demandé · {formatMoney(a.budget)}</p>}
-                {a.commentaire && (
+                {a.description && <p><bdi>{a.description}</bdi></p>}
+                {a.budget != null && (
                   <p>
-                    <strong>{a.statut === 'refusee' ? 'Motif du refus' : 'Commentaire'}</strong> — {a.commentaire}
+                    {t('Budget demandé')} · {formatMoney(a.budget)}
+                    {a.cout_reel != null && ` · ${t('Coût réel')} · ${formatMoney(a.cout_reel)}`}
                   </p>
                 )}
-                {a.modifiable && (
-                  <button type="button" className="button button-outline" onClick={() => ouvrir('modifier', a)}>Modifier</button>
+                {a.inscrits > 0 && a.actions?.includes('participants') && (
+                  <p>{a.statut === 'validee' ? tn(a.inscrits, '{count} inscrit', '{count} inscrits') : tn(a.inscrits, '{count} participant', '{count} participants')}</p>
                 )}
-                {responsable && a.statut === 'en_attente' && (
-                  <button type="button" className="button button-primary" onClick={() => ouvrir('decision', a)}>Examiner</button>
+                {a.commentaire && (
+                  <p>
+                    <strong>{t(a.statut === 'refusee' ? 'Motif du refus' : a.statut === 'en_attente' ? 'Dernière décision' : 'Commentaire')}</strong> — {a.commentaire}
+                  </p>
                 )}
+                <div className="act-actions">
+                  {a.actions?.includes('inscrire') && (
+                    <button
+                      type="button"
+                      className={a.inscrit ? 'button button-outline button-sm' : 'button button-primary button-sm'}
+                      disabled={pending}
+                      onClick={() => agir('inscription', a, a.inscrit ? 'delete' : 'post')}
+                    >
+                      {a.inscrit ? <UserMinus size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}
+                      {a.inscrit ? t('Annuler mon inscription') : t('S’inscrire')}
+                    </button>
+                  )}
+                  {BOUTONS.filter(({ action }) => a.actions?.includes(action)).map(({ action, label, icon: Icon, primary, danger }) => (
+                    <button
+                      key={action}
+                      type="button"
+                      className={`button button-sm ${primary ? 'button-primary' : danger ? 'button-danger-outline' : 'button-outline'}`}
+                      disabled={pending}
+                      onClick={() => (action === 'archiver' ? agir('archivage', a) : ouvrir(action, a))}
+                    >
+                      <Icon size={16} aria-hidden="true" /> {t(label)}
+                    </button>
+                  ))}
+                </div>
               </article>
             ))}
           </>
         )}
-        {modal && (
+        {modal && !TITRES[modal.mode] && (
+          <ActiviteDialog mode={modal.mode} activite={modal.activite} onClose={() => setModal(null)} onDone={terminer} />
+        )}
+        {modal && TITRES[modal.mode] && (
           <Modal
-            title={{ creer: 'Proposer une activité', modifier: 'Modifier la proposition', decision: 'Examiner la proposition' }[modal.mode]}
+            title={t(TITRES[modal.mode])}
             onClose={() => setModal(null)}
             dismissible={!pending}
           >
             <Alert>{formError}</Alert>
-            {modal.mode === 'decision' ? (
+            {modal.mode === 'decider' ? (
               <form className="act-form" onSubmit={submit}>
                 <strong>{modal.activite.nom} · {modal.activite.club}</strong>
                 <label>
-                  Décision
+                  {t('Décision')}
                   <select name="statut" required defaultValue="">
-                    <option value="" disabled>Choisir une décision</option>
-                    <option value="validee">Valider</option>
-                    <option value="refusee">Refuser</option>
+                    <option value="" disabled>{t('Choisir une décision')}</option>
+                    <option value="validee">{t('Valider')}</option>
+                    <option value="refusee">{t('Refuser')}</option>
                   </select>
                 </label>
                 <label>
-                  Commentaire (obligatoire en cas de refus)
+                  {t('Commentaire (obligatoire en cas de refus)')}
                   <textarea name="commentaire" rows={3} maxLength={1000} />
                 </label>
-                <button type="submit" className="button button-primary" disabled={pending}>Confirmer la décision</button>
+                <button type="submit" className="button button-primary" disabled={pending}>{t('Confirmer la décision')}</button>
               </form>
             ) : (
               <Proposition
                 key={modal.activite?.id_activite ?? 'new'}
                 clubs={clubs}
+                ade={ade}
+                mode={modal.mode}
                 activite={modal.activite}
                 submit={submit}
                 pending={pending}

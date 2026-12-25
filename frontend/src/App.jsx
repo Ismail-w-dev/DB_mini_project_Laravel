@@ -6,11 +6,14 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
 import Activites from './pages/Activites.jsx'
 import Admin from './pages/Admin.jsx'
+import Calendrier from './pages/Calendrier.jsx'
 import Club from './pages/Club.jsx'
 import Clubs from './pages/Clubs.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import ConfirmEmailChange from './pages/ConfirmEmailChange.jsx'
+import DocumentImprimable from './pages/DocumentImprimable.jsx'
+import Documents from './pages/Documents.jsx'
 import ForgotPassword from './pages/ForgotPassword.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
@@ -18,6 +21,8 @@ import Messages from './pages/Messages.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Register from './pages/Register.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
+import Salles from './pages/Salles.jsx'
+import Trombinoscopes from './pages/Trombinoscopes.jsx'
 import VerifyEmail from './pages/VerifyEmail.jsx'
 
 export default function App() {
@@ -42,9 +47,15 @@ export default function App() {
             <Route path="/changer-email/:token" element={<ConfirmEmailChange />} />
           </Route>
           <Route element={<RequireVerifiedEmail />}>
+            <Route path="/documents/activites/:id/:type" element={<DocumentImprimable />} />
+            <Route path="/documents/clubs/:clubId" element={<DocumentImprimable />} />
             <Route element={<AppLayout />}>
               <Route path="/tableau-de-bord" element={<Dashboard />} />
               <Route path="/activites" element={<Activites />} />
+              <Route path="/calendrier" element={<Calendrier />} />
+              <Route path="/salles" element={<Salles />} />
+              <Route path="/trombinoscopes" element={<Trombinoscopes />} />
+              <Route path="/documents" element={<Documents />} />
               <Route path="/clubs" element={<Clubs />} />
               <Route path="/clubs/:id" element={<Club />} />
               <Route path="/messagerie" element={<Messages />} />

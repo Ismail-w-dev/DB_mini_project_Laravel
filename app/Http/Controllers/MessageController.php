@@ -65,7 +65,7 @@ class MessageController extends Controller
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
 
-        return response()->json(['message' => 'Tous les messages ont été marqués comme lus.']);
+        return response()->json(['message' => __('Tous les messages ont été marqués comme lus.')]);
     }
 
     public function announcement(): JsonResponse

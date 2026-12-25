@@ -129,7 +129,7 @@ class ClubController extends ClubBaseController
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($this->access->canCreate($user), 403, 'Vous n’avez pas le droit de créer un club.');
+        abort_unless($this->access->canCreate($user), 403, __('Vous n’avez pas le droit de créer un club.'));
 
         $data = $this->validated($request);
 
@@ -144,7 +144,7 @@ class ClubController extends ClubBaseController
             $id = TableKey::insert('club', 'id_club', [...$data, 'logo' => null, 'id_utilisateur' => $sponsorId]);
             $this->record($request, 'club.created', (object) ['id_club' => $id, 'nom' => $data['nom']], ['sponsor' => $sponsorId]);
 
-            return response()->json(['message' => 'Club créé.', 'id' => $id], 201);
+            return response()->json(['message' => __('Club créé.'), 'id' => $id], 201);
         });
     }
 
@@ -157,7 +157,7 @@ class ClubController extends ClubBaseController
             DB::table('club')->where('id_club', $row->id_club)->update($data);
             $this->record($request, 'club.updated', $row, $data);
 
-            return response()->json(['message' => 'Club mis à jour.']);
+            return response()->json(['message' => __('Club mis à jour.')]);
         });
     }
 
@@ -169,7 +169,7 @@ class ClubController extends ClubBaseController
             DB::table('club')->where('id_club', $row->id_club)->update(['id_utilisateur' => $sponsorId]);
             $this->record($request, 'club.sponsor_assigned', $row, ['from' => $row->id_utilisateur, 'to' => $sponsorId]);
 
-            return response()->json(['message' => 'Marraine / parrain affecté.']);
+            return response()->json(['message' => __('Marraine / parrain affecté.')]);
         });
     }
 
@@ -180,7 +180,7 @@ class ClubController extends ClubBaseController
             $id = $row->id_club;
             if (DB::table('proposer')->where('id_club', $id)->exists() || DB::table('effectuer')->where('id_club', $id)->exists()) {
                 throw ValidationException::withMessages([
-                    'club' => 'Ce club a des activités ou des réservations : il ne peut pas être supprimé.',
+                    'club' => __('Ce club a des activités ou des réservations : il ne peut pas être supprimé.'),
                 ]);
             }
 
@@ -192,7 +192,7 @@ class ClubController extends ClubBaseController
             ClubSanction::active()->where('club_id', $id)->update(['revoked_at' => now(), 'revoked_by' => $request->user()->id_utilisateur]);
             $this->record($request, 'club.deleted', $row);
 
-            return response()->json(['message' => 'Club supprimé.']);
+            return response()->json(['message' => __('Club supprimé.')]);
         });
     }
 
@@ -211,7 +211,7 @@ class ClubController extends ClubBaseController
             'categorie' => ['required', 'string', 'max:50', 'regex:/^[\p{L}\p{M} \'’\-]+$/u'],
             'email_club' => ['required', 'email', 'max:150'],
             'date_creation' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-        ], attributes: ['nom' => 'nom du club', 'categorie' => 'catégorie', 'email_club' => 'e-mail du club', 'date_creation' => 'date de création']);
+        ], attributes: ['nom' => __('nom du club'), 'categorie' => __('catégorie'), 'email_club' => __('e-mail du club'), 'date_creation' => __('date de création')]);
     }
 
     private function validatedSponsor(Request $request): string
@@ -224,7 +224,7 @@ class ClubController extends ClubBaseController
             ->exists();
 
         if (! $valid) {
-            throw ValidationException::withMessages(['id_parrain' => 'Choisissez une marraine ou un parrain.']);
+            throw ValidationException::withMessages(['id_parrain' => __('Choisissez une marraine ou un parrain.')]);
         }
 
         return $id;
@@ -240,7 +240,7 @@ class ClubController extends ClubBaseController
             ->contains(fn (string $existing) => mb_strtolower($existing) === $wanted);
 
         if ($taken) {
-            throw ValidationException::withMessages(['nom' => 'Un club porte déjà ce nom.']);
+            throw ValidationException::withMessages(['nom' => __('Un club porte déjà ce nom.')]);
         }
     }
 

@@ -10,7 +10,16 @@ RUN npm run build
 
 FROM dunglas/frankenphp:1-php8.4-bookworm AS base
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
-    && install-php-extensions intl zip pdo_pgsql
+    && install-php-extensions intl zip pdo_pgsql \
+    && printf '%s\n' \
+        'opcache.enable=1' \
+        'opcache.validate_timestamps=0' \
+        'opcache.memory_consumption=128' \
+        'opcache.interned_strings_buffer=16' \
+        'opcache.max_accelerated_files=20000' \
+        'realpath_cache_size=4096K' \
+        'realpath_cache_ttl=600' \
+        > "$PHP_INI_DIR/conf.d/99-production.ini"
 WORKDIR /app
 
 FROM base AS dependencies
@@ -19,7 +28,10 @@ COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --no-progress --no-scripts --optimize-autoloader --prefer-dist
 COPY . .
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && composer dump-autoload --no-dev --classmap-authoritative
+    && composer dump-autoload --no-dev --classmap-authoritative \
+    && php artisan route:cache \
+    && php artisan event:cache \
+    && php artisan view:cache
 
 FROM base AS runtime
 COPY --from=dependencies --chown=www-data:www-data /app /app
@@ -33,8 +45,9 @@ ENV PORT=80 \
     LOG_CHANNEL=stderr \
     CACHE_STORE=file \
     SESSION_DRIVER=cookie \
+    DB_CONNECT_TIMEOUT=5 \
     BCRYPT_ROUNDS=10 \
     QUEUE_CONNECTION=sync \
     TRUSTED_PROXIES=*
 USER www-data
-CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
+CMD ["sh", "-c", "php artisan config:cache || true; exec frankenphp run --config /etc/frankenphp/Caddyfile"]

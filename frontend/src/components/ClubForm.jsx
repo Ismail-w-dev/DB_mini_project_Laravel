@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Alert from './Alert.jsx'
 import Modal from './Modal.jsx'
 import { api } from '../lib/api.js'
+import { t } from '../lib/i18n.js'
 
 const CATEGORIES = ['Scientifique', 'Culturel', 'Sportif', 'Social', 'Artistique', 'Entrepreneuriat']
 
@@ -50,32 +51,32 @@ export default function ClubForm({ club, sponsors, onClose, onSaved }) {
 
   return (
     <Modal
-      title={editing ? 'Modifier le club' : 'Créer un club'}
-      description={editing ? undefined : 'Un club n’a pas de compte : il est géré depuis les comptes de sa marraine ou de son parrain et de ses membres.'}
+      title={editing ? t('Modifier le club') : t('Créer un club')}
+      description={editing ? undefined : t('Un club n’a pas de compte : il est géré depuis les comptes de sa marraine ou de son parrain et de ses membres.')}
       onClose={onClose}
     >
       <form className="modal-form" onSubmit={submit} noValidate>
         <Alert>{error}</Alert>
-        {field('nom', 'Nom du club', <input id="club-nom" value={values.nom} onChange={set('nom')} maxLength={100} />)}
-        {field('categorie', 'Catégorie', (
+        {field('nom', t('Nom du club'), <input id="club-nom" value={values.nom} onChange={set('nom')} maxLength={100} />)}
+        {field('categorie', t('Catégorie'), (
           <>
             <input id="club-categorie" list="club-categories" value={values.categorie} onChange={set('categorie')} maxLength={50} />
-            <datalist id="club-categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+            <datalist id="club-categories">{CATEGORIES.map((c) => <option key={c} value={c} label={t(c)} />)}</datalist>
           </>
         ))}
-        {field('email_club', 'E-mail du club', <input id="club-email_club" type="email" value={values.email_club} onChange={set('email_club')} maxLength={150} />)}
-        {field('date_creation', 'Date de création', <input id="club-date_creation" type="date" value={values.date_creation} max={new Date().toISOString().slice(0, 10)} onChange={set('date_creation')} />)}
-        {!editing && sponsors && field('id_parrain', 'Marraine / parrain', (
+        {field('email_club', t('E-mail du club'), <input id="club-email_club" type="email" value={values.email_club} onChange={set('email_club')} maxLength={150} />)}
+        {field('date_creation', t('Date de création'), <input id="club-date_creation" type="date" value={values.date_creation} max={new Date().toISOString().slice(0, 10)} onChange={set('date_creation')} />)}
+        {!editing && sponsors && field('id_parrain', t('Marraine / parrain'), (
           <select id="club-id_parrain" value={values.id_parrain} onChange={set('id_parrain')}>
-            <option value="" disabled>Choisir…</option>
+            <option value="" disabled>{t('Choisir…')}</option>
             {sponsors.map((s) => <option key={s.id} value={s.id}>{s.prenom} {s.nom}{s.departement ? ` — ${s.departement}` : ''}</option>)}
           </select>
         ))}
         <div className="modal-actions">
           <button type="submit" className="button button-primary button-wide" disabled={pending}>
-            {pending ? 'Enregistrement…' : editing ? 'Enregistrer' : 'Créer le club'}
+            {pending ? t('Enregistrement…') : editing ? t('Enregistrer') : t('Créer le club')}
           </button>
-          <button type="button" className="button button-quiet" onClick={onClose}>Annuler</button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>
     </Modal>

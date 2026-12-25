@@ -17,9 +17,10 @@ import {
   samePassword,
   studentEmail,
 } from '../lib/validation.js'
+import { t } from '../lib/i18n.js'
 
 export default function Register() {
-  usePageTitle('Créer un compte')
+  usePageTitle(t('Créer un compte'))
   const { register } = useAuth()
   const { notify } = useToast()
   const location = useLocation()
@@ -29,10 +30,10 @@ export default function Register() {
       prenom: '', nom: '', apogee: '', niveau: '', email: '', tel: '', password: '', password_confirmation: '',
     },
     rules: {
-      prenom: personName('Saisissez votre prénom.'),
-      nom: personName('Saisissez votre nom.'),
+      prenom: personName(t('Saisissez votre prénom.')),
+      nom: personName(t('Saisissez votre nom.')),
       apogee,
-      niveau: required('Choisissez votre niveau.'),
+      niveau: required(t('Choisissez votre niveau.')),
       email: studentEmail,
       tel: phone,
       password: newPassword,
@@ -40,47 +41,47 @@ export default function Register() {
     },
     onSubmit: async (form) => {
       await register({ ...form, email: form.email.trim(), apogee: form.apogee.trim() })
-      notify('Bienvenue ! Votre compte étudiant a été créé.', 'success')
+      notify(t('Bienvenue ! Votre compte étudiant a été créé.'), 'success')
     },
   })
 
   return (
     <>
-      <h1>Créer un compte étudiant</h1>
-      <p className="lead">Munissez-vous de votre numéro Apogée pour vous inscrire.</p>
+      <h1>{t('Créer un compte étudiant')}</h1>
+      <p className="lead">{t('Munissez-vous de votre numéro Apogée pour vous inscrire.')}</p>
 
       <form onSubmit={handleSubmit} noValidate>
         <Alert>{formError}</Alert>
         <div className="form-grid">
-          <TextField label="Prénom" autoComplete="given-name" maxLength={100} {...field('prenom')} />
-          <TextField label="Nom" autoComplete="family-name" maxLength={100} {...field('nom')} />
-          <TextField label="Numéro Apogée" inputMode="numeric" autoComplete="off" maxLength={12} {...field('apogee')} />
-          <SelectField label="Niveau" placeholder="Choisir" options={NIVEAUX} {...field('niveau')} />
+          <TextField label={t('Prénom')} autoComplete="given-name" maxLength={100} {...field('prenom')} />
+          <TextField label={t('Nom')} autoComplete="family-name" maxLength={100} {...field('nom')} />
+          <TextField label={t('Numéro Apogée')} inputMode="numeric" autoComplete="off" maxLength={12} {...field('apogee')} />
+          <SelectField label={t('Niveau')} placeholder={t('Choisir')} options={NIVEAUX} {...field('niveau')} />
         </div>
         <TextField
-          label="Adresse e-mail étudiante"
+          label={t('Adresse e-mail étudiante')}
           type="email"
           autoComplete="username"
           maxLength={150}
           hint="prenom.nom-etu@etu.univh2c.ma"
           {...field('email')}
         />
-        <TextField label="Téléphone" optional type="tel" autoComplete="tel" maxLength={20} {...field('tel')} />
+        <TextField label={t('Téléphone')} optional type="tel" autoComplete="tel" maxLength={20} {...field('tel')} />
         <div>
-          <PasswordField label="Mot de passe" autoComplete="new-password" maxLength={72} {...field('password')} />
+          <PasswordField label={t('Mot de passe')} autoComplete="new-password" maxLength={72} {...field('password')} />
           <PasswordRules value={values.password} />
         </div>
         <PasswordField
-          label="Confirmer le mot de passe"
+          label={t('Confirmer le mot de passe')}
           autoComplete="new-password"
           maxLength={72}
           {...field('password_confirmation')}
         />
-        <SubmitButton pending={pending} pendingLabel="Création du compte…">Créer mon compte</SubmitButton>
+        <SubmitButton pending={pending} pendingLabel={t('Création du compte…')}>{t('Créer mon compte')}</SubmitButton>
       </form>
 
       <p className="switch">
-        Déjà inscrit ? <Link to="/connexion" state={location.state}>Se connecter</Link>
+        {t('Déjà inscrit ?')}{' '}<Link to="/connexion" state={location.state}>{t('Se connecter')}</Link>
       </p>
     </>
   )

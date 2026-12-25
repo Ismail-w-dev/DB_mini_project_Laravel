@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, setUnauthorizedHandler } from '../lib/api.js'
+import { setLocale } from '../lib/i18n.js'
 import { AuthContext } from './useAuth.js'
 
 export default function AuthProvider({ children }) {
@@ -26,6 +27,13 @@ export default function AuthProvider({ children }) {
   useEffect(() => {
     refresh().finally(() => setLoading(false))
   }, [refresh])
+
+  const locale = user?.locale
+  const visiteur = !loading && !user
+  useEffect(() => {
+    if (locale) setLocale(locale).catch(() => {})
+    else if (visiteur) setLocale('fr')
+  }, [locale, visiteur])
 
   const login = async (credentials) => setUser((await api.post('/login', credentials)).data)
 

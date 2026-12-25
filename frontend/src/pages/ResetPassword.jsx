@@ -11,9 +11,10 @@ import { api } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { maskEmail, newPassword, samePassword } from '../lib/validation.js'
+import { rich, t } from '../lib/i18n.js'
 
 export default function ResetPassword() {
-  usePageTitle('Nouveau mot de passe')
+  usePageTitle(t('Nouveau mot de passe'))
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { user, setUser } = useAuth()
@@ -38,11 +39,11 @@ export default function ResetPassword() {
   if (!token || !email) {
     return (
       <>
-        <h1>Lien incomplet</h1>
-        <Alert>Ce lien de réinitialisation est incomplet ou expiré (valable 15 minutes). Ouvrez-le depuis l’e-mail reçu ou demandez-en un nouveau.</Alert>
+        <h1>{t('Lien incomplet')}</h1>
+        <Alert>{t('Ce lien de réinitialisation est incomplet ou expiré (valable 15 minutes). Ouvrez-le depuis l’e-mail reçu ou demandez-en un nouveau.')}</Alert>
         <p className="switch">
           <Link to={user ? '/mon-espace' : '/mot-de-passe-oublie'}>
-            {user ? 'Retourner à mon espace' : 'Demander un nouveau lien'}
+            {user ? t('Retourner à mon espace') : t('Demander un nouveau lien')}
           </Link>
         </p>
       </>
@@ -51,23 +52,23 @@ export default function ResetPassword() {
 
   return (
     <>
-      <h1>Réinitialisation sécurisée</h1>
+      <h1>{t('Réinitialisation sécurisée')}</h1>
       <p className="lead">
-        Complétez la fenêtre de réinitialisation pour définir un nouveau mot de passe pour <strong>{maskEmail(email)}</strong>.
+        {rich('Complétez la fenêtre de réinitialisation pour définir un nouveau mot de passe pour {adresse}.', { adresse: <strong>{maskEmail(email)}</strong> })}
       </p>
 
       <Modal
         open
-        title="Définir un nouveau mot de passe"
-        description={`Compte : ${maskEmail(email)}`}
+        title={t('Définir un nouveau mot de passe')}
+        description={t('Compte : {email}', { email: maskEmail(email) })}
         onClose={() => navigate(closeTarget, { replace: true })}
       >
         <div className="modal-pill-row">
           <span className="badge badge-neutral">
-            <KeyRound size={14} aria-hidden="true" /> Lien valable 15 minutes
+            <KeyRound size={14} aria-hidden="true" />{' '}{t('Lien valable 15 minutes')}
           </span>
           <span className="badge badge-success">
-            <ShieldCheck size={14} aria-hidden="true" /> Déconnecte les autres appareils
+            <ShieldCheck size={14} aria-hidden="true" />{' '}{t('Déconnecte les autres appareils')}
           </span>
         </div>
 
@@ -76,7 +77,7 @@ export default function ResetPassword() {
           <input type="hidden" name="username" autoComplete="username" value={email} readOnly />
           <div>
             <PasswordField
-              label="Nouveau mot de passe"
+              label={t('Nouveau mot de passe')}
               autoComplete="new-password"
               maxLength={72}
               autoFocus
@@ -85,21 +86,21 @@ export default function ResetPassword() {
             <PasswordRules value={values.password} />
           </div>
           <PasswordField
-            label="Confirmer le mot de passe"
+            label={t('Confirmer le mot de passe')}
             autoComplete="new-password"
             maxLength={72}
             {...field('password_confirmation')}
           />
           <div className="modal-actions">
-            <SubmitButton pending={pending} pendingLabel="Enregistrement…">
-              Enregistrer le nouveau mot de passe
+            <SubmitButton pending={pending} pendingLabel={t('Enregistrement…')}>
+              {t('Enregistrer le nouveau mot de passe')}
             </SubmitButton>
             <button
               type="button"
               className="button button-quiet"
               onClick={() => navigate(closeTarget, { replace: true })}
             >
-              Annuler
+              {t('Annuler')}
             </button>
           </div>
         </form>

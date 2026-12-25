@@ -1,12 +1,13 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useId, useState } from 'react'
+import { t } from '../lib/i18n.js'
 
 function FieldFrame({ id, label, optional, hint, error, children }) {
   return (
     <div className={error ? 'field has-error' : 'field'}>
       <label htmlFor={id}>
         {label}
-        {optional && <span className="optional"> (facultatif)</span>}
+        {optional && <span className="optional">{' '}{t('(facultatif)')}</span>}
       </label>
       {children}
       {error ? (
@@ -40,7 +41,7 @@ export function SelectField({ label, options, placeholder, error, ...select }) {
       <select {...select} {...describe(id, error)}>
         <option value="" disabled>{placeholder}</option>
         {options.map((option) => (
-          <option key={option}>{option}</option>
+          <option key={option} value={option}>{t(option)}</option>
         ))}
       </select>
     </FieldFrame>
@@ -58,7 +59,7 @@ export function PasswordField({ label, hint, error, ...input }) {
         <button
           type="button"
           onClick={() => setVisible(!visible)}
-          aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          aria-label={visible ? t('Masquer le mot de passe') : t('Afficher le mot de passe')}
         >
           <Icon size={20} aria-hidden="true" />
         </button>

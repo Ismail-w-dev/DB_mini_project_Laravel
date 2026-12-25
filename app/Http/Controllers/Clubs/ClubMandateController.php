@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Clubs;
 
 use App\Support\AnneeUniversitaire;
+use App\Support\Fonctions;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -17,19 +18,7 @@ use Illuminate\Validation\ValidationException;
 class ClubMandateController extends ClubBaseController
 {
     /** Functions held by one person each, in display order. Other functions are free text. */
-    public const OFFICES = ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier'];
-
-    /** Maps normalized masculine/feminine variants to their unique office slot. */
-    private const OFFICE_SLOTS = [
-        'president' => 'Président',
-        'presidente' => 'Président',
-        'vice-president' => 'Vice-président',
-        'vice-presidente' => 'Vice-président',
-        'secretaire general' => 'Secrétaire général',
-        'secretaire generale' => 'Secrétaire général',
-        'tresorier' => 'Trésorier',
-        'tresoriere' => 'Trésorier',
-    ];
+    public const OFFICES = Fonctions::POSTES;
 
     /** Opens this year's mandate (or reopens it) and closes any other active one. */
     public function store(Request $request, int $club): JsonResponse
@@ -41,7 +30,7 @@ class ClubMandateController extends ClubBaseController
             $thisYear = $bureaux->first(fn (object $b) => $yearOf($b)->debut === $year->debut);
 
             if ($thisYear?->statut_mandat === 'actif') {
-                throw ValidationException::withMessages(['mandat' => "Le mandat {$year->label()} est déjà ouvert."]);
+                throw ValidationException::withMessages(['mandat' => __('Le mandat :annee est déjà ouvert.', ['annee' => $year->label()])]);
             }
 
             foreach ($bureaux->where('statut_mandat', 'actif') as $old) {
@@ -63,7 +52,7 @@ class ClubMandateController extends ClubBaseController
             }
             $this->record($request, 'club.mandate_opened', $row, ['annee' => $year->label()]);
 
-            return response()->json(['message' => "Mandat {$year->label()} ouvert."], 201);
+            return response()->json(['message' => __('Mandat :annee ouvert.', ['annee' => $year->label()])], 201);
         });
     }
 
@@ -74,7 +63,7 @@ class ClubMandateController extends ClubBaseController
             DB::table('bureau')->where('id_bureau', $bureau)->update(['statut_mandat' => 'termine', 'date_fin_mandat' => today()->toDateString()]);
             $this->record($request, 'club.mandate_closed', $row, ['bureau' => $bureau]);
 
-            return response()->json(['message' => 'Mandat clôturé.']);
+            return response()->json(['message' => __('Mandat clôturé.')]);
         });
     }
 
@@ -87,16 +76,15 @@ class ClubMandateController extends ClubBaseController
             $data = $request->validate([
                 'id_utilisateur' => ['required', 'uuid'],
                 'fonction' => ['required', 'string', 'max:50', 'regex:/^[\p{L}\p{M} \'’\-]+$/u'],
-            ], attributes: ['id_utilisateur' => 'membre']);
+            ], attributes: ['id_utilisateur' => __('membre')]);
 
             $member = $data['id_utilisateur'];
             // "président" and "Président" are the same office; masculine/feminine variants share the same unique slot.
-            $normalized = Str::lower(Str::ascii($data['fonction']));
             $fonction = collect(self::OFFICES)->first(fn (string $o) => Str::lower($o) === Str::lower($data['fonction'])) ?? $data['fonction'];
-            $slot = self::OFFICE_SLOTS[$normalized] ?? null;
+            $slot = Fonctions::slot($data['fonction']);
 
             if (! DB::table('adherer')->where('id_club', $row->id_club)->where('id_utilisateur', $member)->exists()) {
-                throw ValidationException::withMessages(['id_utilisateur' => 'Seul un membre du club peut siéger au bureau.']);
+                throw ValidationException::withMessages(['id_utilisateur' => __('Seul un membre du club peut siéger au bureau.')]);
             }
 
             if ($slot !== null) {
@@ -104,17 +92,17 @@ class ClubMandateController extends ClubBaseController
                     ->where('id_bureau', $bureau)
                     ->where('id_utilisateur', '!=', $member)
                     ->pluck('fonction')
-                    ->contains(fn (?string $existing) => (self::OFFICE_SLOTS[Str::lower(Str::ascii(Str::squish((string) $existing)))] ?? null) === $slot);
+                    ->contains(fn (?string $existing) => Fonctions::slot($existing) === $slot);
 
                 if ($taken) {
-                    throw ValidationException::withMessages(['fonction' => "La fonction « {$fonction} » est déjà occupée."]);
+                    throw ValidationException::withMessages(['fonction' => __('La fonction « :fonction » est déjà occupée.', ['fonction' => __($fonction)])]);
                 }
             }
 
             DB::table('appartenir')->updateOrInsert(['id_bureau' => $bureau, 'id_utilisateur' => $member], ['fonction' => $fonction]);
             $this->record($request, 'club.bureau_member_set', $row, ['bureau' => $bureau, 'member' => $member, 'fonction' => $fonction]);
 
-            return response()->json(['message' => 'Bureau mis à jour.']);
+            return response()->json(['message' => __('Bureau mis à jour.')]);
         });
     }
 
@@ -125,10 +113,10 @@ class ClubMandateController extends ClubBaseController
             abort_unless(Str::isUuid($member), 404);
 
             $removed = DB::table('appartenir')->where('id_bureau', $bureau)->where('id_utilisateur', $member)->delete();
-            abort_if($removed === 0, 404, 'Membre du bureau introuvable.');
+            abort_if($removed === 0, 404, __('Membre du bureau introuvable.'));
             $this->record($request, 'club.bureau_member_removed', $row, ['bureau' => $bureau, 'member' => $member]);
 
-            return response()->json(['message' => 'Retiré du bureau.']);
+            return response()->json(['message' => __('Retiré du bureau.')]);
         });
     }
 
@@ -136,11 +124,11 @@ class ClubMandateController extends ClubBaseController
     private function activeBureau(object $club, int $bureau): void
     {
         $row = DB::table('bureau')->where('id_bureau', $bureau)->where('id_club', $club->id_club)->first();
-        abort_if($row === null, 404, 'Mandat introuvable.');
+        abort_if($row === null, 404, __('Mandat introuvable.'));
 
         $year = AnneeUniversitaire::current(CarbonImmutable::parse($row->date_debut_mandat));
         if ($row->statut_mandat !== 'actif' || $year->debut !== AnneeUniversitaire::current()->debut) {
-            throw ValidationException::withMessages(['mandat' => 'Ce mandat est terminé : il ne peut plus être modifié.']);
+            throw ValidationException::withMessages(['mandat' => __('Ce mandat est terminé : il ne peut plus être modifié.')]);
         }
     }
 }

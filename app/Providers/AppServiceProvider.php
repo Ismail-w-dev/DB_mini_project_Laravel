@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\LostConnectionDetector;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\RateLimiter;
@@ -13,6 +14,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -29,6 +31,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->configureLostConnectionDetection();
         $this->limitEmails();
 
         VerifyEmail::toMailUsing(function (User $user) {
@@ -41,12 +44,12 @@ class AppServiceProvider extends ServiceProvider
             ], absolute: false);
 
             return (new MailMessage)
-                ->subject('Confirmez votre adresse e-mail')
-                ->greeting("Bonjour {$user->prenom},")
-                ->line('Confirmez votre adresse e-mail pour activer votre compte étudiant.')
-                ->action('Confirmer mon adresse', config('app.frontend_url').Str::replaceStart('/api/email/verify', '/verifier-email', $path))
-                ->line("Ce lien expire dans {$minutes} minutes.")
-                ->line('Si vous n’avez pas créé de compte, ignorez cet e-mail.')
+                ->subject(__('Confirmez votre adresse e-mail'))
+                ->greeting(__('Bonjour :prenom,', ['prenom' => $user->prenom]))
+                ->line(__('Confirmez votre adresse e-mail pour activer votre compte étudiant.'))
+                ->action(__('Confirmer mon adresse'), config('app.frontend_url').Str::replaceStart('/api/email/verify', '/verifier-email', $path))
+                ->line(__('Ce lien expire dans :minutes minutes.', ['minutes' => $minutes]))
+                ->line(__('Si vous n’avez pas créé de compte, ignorez cet e-mail.'))
                 ->salutation(config('app.name'));
         });
 
@@ -57,13 +60,38 @@ class AppServiceProvider extends ServiceProvider
             ]);
 
             return (new MailMessage)
-                ->subject('Réinitialisation de votre mot de passe')
-                ->greeting("Bonjour {$user->prenom},")
-                ->line('Vous avez demandé à réinitialiser le mot de passe de votre compte ENSET Mohammedia.')
-                ->action('Choisir un nouveau mot de passe', $url)
-                ->line('Ce lien expire dans '.config('auth.passwords.users.expire').' minutes.')
-                ->line('Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.')
+                ->subject(__('Réinitialisation de votre mot de passe'))
+                ->greeting(__('Bonjour :prenom,', ['prenom' => $user->prenom]))
+                ->line(__('Vous avez demandé à réinitialiser le mot de passe de votre compte ENSET Mohammedia.'))
+                ->action(__('Choisir un nouveau mot de passe'), $url)
+                ->line(__('Ce lien expire dans :minutes minutes.', ['minutes' => config('auth.passwords.users.expire')]))
+                ->line(__('Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.'))
                 ->salutation(config('app.name'));
+        });
+    }
+
+    /**
+     * Treat transient PostgreSQL / Supavisor pooler errors as lost connections so Laravel
+     * automatically reconnects and retries instead of failing with HTTP 500.
+     */
+    private function configureLostConnectionDetection(): void
+    {
+        LostConnectionDetector::detectUsing(static function (Throwable $e): bool {
+            $message = $e->getMessage();
+
+            return Str::contains($message, [
+                'SQLSTATE[08006]',
+                'SQLSTATE[08001]',
+                'SQLSTATE[57P01]',
+                'SQLSTATE[57P03]',
+                'DbHandler exited',
+                'MaxClientsInSessionMode',
+                'MaxClientConnectionsReached',
+                'timeout expired',
+                'terminating connection due to administrator command',
+                'the database system is starting up',
+                'SSL SYSCALL error',
+            ]);
         });
     }
 

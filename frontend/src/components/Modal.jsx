@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useId } from 'react'
+import { t } from '../lib/i18n.js'
 
 /** Accessible dialog modal with Escape-to-close and scroll locking. */
 export default function Modal({ open = true, title, description, onClose, dismissible = true, children }) {
@@ -44,7 +45,7 @@ export default function Modal({ open = true, title, description, onClose, dismis
             {description && <p id={descId} className="modal-desc">{description}</p>}
           </div>
           {dismissible && onClose && (
-            <button type="button" className="modal-close" onClick={onClose} aria-label="Fermer">
+            <button type="button" className="modal-close" onClick={onClose} aria-label={t('Fermer')}>
               <X size={20} aria-hidden="true" />
             </button>
           )}

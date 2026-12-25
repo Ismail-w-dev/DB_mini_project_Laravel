@@ -36,24 +36,45 @@ class AdminController extends Controller
     public function overview(): JsonResponse
     {
         $announcement = SiteAnnouncement::query()->current()->latest('id')->first();
+        $now = now();
 
-        $userStats = DB::table('users')
-            ->selectRaw('count(*) as total, coalesce(sum(case when email_verified_at is null then 1 else 0 end), 0) as unverified')
+        $kpiRow = DB::query()
+            ->selectSub(DB::table('users')->selectRaw('count(*)'), 'users_total')
+            ->selectSub(DB::table('users')->whereNull('email_verified_at')->selectRaw('count(*)'), 'users_unverified')
+            ->selectSub(
+                DB::table('user_sanctions')
+                    ->where('type', UserSanction::TYPE_SUSPENSION)
+                    ->whereNull('revoked_at')
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+                    ->selectRaw('count(distinct user_id)'),
+                'users_suspended',
+            )
+            ->selectSub(
+                DB::table('user_sanctions')
+                    ->where('type', UserSanction::TYPE_RESTRICTION)
+                    ->whereNull('revoked_at')
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+                    ->selectRaw('count(distinct user_id)'),
+                'users_restricted',
+            )
+            ->selectSub(
+                DB::table('club_sanctions')
+                    ->whereNull('revoked_at')
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+                    ->selectRaw('count(distinct club_id)'),
+                'clubs_sanctioned',
+            )
+            ->selectSub(DB::table('admin_messages')->selectRaw('count(*)'), 'messages_sent')
             ->first();
-
-        $sanctionStats = UserSanction::active()
-            ->selectRaw('type, count(distinct user_id) as total')
-            ->groupBy('type')
-            ->pluck('total', 'type');
 
         return response()->json([
             'kpis' => [
-                'users_total' => (int) ($userStats->total ?? 0),
-                'users_unverified' => (int) ($userStats->unverified ?? 0),
-                'users_suspended' => (int) ($sanctionStats->get(UserSanction::TYPE_SUSPENSION) ?? 0),
-                'users_restricted' => (int) ($sanctionStats->get(UserSanction::TYPE_RESTRICTION) ?? 0),
-                'clubs_sanctioned' => ClubSanction::active()->distinct()->count('club_id'),
-                'messages_sent' => AdminMessage::count(),
+                'users_total' => (int) ($kpiRow->users_total ?? 0),
+                'users_unverified' => (int) ($kpiRow->users_unverified ?? 0),
+                'users_suspended' => (int) ($kpiRow->users_suspended ?? 0),
+                'users_restricted' => (int) ($kpiRow->users_restricted ?? 0),
+                'clubs_sanctioned' => (int) ($kpiRow->clubs_sanctioned ?? 0),
+                'messages_sent' => (int) ($kpiRow->messages_sent ?? 0),
             ],
             'sender_presets' => AdminMessage::SENDER_PRESETS,
             'user_capabilities' => SanctionCapability::catalog(SanctionCapability::forUsers()),
@@ -158,11 +179,11 @@ class AdminController extends Controller
     {
         $actor = $request->user();
         $target = Str::isUuid($id) ? User::find($id) : null;
-        abort_unless($target !== null, 404, 'Utilisateur introuvable.');
+        abort_unless($target !== null, 404, __('Utilisateur introuvable.'));
 
         if ($target->id_utilisateur === $actor->id_utilisateur || $target->isAdministration()) {
             throw ValidationException::withMessages([
-                'user' => 'Un compte administrateur ne peut pas être suspendu ou restreint.',
+                'user' => __('Un compte administrateur ne peut pas être suspendu ou restreint.'),
             ]);
         }
 
@@ -196,21 +217,7 @@ class AdminController extends Controller
             $target->save();
         }
 
-        $durationText = $expiresAt
-            ? 'temporaire jusqu’au '.$expiresAt->format('d/m/Y à H:i')
-            : 'permanente';
-
-        $subject = $data['type'] === UserSanction::TYPE_SUSPENSION
-            ? 'Suspension de votre compte ENSET'
-            : 'Restriction appliquée à votre compte ENSET';
-
-        $capabilityLabels = collect($sanction->capabilities ?? [])
-            ->map(fn (string $key) => SanctionCapability::tryFrom($key)?->label() ?? $key)
-            ->implode(', ');
-
-        $body = $data['type'] === UserSanction::TYPE_SUSPENSION
-            ? "Votre compte a fait l’objet d’une suspension {$durationText}.\n\nMotif : {$sanction->reason}\n\nPour toute réclamation, veuillez vous adresser à l’administration de l’ENSET Mohammedia."
-            : "Une restriction {$durationText} a été appliquée à votre compte pour les actions suivantes : {$capabilityLabels}.\n\nMotif : {$sanction->reason}";
+        $suspension = $data['type'] === UserSanction::TYPE_SUSPENSION;
 
         $this->communications->notifyUsers(
             sender: $actor,
@@ -219,8 +226,19 @@ class AdminController extends Controller
             audienceTarget: $target->id_utilisateur,
             audienceLabel: trim($target->prenom.' '.$target->nom),
             category: 'avertissement',
-            subject: $subject,
-            body: $body,
+            subject: fn () => $suspension
+                ? __('Suspension de votre compte ENSET')
+                : __('Restriction appliquée à votre compte ENSET'),
+            body: fn () => $suspension
+                ? __("Votre compte a fait l’objet d’une suspension :duree.\n\nMotif : :motif\n\nPour toute réclamation, veuillez vous adresser à l’administration de l’ENSET Mohammedia.", [
+                    'duree' => $this->durationText($expiresAt),
+                    'motif' => $sanction->reason,
+                ])
+                : __("Une restriction :duree a été appliquée à votre compte pour les actions suivantes : :actions.\n\nMotif : :motif", [
+                    'duree' => $this->durationText($expiresAt),
+                    'actions' => $this->capabilityLabels($sanction->capabilities),
+                    'motif' => $sanction->reason,
+                ]),
         );
 
         $this->audit->record(
@@ -240,8 +258,8 @@ class AdminController extends Controller
 
         return response()->json([
             'message' => $data['type'] === UserSanction::TYPE_SUSPENSION
-                ? 'Compte suspendu et notification envoyée à l’utilisateur.'
-                : 'Restriction appliquée et notification envoyée à l’utilisateur.',
+                ? __('Compte suspendu et notification envoyée à l’utilisateur.')
+                : __('Restriction appliquée et notification envoyée à l’utilisateur.'),
             'data' => $sanction,
         ], 201);
     }
@@ -262,7 +280,6 @@ class AdminController extends Controller
 
             $target = $sanction->user;
             if ($target) {
-                $note = $sanction->revoke_reason ? "\n\nNote : {$sanction->revoke_reason}" : '';
                 $this->communications->notifyUsers(
                     sender: $actor,
                     recipients: new Collection([$target]),
@@ -270,8 +287,9 @@ class AdminController extends Controller
                     audienceTarget: $target->id_utilisateur,
                     audienceLabel: trim($target->prenom.' '.$target->nom),
                     category: 'officiel',
-                    subject: 'Levée de mesure sur votre compte ENSET',
-                    body: "La mesure précédemment appliquée à votre compte a été levée par l’administration. Votre accès complet est rétabli.{$note}",
+                    subject: fn () => __('Levée de mesure sur votre compte ENSET'),
+                    body: fn () => __('La mesure précédemment appliquée à votre compte a été levée par l’administration. Votre accès complet est rétabli.')
+                        .($sanction->revoke_reason ? "\n\n".__('Note : :note', ['note' => $sanction->revoke_reason]) : ''),
                 );
 
                 $this->audit->record(
@@ -286,14 +304,14 @@ class AdminController extends Controller
             }
         }
 
-        return response()->json(['message' => 'Mesure levée et utilisateur notifié.']);
+        return response()->json(['message' => __('Mesure levée et utilisateur notifié.')]);
     }
 
     public function verifyUserEmail(Request $request, string $id): JsonResponse
     {
         $actor = $request->user();
         $target = Str::isUuid($id) ? User::find($id) : null;
-        abort_unless($target !== null, 404, 'Utilisateur introuvable.');
+        abort_unless($target !== null, 404, __('Utilisateur introuvable.'));
 
         if (! $target->hasVerifiedEmail()) {
             $target->markEmailAsVerified();
@@ -305,8 +323,8 @@ class AdminController extends Controller
                 audienceTarget: $target->id_utilisateur,
                 audienceLabel: trim($target->prenom.' '.$target->nom),
                 category: 'officiel',
-                subject: 'Confirmation administrative de votre compte',
-                body: 'Votre adresse e-mail a été confirmée manuellement par l’administration de l’ENSET Mohammedia. Vous pouvez désormais accéder à l’ensemble de la plateforme.',
+                subject: fn () => __('Confirmation administrative de votre compte'),
+                body: fn () => __('Votre adresse e-mail a été confirmée manuellement par l’administration de l’ENSET Mohammedia. Vous pouvez désormais accéder à l’ensemble de la plateforme.'),
             );
 
             $this->audit->record(
@@ -319,14 +337,14 @@ class AdminController extends Controller
             );
         }
 
-        return response()->json(['message' => 'Adresse e-mail confirmée avec succès.']);
+        return response()->json(['message' => __('Adresse e-mail confirmée avec succès.')]);
     }
 
     public function forceUserPasswordReset(Request $request, string $id): JsonResponse
     {
         $actor = $request->user();
         $target = Str::isUuid($id) ? User::find($id) : null;
-        abort_unless($target !== null, 404, 'Utilisateur introuvable.');
+        abort_unless($target !== null, 404, __('Utilisateur introuvable.'));
 
         if ($target->isDemo()) {
             throw ValidationException::withMessages(['user' => __('auth.demo_account')]);
@@ -336,8 +354,9 @@ class AdminController extends Controller
         // so check first: otherwise the admin would be told a link was sent when none was.
         if (Password::broker()->getRepository()->recentlyCreatedToken($target)) {
             throw ValidationException::withMessages([
-                'user' => 'Un lien de réinitialisation vient déjà d’être envoyé à cet utilisateur. Réessayez dans '
-                    .config('auth.passwords.users.throttle').' secondes.',
+                'user' => __('Un lien de réinitialisation vient déjà d’être envoyé à cet utilisateur. Réessayez dans :secondes secondes.', [
+                    'secondes' => config('auth.passwords.users.throttle'),
+                ]),
             ]);
         }
 
@@ -353,7 +372,7 @@ class AdminController extends Controller
         );
 
         return response()->json([
-            'message' => 'Un lien de réinitialisation (valable '.config('auth.passwords.users.expire').' min) a été envoyé à l’utilisateur.',
+            'message' => __('Un lien de réinitialisation (valable :minutes min) a été envoyé à l’utilisateur.', ['minutes' => config('auth.passwords.users.expire')]),
         ]);
     }
 
@@ -429,7 +448,7 @@ class AdminController extends Controller
         $club = DbSchema::hasTable('club')
             ? DB::table('club')->where('id_club', $clubId)->first(['id_club', 'nom', 'id_utilisateur'])
             : null;
-        abort_unless($club !== null, 404, 'Club introuvable.');
+        abort_unless($club !== null, 404, __('Club introuvable.'));
 
         $allowedCapabilities = array_map(fn (SanctionCapability $c) => $c->value, SanctionCapability::forClubs());
 
@@ -457,24 +476,30 @@ class AdminController extends Controller
         ]);
 
         $leaders = $this->clubStakeholders($clubId, $club->id_utilisateur ?? null);
-        $durationText = $expiresAt ? 'temporaire jusqu’au '.$expiresAt->format('d/m/Y à H:i') : 'permanente';
-        $capabilityLabels = collect($sanction->capabilities ?? [])
-            ->map(fn (string $key) => SanctionCapability::tryFrom($key)?->label() ?? $key)
-            ->implode(', ');
+        $suspension = $data['type'] === ClubSanction::TYPE_SUSPENSION;
 
         $this->communications->notifyUsers(
             sender: $actor,
             recipients: $leaders,
             audienceType: 'club',
             audienceTarget: (string) $clubId,
-            audienceLabel: "Club : {$club->nom}",
+            audienceLabel: fn () => __('Club : :nom', ['nom' => $club->nom]),
             category: 'avertissement',
-            subject: $data['type'] === ClubSanction::TYPE_SUSPENSION
-                ? "Suspension du club {$club->nom}"
-                : "Restriction appliquée au club {$club->nom}",
-            body: $data['type'] === ClubSanction::TYPE_SUSPENSION
-                ? "Le club {$club->nom} fait l’objet d’une suspension {$durationText} par l’administration.\n\nMotif : {$sanction->reason}"
-                : "Une restriction {$durationText} a été appliquée au club {$club->nom} concernant : {$capabilityLabels}.\n\nMotif : {$sanction->reason}",
+            subject: fn () => $suspension
+                ? __('Suspension du club :nom', ['nom' => $club->nom])
+                : __('Restriction appliquée au club :nom', ['nom' => $club->nom]),
+            body: fn () => $suspension
+                ? __("Le club :nom fait l’objet d’une suspension :duree par l’administration.\n\nMotif : :motif", [
+                    'nom' => $club->nom,
+                    'duree' => $this->durationText($expiresAt),
+                    'motif' => $sanction->reason,
+                ])
+                : __("Une restriction :duree a été appliquée au club :nom concernant : :actions.\n\nMotif : :motif", [
+                    'nom' => $club->nom,
+                    'duree' => $this->durationText($expiresAt),
+                    'actions' => $this->capabilityLabels($sanction->capabilities),
+                    'motif' => $sanction->reason,
+                ]),
         );
 
         $this->audit->record(
@@ -493,7 +518,7 @@ class AdminController extends Controller
         );
 
         return response()->json([
-            'message' => 'Mesure appliquée au club et bureau/parrain notifiés.',
+            'message' => __('Mesure appliquée au club et bureau/parrain notifiés.'),
             'data' => $sanction,
         ], 201);
     }
@@ -523,10 +548,10 @@ class AdminController extends Controller
                 recipients: $leaders,
                 audienceType: 'club',
                 audienceTarget: (string) $sanction->club_id,
-                audienceLabel: "Club : {$clubName}",
+                audienceLabel: fn () => __('Club : :nom', ['nom' => $clubName]),
                 category: 'officiel',
-                subject: "Levée de mesure sur le club {$clubName}",
-                body: "L’administration a levé la mesure précédemment appliquée au club {$clubName}. Ses activités normales peuvent reprendre.",
+                subject: fn () => __('Levée de mesure sur le club :nom', ['nom' => $clubName]),
+                body: fn () => __('L’administration a levé la mesure précédemment appliquée au club :nom. Ses activités normales peuvent reprendre.', ['nom' => $clubName]),
             );
 
             $this->audit->record(
@@ -540,7 +565,7 @@ class AdminController extends Controller
             );
         }
 
-        return response()->json(['message' => 'Mesure sur le club levée avec succès.']);
+        return response()->json(['message' => __('Mesure sur le club levée avec succès.')]);
     }
 
     public function messages(): JsonResponse
@@ -608,7 +633,7 @@ class AdminController extends Controller
         );
 
         return response()->json([
-            'message' => "Message déposé dans l’application et e-mail envoyé à {$message->recipients_count} destinataire".($message->recipients_count > 1 ? 's' : '').'.',
+            'message' => trans_choice('{1} Message déposé dans l’application et e-mail envoyé à :count destinataire.|[2,*] Message déposé dans l’application et e-mail envoyé à :count destinataires.', $message->recipients_count),
             'data' => [
                 'id' => $message->id,
                 'recipients_count' => $message->recipients_count,
@@ -650,7 +675,7 @@ class AdminController extends Controller
         );
 
         return response()->json([
-            'message' => 'Annonce officielle publiée sur la plateforme.',
+            'message' => __('Annonce officielle publiée sur la plateforme.'),
             'data' => $announcement,
         ], 201);
     }
@@ -665,7 +690,7 @@ class AdminController extends Controller
             request: $request,
         );
 
-        return response()->json(['message' => 'Annonce officielle retirée.']);
+        return response()->json(['message' => __('Annonce officielle retirée.')]);
     }
 
     public function auditLogs(): JsonResponse
@@ -728,5 +753,22 @@ class AdminController extends Controller
         return $ids === []
             ? new Collection
             : User::query()->whereIn('id_utilisateur', array_unique($ids))->get();
+    }
+
+    private function durationText(?CarbonInterface $expiresAt): string
+    {
+        return $expiresAt
+            ? __('temporaire jusqu’au :date', ['date' => $expiresAt->format(__('d/m/Y à H:i'))])
+            : __('permanente');
+    }
+
+    /**
+     * @param  list<string>|null  $capabilities
+     */
+    private function capabilityLabels(?array $capabilities): string
+    {
+        return collect($capabilities ?? [])
+            ->map(fn (string $key) => SanctionCapability::tryFrom($key)?->label() ?? $key)
+            ->implode(', ');
     }
 }

@@ -1,17 +1,23 @@
-const number = new Intl.NumberFormat('fr-FR')
-const oneDecimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
-const percent = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 0 })
-const dayMonth = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })
-const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' })
-const longDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
-const fullDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium' })
-const monthShort = new Intl.DateTimeFormat('fr-FR', { month: 'short' })
-const monthLong = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
+import { getLocale, localeTag, t } from './i18n.js'
 
-export const formatNumber = (value) => number.format(value ?? 0)
-export const formatHours = (value) => `${oneDecimal.format(value ?? 0)} h`
-export const formatPercent = (value) => percent.format(value)
-export const formatMoney = (value) => `${number.format(Math.round(value ?? 0))} DH`
+const DAY = { day: 'numeric', month: 'short', year: 'numeric' }
+const cache = new Map()
+
+function intl(Type, options = {}) {
+  const key = `${Type.name}:${localeTag()}:${JSON.stringify(options)}`
+  if (!cache.has(key)) cache.set(key, new Type(localeTag(), options))
+  return cache.get(key)
+}
+
+const isoler = (text) => (getLocale() === 'ar' && text ? `\u2068${text}\u2069` : text)
+const numberFormat = (options) => intl(Intl.NumberFormat, options)
+const dateFormat = (options) => intl(Intl.DateTimeFormat, options)
+
+export const formatNumber = (value) => numberFormat().format(value ?? 0)
+export const formatHours = (value) =>
+  isoler(t('{nombre} h', { nombre: numberFormat({ maximumFractionDigits: 1 }).format(value ?? 0) }))
+export const formatPercent = (value) => numberFormat({ style: 'percent', maximumFractionDigits: 0 }).format(value)
+export const formatMoney = (value) => isoler(t('{montant} DH', { montant: formatNumber(Math.round(value ?? 0)) }))
 
 /** "2026-12-14" is a calendar date: read it in local time, not as UTC midnight. */
 export function parseDay(value) {
@@ -19,23 +25,38 @@ export function parseDay(value) {
   return new Date(year, month - 1, day)
 }
 
-export const formatDay = (value) => dayMonth.format(parseDay(value))
+export const toDay = (date) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-')
+
+/** Today as "2026-12-14", in local time. */
+export const localToday = () => toDay(new Date())
+
+export const formatDay = (value) => dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }).format(parseDay(value))
 /** "lundi" */
-export const formatWeekday = (value) => weekday.format(parseDay(value))
+export const formatWeekday = (value) => dateFormat({ weekday: 'long' }).format(parseDay(value))
 /** "4 janvier" */
-export const formatLongDay = (value) => longDay.format(parseDay(value))
+export const formatLongDay = (value) => isoler(dateFormat({ day: 'numeric', month: 'long' }).format(parseDay(value)))
+export const formatFullDay = (value) =>
+  isoler(dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(parseDay(value)))
 export const formatDate = (value) => {
   if (!value) return ''
-  return fullDate.format(value.length > 10 ? new Date(value) : parseDay(value))
+  return isoler(dateFormat(DAY).format(value.length > 10 ? new Date(value) : parseDay(value)))
 }
-export const formatTime = (value) => value?.slice(0, 5).replace(':', 'h') ?? ''
+export const formatLongDate = (value) => isoler(dateFormat({ dateStyle: 'long' }).format(new Date(value)))
+export const formatClock = (value) => dateFormat({ timeStyle: 'short' }).format(new Date(value))
+export const formatDateTime = (value) =>
+  value ? isoler(dateFormat({ ...DAY, hour: '2-digit', minute: '2-digit' }).format(new Date(value))) : ''
+export const formatTime = (value) => {
+  const time = value?.slice(0, 5) ?? ''
+  return localeTag() === 'fr-FR' ? time.replace(':', 'h') : time
+}
 
 /** "2026-09" → "sept." */
-export const formatMonthShort = (month) => monthShort.format(parseDay(`${month}-01`))
+export const formatMonthShort = (month) => dateFormat({ month: 'short' }).format(parseDay(`${month}-01`))
 /** "2026-09" → "septembre 2026" */
-export const formatMonthLong = (month) => monthLong.format(parseDay(`${month}-01`))
+export const formatMonthLong = (month) => dateFormat({ month: 'long', year: 'numeric' }).format(parseDay(`${month}-01`))
 
 export function formatTimeRange(start, end) {
   if (!start) return ''
-  return end ? `${formatTime(start)} – ${formatTime(end)}` : formatTime(start)
+  return isoler(end ? `${formatTime(start)} – ${formatTime(end)}` : formatTime(start))
 }

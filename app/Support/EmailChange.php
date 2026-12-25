@@ -49,7 +49,14 @@ final class EmailChange
      */
     public static function pendingFor(User $user): ?array
     {
-        $pending = self::cache()->get(self::key($user));
+        return self::parsePending(self::cache()->get(self::key($user)));
+    }
+
+    /**
+     * @return array{masked_email: string, expires_at: string}|null
+     */
+    public static function parsePending(mixed $pending): ?array
+    {
         if (! is_array($pending) || ! isset($pending['email'], $pending['expires_at'])) {
             return null;
         }
@@ -69,12 +76,12 @@ final class EmailChange
         self::cache()->forget(self::key($user));
     }
 
-    private static function cache(): \Illuminate\Contracts\Cache\Repository
+    public static function cache(): \Illuminate\Contracts\Cache\Repository
     {
         return Cache::store((string) config('cache.persistent_store', config('cache.default')));
     }
 
-    private static function key(User $user): string
+    public static function key(User $user): string
     {
         return 'email-change:'.$user->getKey();
     }

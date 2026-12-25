@@ -7,9 +7,10 @@ import { api } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { email } from '../lib/validation.js'
+import { t } from '../lib/i18n.js'
 
 export default function ForgotPassword() {
-  usePageTitle('Mot de passe oublié')
+  usePageTitle(t('Mot de passe oublié'))
   const [sentMessage, setSentMessage] = useState(null)
 
   const { field, handleSubmit, formError, pending } = useForm({
@@ -23,23 +24,23 @@ export default function ForgotPassword() {
 
   return (
     <>
-      <h1>Mot de passe oublié</h1>
+      <h1>{t('Mot de passe oublié')}</h1>
       {sentMessage ? (
         <>
           <Alert tone="success">{sentMessage}</Alert>
-          <p className="after-alert">Pensez à vérifier vos courriers indésirables.</p>
+          <p className="after-alert">{t('Pensez à vérifier vos courriers indésirables.')}</p>
         </>
       ) : (
         <>
-          <p className="lead">Indiquez votre adresse e-mail pour recevoir un lien de réinitialisation.</p>
+          <p className="lead">{t('Indiquez votre adresse e-mail pour recevoir un lien de réinitialisation.')}</p>
           <form onSubmit={handleSubmit} noValidate>
             <Alert>{formError}</Alert>
-            <TextField label="Adresse e-mail" type="email" autoComplete="username" {...field('email')} />
-            <SubmitButton pending={pending} pendingLabel="Envoi…">Envoyer le lien</SubmitButton>
+            <TextField label={t('Adresse e-mail')} type="email" autoComplete="username" {...field('email')} />
+            <SubmitButton pending={pending} pendingLabel={t('Envoi…')}>{t('Envoyer le lien')}</SubmitButton>
           </form>
         </>
       )}
-      <p className="switch"><Link to="/connexion">Revenir à la connexion</Link></p>
+      <p className="switch"><Link to="/connexion">{t('Revenir à la connexion')}</Link></p>
     </>
   )
 }

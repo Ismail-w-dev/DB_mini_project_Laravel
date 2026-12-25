@@ -1,6 +1,7 @@
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { ToastContext } from './useToast.js'
+import { t } from '../lib/i18n.js'
 
 const ICONS = {
   success: CircleCheck,
@@ -34,7 +35,7 @@ export default function ToastProvider({ children }) {
               <div key={toast.id} className={`toast toast-${toast.tone}`} role={toast.tone === 'error' ? 'alert' : 'status'}>
                 <Icon size={18} aria-hidden="true" />
                 <p>{toast.message}</p>
-                <button type="button" className="toast-close" onClick={() => dismiss(toast.id)} aria-label="Fermer la notification">
+                <button type="button" className="toast-close" onClick={() => dismiss(toast.id)} aria-label={t('Fermer la notification')}>
                   <X size={16} aria-hidden="true" />
                 </button>
               </div>

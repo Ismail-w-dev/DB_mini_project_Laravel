@@ -1,16 +1,15 @@
 import { Clock, Mail } from 'lucide-react'
 import { useAuth } from '../auth/useAuth.js'
 import { api } from '../lib/api.js'
+import { formatDateTime } from '../lib/format.js'
 import { useForm } from '../lib/useForm.js'
 import { email, personName, phone, required, studentEmail } from '../lib/validation.js'
 import Alert from './Alert.jsx'
 import { PasswordField, TextField } from './Field.jsx'
 import SubmitButton from './SubmitButton.jsx'
+import { rich, t } from '../lib/i18n.js'
 
 const currentPassword = required('Saisissez votre mot de passe actuel.')
-
-const formatDateTime = (iso) =>
-  new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 /* Forms that verify the current password before saving changes. */
 function AccountForm({ form, submitLabel, onCancel, children }) {
@@ -19,14 +18,14 @@ function AccountForm({ form, submitLabel, onCancel, children }) {
       <Alert>{form.formError}</Alert>
       {children}
       <PasswordField
-        label="Mot de passe actuel"
+        label={t('Mot de passe actuel')}
         autoComplete="current-password"
-        hint="Demandé pour protéger votre compte."
+        hint={t('Demandé pour protéger votre compte.')}
         {...form.field('current_password')}
       />
       <div className="form-actions">
-        <SubmitButton pending={form.pending} pendingLabel="Enregistrement…">{submitLabel}</SubmitButton>
-        <button type="button" className="button button-quiet" onClick={onCancel}>Annuler</button>
+        <SubmitButton pending={form.pending} pendingLabel={t('Enregistrement…')}>{submitLabel}</SubmitButton>
+        <button type="button" className="button button-quiet" onClick={onCancel}>{t('Annuler')}</button>
       </div>
     </form>
   )
@@ -40,8 +39,8 @@ export function ProfileForm({ onDone, onCancel }) {
   const form = useForm({
     initial: { prenom: user.prenom, nom: user.nom, tel: user.tel ?? '', current_password: '' },
     rules: {
-      prenom: personName('Saisissez votre prénom.'),
-      nom: personName('Saisissez votre nom.'),
+      prenom: personName(t('Saisissez votre prénom.')),
+      nom: personName(t('Saisissez votre nom.')),
       tel: phone,
       current_password: currentPassword,
     },
@@ -50,24 +49,25 @@ export function ProfileForm({ onDone, onCancel }) {
         ? { ...values, prenom: user.prenom, nom: user.nom }
         : values
       setUser((await api.put('/account/profile', payload)).data)
-      onDone('Vos informations ont été modifiées.')
+      onDone(t('Vos informations ont été modifiées.'))
     },
   })
 
   return (
-    <AccountForm form={form} submitLabel="Enregistrer" onCancel={onCancel}>
+    <AccountForm form={form} submitLabel={t('Enregistrer')} onCancel={onCancel}>
       {nameLocked && (
         <div className="info-banner" role="status">
           <Clock size={16} aria-hidden="true" />
           <span>
-            Le prénom et le nom ne peuvent être modifiés qu’une fois toutes les 48 h (prochaine modification possible le{' '}
-            <strong>{formatDateTime(user.name_change_available_at)}</strong>). Vous pouvez toujours modifier votre téléphone.
+            {rich('Le prénom et le nom ne peuvent être modifiés qu’une fois toutes les 48 h (prochaine modification possible le {date}). Vous pouvez toujours modifier votre téléphone.', {
+              date: <strong>{formatDateTime(user.name_change_available_at)}</strong>,
+            })}
           </span>
         </div>
       )}
       <div className="form-grid">
         <TextField
-          label="Prénom"
+          label={t('Prénom')}
           autoComplete="given-name"
           maxLength={100}
           disabled={nameLocked}
@@ -75,7 +75,7 @@ export function ProfileForm({ onDone, onCancel }) {
           {...form.field('prenom')}
         />
         <TextField
-          label="Nom"
+          label={t('Nom')}
           autoComplete="family-name"
           maxLength={100}
           disabled={nameLocked}
@@ -83,7 +83,7 @@ export function ProfileForm({ onDone, onCancel }) {
         />
       </div>
       <TextField
-        label="Téléphone"
+        label={t('Téléphone')}
         type="tel"
         autoComplete="tel"
         maxLength={20}
@@ -108,9 +108,9 @@ export function EmailForm({ onDone, onCancel }) {
   })
 
   return (
-    <AccountForm form={form} submitLabel="Envoyer le lien de confirmation" onCancel={onCancel}>
+    <AccountForm form={form} submitLabel={t('Envoyer le lien de confirmation')} onCancel={onCancel}>
       <TextField
-        label="Nouvelle adresse e-mail"
+        label={t('Nouvelle adresse e-mail')}
         type="email"
         autoComplete="email"
         maxLength={150}
@@ -142,25 +142,26 @@ export function PasswordResetRequestForm({ onDone, onCancel }) {
       <div className="info-banner">
         <Mail size={16} aria-hidden="true" />
         <span>
-          Par sécurité, le mot de passe se met à jour uniquement via un lien reçu par e-mail, valable{' '}
-          <strong>15 minutes</strong>.
+          {rich('Par sécurité, le mot de passe se met à jour uniquement via un lien reçu par e-mail, valable {duree}.', {
+            duree: <strong>{t('15 minutes')}</strong>,
+          })}
         </span>
       </div>
       <Alert>{form.formError}</Alert>
       <TextField
-        label="Confirmez votre adresse e-mail"
+        label={t('Confirmez votre adresse e-mail')}
         type="email"
         autoComplete="username"
         maxLength={150}
-        hint={`Adresse associée au compte : ${user.masked_email}`}
+        hint={t('Adresse associée au compte : {masked_email}', { masked_email: user.masked_email })}
         autoFocus
         {...form.field('email')}
       />
       <div className="form-actions">
-        <SubmitButton pending={form.pending} pendingLabel="Envoi du lien…">
-          Envoyer le lien de réinitialisation (15 min)
+        <SubmitButton pending={form.pending} pendingLabel={t('Envoi du lien…')}>
+          {t('Envoyer le lien de réinitialisation (15 min)')}
         </SubmitButton>
-        <button type="button" className="button button-quiet" onClick={onCancel}>Annuler</button>
+        <button type="button" className="button button-quiet" onClick={onCancel}>{t('Annuler')}</button>
       </div>
     </form>
   )

@@ -30,7 +30,7 @@ class EnsureNotSuspended
                     'code' => 'account_suspended',
                     'message' => $suspension->expires_at
                         ? __('auth.account_suspended_temp', [
-                            'until' => $suspension->expires_at->format('d/m/Y à H:i'),
+                            'until' => $suspension->expires_at->format(__('d/m/Y à H:i')),
                             'reason' => $suspension->reason,
                         ])
                         : __('auth.account_suspended_perm', ['reason' => $suspension->reason]),

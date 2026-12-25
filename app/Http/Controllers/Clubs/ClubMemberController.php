@@ -18,7 +18,7 @@ class ClubMemberController extends ClubBaseController
     public function candidates(Request $request, int $club): JsonResponse
     {
         $row = $this->club($request->user(), $club);
-        abort_unless($this->access->abilities($request->user(), $row)['add_members'], 403, 'Vous ne pouvez pas ajouter de membres.');
+        abort_unless($this->access->abilities($request->user(), $row)['add_members'], 403, __('Vous ne pouvez pas ajouter de membres.'));
 
         $q = Str::lower(trim((string) $request->query('q', '')));
         // Three characters at least, so the student directory cannot be listed wholesale.
@@ -62,11 +62,11 @@ class ClubMemberController extends ClubBaseController
 
             $error = null;
             if ($student === null || $student->role !== User::ROLE_ETUDIANT || ! $student->hasVerifiedEmail()) {
-                $error = 'Choisissez un étudiant avec un compte confirmé.';
+                $error = __('Choisissez un étudiant avec un compte confirmé.');
             } elseif ($this->studentBlockedFromJoining($student)) {
-                $error = 'Cet étudiant ne peut pas adhérer à un club pour le moment.';
+                $error = __('Cet étudiant ne peut pas adhérer à un club pour le moment.');
             } elseif (DB::table('adherer')->where('id_club', $row->id_club)->where('id_utilisateur', $id)->exists()) {
-                $error = 'Cet étudiant est déjà membre.';
+                $error = __('Cet étudiant est déjà membre.');
             }
 
             if ($error !== null) {
@@ -76,7 +76,7 @@ class ClubMemberController extends ClubBaseController
             DB::table('adherer')->insert(['id_club' => $row->id_club, 'id_utilisateur' => $id, 'date_adhesion' => today()->toDateString()]);
             $this->record($request, 'club.member_added', $row, ['member' => $id]);
 
-            return response()->json(['message' => 'Membre ajouté.'], 201);
+            return response()->json(['message' => __('Membre ajouté.')], 201);
         });
     }
 
@@ -93,15 +93,15 @@ class ClubMemberController extends ClubBaseController
                 ->exists();
             if ($inBureau) {
                 throw ValidationException::withMessages([
-                    'membre' => 'Ce membre siège au bureau : retirez-le d’abord du bureau.',
+                    'membre' => __('Ce membre siège au bureau : retirez-le d’abord du bureau.'),
                 ]);
             }
 
             $removed = DB::table('adherer')->where('id_club', $row->id_club)->where('id_utilisateur', $member)->delete();
-            abort_if($removed === 0, 404, 'Membre introuvable.');
+            abort_if($removed === 0, 404, __('Membre introuvable.'));
             $this->record($request, 'club.member_removed', $row, ['member' => $member]);
 
-            return response()->json(['message' => 'Membre retiré du club.']);
+            return response()->json(['message' => __('Membre retiré du club.')]);
         });
     }
 

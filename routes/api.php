@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\ActiviteController;
+use App\Http\Controllers\Activites\ActiviteCycleController;
+use App\Http\Controllers\Activites\CalendrierController;
+use App\Http\Controllers\Activites\ParticipationController;
+use App\Http\Controllers\Ade\AdeController;
 use App\Http\Controllers\Admin\AdminController;
 use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\AuthController;
@@ -10,7 +14,10 @@ use App\Http\Controllers\Clubs\ClubController;
 use App\Http\Controllers\Clubs\ClubMandateController;
 use App\Http\Controllers\Clubs\ClubMemberController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\MessageController;
+use App\Http\Controllers\PhotoController;
+use App\Http\Controllers\ReservationController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:20,1');
@@ -30,10 +37,58 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
 
     Route::middleware('verified')->prefix('activites')->group(function () {
         Route::get('/', [ActiviteController::class, 'index'])->middleware('throttle:120,1,activites-read');
+        Route::get('/{id}/participants', [ParticipationController::class, 'index'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
         Route::middleware('throttle:30,1,activites-write')->group(function () {
             Route::post('/', [ActiviteController::class, 'store']);
             Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
             Route::post('/{id}/decision', [ActiviteController::class, 'decider'])->whereNumber('id');
+            Route::post('/{id}/resoumission', [ActiviteController::class, 'resoumettre'])->whereNumber('id');
+            Route::post('/{id}/realisation', [ActiviteCycleController::class, 'realiser'])->whereNumber('id');
+            Route::post('/{id}/archivage', [ActiviteCycleController::class, 'archiver'])->whereNumber('id');
+            Route::post('/{id}/annulation', [ActiviteCycleController::class, 'annuler'])->whereNumber('id');
+            Route::post('/{id}/inscription', [ParticipationController::class, 'inscrire'])->whereNumber('id');
+            Route::delete('/{id}/inscription', [ParticipationController::class, 'desinscrire'])->whereNumber('id');
+            Route::put('/{id}/presences', [ParticipationController::class, 'pointer'])->whereNumber('id');
+        });
+    });
+
+    Route::middleware(['verified', 'throttle:120,1,calendrier'])->get('/calendrier', CalendrierController::class);
+
+    Route::middleware('verified')->group(function () {
+        Route::middleware('throttle:120,1,reservations-read')->group(function () {
+            Route::get('/espaces', [ReservationController::class, 'espaces']);
+            Route::get('/reservations', [ReservationController::class, 'index']);
+        });
+        Route::middleware('throttle:30,1,reservations-write')->prefix('reservations')->whereNumber('id')->group(function () {
+            Route::post('/', [ReservationController::class, 'store']);
+            Route::post('/{id}/decision', [ReservationController::class, 'decider']);
+            Route::post('/{id}/annulation', [ReservationController::class, 'annuler']);
+        });
+    });
+
+    Route::middleware('verified')->whereNumber(['ade', 'club'])->group(function () {
+        Route::middleware('throttle:240,1,ade-read')->group(function () {
+            Route::get('/trombinoscopes', [AdeController::class, 'trombinoscope']);
+            Route::get('/trombinoscopes/clubs/{club}', [AdeController::class, 'membresClub']);
+            Route::get('/ade/{ade}/candidats', [AdeController::class, 'candidats']);
+        });
+        Route::middleware('throttle:60,1,ade-write')->prefix('ade')->group(function () {
+            Route::post('/', [AdeController::class, 'store']);
+            Route::put('/{ade}', [AdeController::class, 'update']);
+            Route::put('/{ade}/membres', [AdeController::class, 'definirMembre']);
+            Route::delete('/{ade}/membres/{membre}', [AdeController::class, 'retirerMembre']);
+        });
+    });
+
+    Route::middleware('verified')->whereNumber(['id', 'club'])->group(function () {
+        Route::middleware('throttle:120,1,documents-read')->group(function () {
+            Route::get('/documents', [DocumentController::class, 'index']);
+            Route::get('/activites/{id}/documents/{type}', [DocumentController::class, 'show']);
+            Route::get('/clubs/{club}/rapport', [DocumentController::class, 'rapportClub']);
+        });
+        Route::middleware('throttle:30,1,documents-write')->group(function () {
+            Route::post('/activites/{id}/documents', [DocumentController::class, 'generer']);
+            Route::post('/documents/{id}/avis', [DocumentController::class, 'preValider']);
         });
     });
 
@@ -61,6 +116,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         });
     });
 
+    Route::middleware(['verified', 'throttle:600,1,photos'])->get('/photos/{id}', [PhotoController::class, 'show'])->whereUuid('id');
+
     Route::get('/dashboard', DashboardController::class)->middleware('verified');
 
     Route::middleware('verified')->prefix('messages')->group(function () {
@@ -73,6 +130,9 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     // unnamed throttle in the app: each group gets its own name.
     Route::middleware(['verified', 'throttle:20,1,account'])->prefix('account')->group(function () {
         Route::put('/profile', [AccountController::class, 'updateProfile']);
+        Route::put('/locale', [AccountController::class, 'updateLocale']);
+        Route::put('/photo', [PhotoController::class, 'update']);
+        Route::delete('/photo', [PhotoController::class, 'destroy']);
         Route::post('/password-reset-link', [AccountController::class, 'requestPasswordResetLink'])->middleware('throttle:account-email');
         Route::post('/email', [AccountController::class, 'requestEmailChange'])->middleware('throttle:account-email');
         Route::delete('/email', [AccountController::class, 'cancelEmailChange']);

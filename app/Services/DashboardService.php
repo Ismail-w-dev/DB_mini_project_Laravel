@@ -84,19 +84,40 @@ class DashboardService
      */
     private function managementView(DashboardScope $scope, AnneeUniversitaire $annee): array
     {
+        $kpiQuery = DB::query()
+            ->selectSub(
+                $this->activites($scope)
+                    ->where('a.statut', StatutActivite::EnAttente->value)
+                    ->selectRaw('count(*)'),
+                'activites_en_attente',
+            )
+            ->selectSub(
+                DB::table('adherer')
+                    ->when(! $scope->isGlobal(), fn (Builder $q) => $q->whereIn('id_club', $scope->clubIds))
+                    ->selectRaw('count(distinct id_utilisateur)'),
+                'membres',
+            )
+            ->selectSub(
+                DB::table('document as d')
+                    ->whereBetween('d.date_creation', [$annee->start(), $annee->end().' 23:59:59'])
+                    ->whereExists(fn (Builder $q) => $this->restrictToScope($q->from('activite as a')->whereColumn('a.id_activite', 'd.id_activite'), $scope))
+                    ->selectRaw('count(*)'),
+                'documents',
+            );
+
+        if ($scope->isGlobal()) {
+            $kpiQuery->selectSub(DB::table('club')->selectRaw('count(*)'), 'clubs');
+        }
+
+        $kpiRow = $kpiQuery->first();
+
         return [
             'kpis' => [
                 // Every year: the page says so when requests wait in another year than the selected one.
-                'activites_en_attente' => $this->activites($scope)->where('a.statut', StatutActivite::EnAttente->value)->count(),
-                'clubs' => $scope->isGlobal() ? DB::table('club')->count() : count($scope->clubIds),
-                'membres' => DB::table('adherer')
-                    ->when(! $scope->isGlobal(), fn (Builder $q) => $q->whereIn('id_club', $scope->clubIds))
-                    ->distinct()
-                    ->count('id_utilisateur'),
-                'documents' => DB::table('document as d')
-                    ->whereBetween('d.date_creation', [$annee->start(), $annee->end().' 23:59:59'])
-                    ->whereExists(fn (Builder $q) => $this->restrictToScope($q->from('activite as a')->whereColumn('a.id_activite', 'd.id_activite'), $scope))
-                    ->count(),
+                'activites_en_attente' => (int) ($kpiRow->activites_en_attente ?? 0),
+                'clubs' => $scope->isGlobal() ? (int) ($kpiRow->clubs ?? 0) : count($scope->clubIds),
+                'membres' => (int) ($kpiRow->membres ?? 0),
+                'documents' => (int) ($kpiRow->documents ?? 0),
             ],
             'mois' => $annee->months(),
             'activites' => $this->activitesDeLAnnee($scope, $annee),
