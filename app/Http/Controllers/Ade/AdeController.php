@@ -8,6 +8,7 @@ use App\Services\Administration\AuditService;
 use App\Services\Clubs\ClubAccess;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
+use App\Support\Niveaux;
 use App\Support\Photos;
 use App\Support\TableKey;
 use Closure;
@@ -142,7 +143,15 @@ class AdeController extends Controller
                     ->orWhere('e.apogee', 'like', $like))
                 ->orderBy('u.nom')->orderBy('u.prenom')
                 ->limit(8)
-                ->get(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.apogee', 'e.niveau']),
+                ->get(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.apogee', 'e.niveau'])
+                ->map(fn (object $row) => [
+                    'id' => $row->id,
+                    'prenom' => $row->prenom,
+                    'nom' => $row->nom,
+                    'apogee' => $row->apogee,
+                    'niveau' => $row->niveau,
+                    'eligible' => Niveaux::eligibleForBureau($row->niveau),
+                ]),
         ]);
     }
 
@@ -158,6 +167,17 @@ class AdeController extends Controller
             $etudiant = User::find($data['id_utilisateur']);
             if ($etudiant === null || $etudiant->role !== User::ROLE_ETUDIANT || ! $etudiant->hasVerifiedEmail()) {
                 throw ValidationException::withMessages(['id_utilisateur' => __('Choisissez un étudiant avec un compte confirmé.')]);
+            }
+
+            if ($etudiant->isSuspended()) {
+                throw ValidationException::withMessages(['id_utilisateur' => __('Un étudiant suspendu ne peut pas siéger à l’ADE.')]);
+            }
+
+            $niveau = DB::table('etudiant')->where('id_utilisateur', $etudiant->getKey())->value('niveau');
+            if (Niveaux::isFinalYear(is_string($niveau) ? $niveau : null)) {
+                throw ValidationException::withMessages([
+                    'id_utilisateur' => __('Les étudiants de dernière année (3e année ou Master 2) ne peuvent pas siéger au bureau de l’ADE.'),
+                ]);
             }
 
             $slot = Fonctions::slot($data['poste']);

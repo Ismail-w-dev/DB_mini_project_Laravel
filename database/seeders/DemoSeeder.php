@@ -7,6 +7,7 @@ use App\Enums\StatutReservation;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Support\AnneeUniversitaire;
+use App\Support\Niveaux;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -144,6 +145,8 @@ class DemoSeeder extends Seeder
             $members = $this->memberships($clubs, $students, $etudiant);
 
             // Bureaux: last year's (ended) and this year's (current). The demo president leads Club Cybersécurité.
+            // Each student belongs to at most one club bureau per academic year.
+            $assignedByYear = [0 => [], 1 => []];
             foreach ($clubs as $i => $clubId) {
                 $pool = array_values(array_diff($members[$clubId], [$etudiant, $president]));
                 foreach ($years as $y => $year) {
@@ -154,12 +157,15 @@ class DemoSeeder extends Seeder
                         'statut_mandat' => $isCurrent ? 'actif' : 'termine',
                         'id_club' => $clubId,
                     ]);
-                    $team = array_slice($pool, $y * 4, 4);
+                    $available = array_values(array_diff($pool, $assignedByYear[$y]));
+                    $team = array_slice($available, 0, 4);
                     if ($isCurrent && $i === 1) {
                         $team[0] = $president;
                     }
                     foreach (['Président', 'Vice-président', 'Secrétaire général', 'Trésorier'] as $k => $fonction) {
-                        DB::table('appartenir')->insert(['id_utilisateur' => $team[$k], 'id_bureau' => $bureau, 'fonction' => $fonction]);
+                        $memberId = $team[$k];
+                        $assignedByYear[$y][] = $memberId;
+                        DB::table('appartenir')->insert(['id_utilisateur' => $memberId, 'id_bureau' => $bureau, 'fonction' => $fonction]);
                     }
                 }
             }
@@ -380,10 +386,15 @@ class DemoSeeder extends Seeder
                 default => Str::slug($prenom.'.'.$nom, '.').'.'.$i,
             };
             $id = $this->user($login, $prenom, $nom, User::ROLE_ETUDIANT);
+            $eligible = Niveaux::eligibleLevels();
+            // Keep seeded bureau/ADE candidates (0, 2..59) eligible; assign final-year levels only to non-officer slots.
+            $niveau = ($i === 1)
+                ? Niveaux::FINAL_YEARS[0]
+                : $eligible[$i % count($eligible)];
             DB::table('etudiant')->insert([
                 'id_utilisateur' => $id,
                 'apogee' => (string) (22100000 + $i * 37),
-                'niveau' => self::NIVEAUX[$i % count(self::NIVEAUX)],
+                'niveau' => $niveau,
                 'date_naissance' => CarbonImmutable::create(2002 + $i % 5, $i % 12 + 1, $i % 27 + 1)->toDateString(),
             ]);
             $ids[] = $id;
@@ -406,7 +417,7 @@ class DemoSeeder extends Seeder
             $chosen = match (true) {
                 $student === $etudiant => [$clubs[0], $clubs[3]],
                 $i === 0 => [$clubs[1], $clubs[0]],
-                // Students 2 to 49 are spread evenly: 8 per club, enough for two bureaux.
+                // Students 2 to 49 are spread evenly: 8 per club, enough for two distinct bureaux.
                 $i < 50 => [$clubs[$i % 6]],
                 default => [],
             };

@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Clubs;
 
 use App\Models\ClubSanction;
 use App\Models\User;
+use App\Models\UserSanction;
 use App\Support\AnneeUniversitaire;
+use App\Support\Niveaux;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -46,8 +48,8 @@ class ClubController extends ClubBaseController
         return response()->json([
             'data' => $clubs,
             'can_create' => $this->access->canCreate($user),
-            // Only staff choose a sponsor, so only they receive the list.
-            'sponsors' => $this->access->isStaff($user) ? $this->sponsors() : null,
+            // Only administration chooses a sponsor, so only they receive the list.
+            'sponsors' => $user->isAdministration() ? $this->sponsors() : null,
         ]);
     }
 
@@ -71,21 +73,72 @@ class ClubController extends ClubBaseController
             $memberCols[] = 'e.apogee';
         }
 
-        $membres = DB::table('adherer as ad')
+        $memberRows = DB::table('adherer as ad')
             ->join('users as u', 'u.id_utilisateur', '=', 'ad.id_utilisateur')
             ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
             ->where('ad.id_club', $club)
             ->orderBy('u.nom')->orderBy('u.prenom')
             ->get($memberCols);
 
+        $memberIds = $memberRows->pluck('id')->all();
+        $suspendedIds = $memberIds === []
+            ? []
+            : UserSanction::active()
+                ->where('type', UserSanction::TYPE_SUSPENSION)
+                ->whereIn('user_id', $memberIds)
+                ->pluck('user_id')
+                ->all();
+        $suspendedSet = array_flip($suspendedIds);
+
+        $otherBureaux = $memberIds === []
+            ? collect()
+            : $this->access->currentBureau(DB::table('bureau as b'))
+                ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
+                ->join('club as c', 'c.id_club', '=', 'b.id_club')
+                ->where('b.id_club', '!=', $club)
+                ->whereIn('ap.id_utilisateur', $memberIds)
+                ->pluck('c.nom', 'ap.id_utilisateur');
+
+        $membres = $memberRows->map(function (object $member) use ($suspendedSet, $otherBureaux, $abilities) {
+            $reason = null;
+            $otherClub = $otherBureaux->get($member->id);
+
+            if (isset($suspendedSet[$member->id])) {
+                $reason = __('Compte suspendu');
+            } elseif (Niveaux::isFinalYear($member->niveau)) {
+                $reason = __('Dernière année — non éligible');
+            } elseif ($otherClub !== null) {
+                $reason = __('Déjà au bureau de :club', ['club' => $otherClub]);
+            }
+
+            $item = [
+                'id' => $member->id,
+                'prenom' => $member->prenom,
+                'nom' => $member->nom,
+                'niveau' => $member->niveau,
+                'date_adhesion' => $member->date_adhesion,
+                'eligible_bureau' => $reason === null,
+                'ineligible_reason' => $reason,
+                'other_bureau_club' => $otherClub,
+            ];
+
+            if ($abilities['manage_members']) {
+                $item['email'] = $member->email;
+                $item['apogee'] = $member->apogee;
+            }
+
+            return $item;
+        });
+
         $bureaux = DB::table('bureau')->where('id_club', $club)->orderByDesc('date_debut_mandat')->orderByDesc('id_bureau')->get();
         $postes = $bureaux->isEmpty()
             ? collect()
             : DB::table('appartenir as ap')
                 ->join('users as u', 'u.id_utilisateur', '=', 'ap.id_utilisateur')
+                ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
                 ->whereIn('ap.id_bureau', $bureaux->pluck('id_bureau'))
                 ->orderBy('u.nom')
-                ->get(['ap.id_bureau', 'ap.fonction', 'u.id_utilisateur as id', 'u.prenom', 'u.nom'])
+                ->get(['ap.id_bureau', 'ap.fonction', 'u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.niveau'])
                 ->groupBy('id_bureau');
 
         $mandats = $bureaux->map(function ($bureau) use ($postes, $current) {
@@ -99,7 +152,7 @@ class ClubController extends ClubBaseController
                 'actif' => $bureau->statut_mandat === 'actif' && $annee->debut === $current->debut,
                 'membres' => $postes->get($bureau->id_bureau, collect())
                     ->sortBy(fn ($poste) => $this->rank($poste->fonction))
-                    ->map(fn ($poste) => ['id' => $poste->id, 'prenom' => $poste->prenom, 'nom' => $poste->nom, 'fonction' => $poste->fonction])
+                    ->map(fn ($poste) => ['id' => $poste->id, 'prenom' => $poste->prenom, 'nom' => $poste->nom, 'fonction' => $poste->fonction, 'niveau' => $poste->niveau])
                     ->values(),
             ];
         });
@@ -129,14 +182,10 @@ class ClubController extends ClubBaseController
     public function store(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($this->access->canCreate($user), 403, __('Vous n’avez pas le droit de créer un club.'));
+        abort_unless($this->access->canCreate($user), 403, __('Seule l’administration peut créer un club.'));
 
         $data = $this->validated($request);
-
-        // A sponsor who creates a club sponsors it; staff choose who does.
-        $sponsorId = $this->access->isStaff($user)
-            ? $this->validatedSponsor($request)
-            : $user->id_utilisateur;
+        $sponsorId = $this->validatedSponsor($request);
 
         return DB::transaction(function () use ($request, $data, $sponsorId) {
             $this->assertUniqueName($data['nom']);

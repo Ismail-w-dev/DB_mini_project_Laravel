@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\StudentIdentity;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -51,7 +52,18 @@ class EmailVerificationController extends Controller
         $request->merge(['email' => Str::lower((string) $request->string('email')->trim())]);
         $request->validate(['email' => RegisterRequest::emailRules($user)]);
 
-        $user->update(['email' => $request->input('email')]);
+        $email = (string) $request->input('email');
+        $updates = ['email' => $email];
+
+        if ($user->role === User::ROLE_ETUDIANT) {
+            $names = StudentIdentity::deriveNamesFromEmail($email);
+            if ($names !== null) {
+                $updates['prenom'] = $names['prenom'];
+                $updates['nom'] = $names['nom'];
+            }
+        }
+
+        $user->update($updates);
         $user->sendEmailVerificationNotification();
 
         return new UserResource($user);

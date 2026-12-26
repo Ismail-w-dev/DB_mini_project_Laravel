@@ -6,14 +6,19 @@ use App\Enums\SanctionCapability;
 use App\Http\Controllers\Controller;
 use App\Models\AdminAuditLog;
 use App\Models\AdminMessage;
+use App\Models\AdminMessageAttachment;
 use App\Models\ClubSanction;
 use App\Models\SiteAnnouncement;
 use App\Models\User;
 use App\Models\UserSanction;
 use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
+use App\Services\Clubs\ClubAccess;
+use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\EmailMask;
+use App\Support\MessageAttachments;
+use App\Support\Niveaux;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -376,6 +381,86 @@ class AdminController extends Controller
         ]);
     }
 
+    public function updateUserNiveau(Request $request, string $id, ClubAccess $clubAccess): JsonResponse
+    {
+        $actor = $request->user();
+        $target = Str::isUuid($id) ? User::find($id) : null;
+        abort_unless($target !== null, 404, __('Utilisateur introuvable.'));
+
+        if ($target->role !== User::ROLE_ETUDIANT) {
+            throw ValidationException::withMessages([
+                'user' => __('Seul le niveau d’un étudiant peut être modifié.'),
+            ]);
+        }
+
+        $data = $request->validate([
+            'niveau' => ['required', 'string', Rule::in(Niveaux::ALL)],
+        ]);
+
+        $newNiveau = $data['niveau'];
+
+        if (Niveaux::isFinalYear($newNiveau)) {
+            $activeBureaux = [];
+
+            if (DbSchema::hasTable('bureau') && DbSchema::hasTable('appartenir') && DbSchema::hasTable('club')) {
+                $clubNames = $clubAccess->currentBureau(DB::table('bureau as b'))
+                    ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
+                    ->join('club as c', 'c.id_club', '=', 'b.id_club')
+                    ->where('ap.id_utilisateur', $target->id_utilisateur)
+                    ->orderBy('c.nom')
+                    ->pluck('c.nom')
+                    ->all();
+                foreach ($clubNames as $name) {
+                    $activeBureaux[] = (string) $name;
+                }
+            }
+
+            if (DbSchema::hasTable('ade') && DbSchema::hasTable('composer')) {
+                $currentYear = AnneeUniversitaire::current()->label();
+                $inAde = DB::table('composer as co')
+                    ->join('ade as a', 'a.id_ade', '=', 'co.id_ade')
+                    ->where('co.id_utilisateur', $target->id_utilisateur)
+                    ->where('a.annee_universitaire', $currentYear)
+                    ->exists();
+                if ($inAde) {
+                    $activeBureaux[] = "ADE {$currentYear}";
+                }
+            }
+
+            if ($activeBureaux !== []) {
+                throw ValidationException::withMessages([
+                    'niveau' => __('Cet étudiant siège actuellement dans un bureau actif (:bureaux) : retirez-le d’abord du bureau avant de le passer en dernière année.', [
+                        'bureaux' => implode(', ', $activeBureaux),
+                    ]),
+                ]);
+            }
+        }
+
+        $oldNiveau = DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->value('niveau');
+        if (! DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->exists()) {
+            throw ValidationException::withMessages([
+                'niveau' => __('Fiche étudiant introuvable.'),
+            ]);
+        }
+
+        DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->update(['niveau' => $newNiveau]);
+
+        $this->audit->record(
+            actor: $actor,
+            action: 'user.niveau_updated',
+            targetType: 'user',
+            targetId: $target->id_utilisateur,
+            targetLabel: trim($target->prenom.' '.$target->nom),
+            metadata: ['from' => $oldNiveau, 'to' => $newNiveau],
+            request: $request,
+        );
+
+        return response()->json([
+            'message' => __('Niveau étudiant mis à jour.'),
+            'niveau' => $newNiveau,
+        ]);
+    }
+
     public function clubs(): JsonResponse
     {
         if (! DbSchema::hasTable('club')) {
@@ -439,7 +524,19 @@ class AdminController extends Controller
             ];
         });
 
-        return response()->json(['data' => $clubs]);
+        $sponsors = DbSchema::hasTable('marrain_parrain')
+            ? DB::table('marrain_parrain as m')
+                ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
+                ->where('u.role', User::ROLE_MARRAIN_PARRAIN)
+                ->orderBy('u.nom')
+                ->orderBy('u.prenom')
+                ->get(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'm.departement'])
+            : collect();
+
+        return response()->json([
+            'data' => $clubs,
+            'sponsors' => $sponsors,
+        ]);
     }
 
     public function sanctionClub(Request $request, int $clubId): JsonResponse
@@ -570,8 +667,13 @@ class AdminController extends Controller
 
     public function messages(): JsonResponse
     {
+        $with = ['sender:id_utilisateur,prenom,nom'];
+        if (DbSchema::hasTable('admin_message_attachments')) {
+            $with[] = 'attachments:id,message_id,original_name,mime_type,size,is_image';
+        }
+
         $messages = AdminMessage::query()
-            ->with('sender:id_utilisateur,prenom,nom')
+            ->with($with)
             ->withCount(['recipients as read_count' => fn (Builder $q) => $q->whereNotNull('read_at')])
             ->latest('id')
             ->limit(60)
@@ -585,6 +687,12 @@ class AdminController extends Controller
                 'category' => $m->category,
                 'subject' => $m->subject,
                 'body' => $m->body,
+                'attachments' => $m->relationLoaded('attachments')
+                    ? $m->attachments
+                        ->map(fn (AdminMessageAttachment $att) => MessageAttachments::present($att, '/api/messages/attachments'))
+                        ->values()
+                        ->all()
+                    : [],
                 'recipients_count' => $m->recipients_count,
                 'read_count' => $m->read_count,
                 'emailed_at' => $m->emailed_at?->toIso8601String(),
@@ -603,7 +711,18 @@ class AdminController extends Controller
             'category' => ['required', Rule::in(AdminMessage::CATEGORIES)],
             'subject' => ['required', 'string', 'min:3', 'max:180'],
             'body' => ['required', 'string', 'min:5', 'max:5000'],
+            'attachments' => ['nullable', 'array', 'max:'.MessageAttachments::MAX_FILES],
+            'attachments.*' => ['file', 'max:'.MessageAttachments::MAX_FILE_KB],
         ]);
+
+        $rawFiles = $request->file('attachments');
+        $attachments = is_array($rawFiles)
+            ? MessageAttachments::validateFiles($rawFiles, 'attachments')
+            : [];
+
+        if ($attachments !== []) {
+            abort_unless(DbSchema::hasTable('admin_message_attachments'), 503, __('Les pièces jointes ne sont pas encore activées.'));
+        }
 
         $result = $this->communications->send(
             sender: $request->user(),
@@ -613,6 +732,7 @@ class AdminController extends Controller
             category: $data['category'],
             subject: trim($data['subject']),
             body: trim($data['body']),
+            attachments: $attachments,
         );
 
         $message = $result['message'];
@@ -628,6 +748,7 @@ class AdminController extends Controller
                 'sender_name' => $message->sender_name,
                 'subject' => $message->subject,
                 'recipients_count' => $message->recipients_count,
+                'attachments_count' => count($attachments),
             ],
             request: $request,
         );

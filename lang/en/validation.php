@@ -28,7 +28,9 @@ return [
     'numeric' => 'The :attribute field must be a number.',
     'password' => [
         'letters' => 'The password must contain at least one letter.',
+        'mixed' => 'The password must contain at least one uppercase and one lowercase letter.',
         'numbers' => 'The password must contain at least one digit.',
+        'symbols' => 'The password must contain at least one symbol.',
     ],
     'present' => 'The :attribute field must be present.',
     'regex' => 'The format of the :attribute field is not valid.',
@@ -40,7 +42,7 @@ return [
     'uuid' => 'The :attribute field is not valid.',
     'custom' => [
         'apogee' => [
-            'regex' => 'The Apogée number contains only digits (5 to 12).',
+            'regex' => 'The Apogée number contains only digits (6 to 10).',
             'unique' => 'An account already uses this Apogée number.',
         ],
         'email' => [

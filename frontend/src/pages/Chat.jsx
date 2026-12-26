@@ -1,8 +1,19 @@
-import { MessageSquare, Plus, RefreshCw, Search, Send, Shield } from 'lucide-react'
+import { MessageSquare, Paperclip, Plus, RefreshCw, Search, Send, Shield } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import Avatar from '../components/Avatar.jsx'
+import {
+  AttachmentDraftStrip,
+  AttachmentGallery,
+  ImageLightbox,
+} from '../components/MessageAttachments.jsx'
+import {
+  ACCEPT_ATTACHMENTS,
+  MAX_ATTACHMENTS,
+  mergeAttachmentEntries,
+  revokeAttachmentEntries,
+} from '../lib/attachments.js'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
@@ -40,6 +51,8 @@ export default function Chat() {
   const [loadingThread, setLoadingThread] = useState(false)
   const [error, setError] = useState(null)
   const [draft, setDraft] = useState('')
+  const [attachments, setAttachments] = useState([])
+  const [previewImage, setPreviewImage] = useState(null)
   const [sending, setSending] = useState(false)
 
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -50,6 +63,16 @@ export default function Chat() {
 
   const bottomRef = useRef(null)
   const selectedIdRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const attachmentsRef = useRef([])
+
+  useEffect(() => {
+    attachmentsRef.current = attachments
+  }, [attachments])
+
+  useEffect(() => () => {
+    revokeAttachmentEntries(attachmentsRef.current)
+  }, [])
 
   useEffect(() => {
     selectedIdRef.current = selectedId
@@ -204,17 +227,55 @@ export default function Chat() {
     }
   }
 
+  const handlePickAttachments = (event) => {
+    const { entries, error: fileError } = mergeAttachmentEntries(attachments, event.target.files)
+    event.target.value = ''
+    if (fileError) {
+      notify(fileError, 'error')
+      return
+    }
+    setAttachments(entries)
+  }
+
+  const handleRemoveAttachment = (entryId) => {
+    setAttachments((prev) => {
+      const removed = prev.filter((item) => item.id === entryId)
+      revokeAttachmentEntries(removed)
+      return prev.filter((item) => item.id !== entryId)
+    })
+  }
+
   const handleSend = async (event) => {
     event.preventDefault()
     const body = draft.trim()
-    if (!body || !selectedId || sending) return
+    if ((!body && attachments.length === 0) || !selectedId || sending) return
     setSending(true)
     try {
-      const res = await api.post(`/chat/conversations/${selectedId}/messages`, { body })
+      let payload
+      if (attachments.length > 0) {
+        payload = new FormData()
+        if (body) payload.append('body', body)
+        for (const entry of attachments) {
+          payload.append('attachments[]', entry.file)
+        }
+      } else {
+        payload = { body }
+      }
+
+      const res = await api.post(`/chat/conversations/${selectedId}/messages`, payload)
       const msg = res.message
       setDraft('')
+      revokeAttachmentEntries(attachments)
+      setAttachments([])
       setMessages((prev) => [...prev, msg])
       syncUnread(res.unread_count)
+      const hasAtt = (msg.attachments?.length ?? 0) > 0
+      const onlyImages = hasAtt && msg.attachments.every((att) => att.is_image)
+      const preview = msg.body
+        ? msg.body.slice(0, 120)
+        : hasAtt
+          ? `📎 ${t(onlyImages ? 'Image' : 'Pièce jointe')}`
+          : ''
       setConversations((prev) => {
         const updated = prev.map((c) => (
           c.id === selectedId
@@ -222,7 +283,14 @@ export default function Chat() {
                 ...c,
                 unread: false,
                 last_message_at: msg.created_at,
-                last_message: { id: msg.id, body: msg.body.slice(0, 120), from_me: true, created_at: msg.created_at },
+                last_message: {
+                  id: msg.id,
+                  body: preview,
+                  has_attachments: hasAtt,
+                  attachment_count: msg.attachments?.length ?? 0,
+                  from_me: true,
+                  created_at: msg.created_at,
+                },
               }
             : c
         ))
@@ -354,7 +422,8 @@ export default function Chat() {
                       <div key={msg.id} className={`chat-bubble-row${msg.from_me ? ' is-mine' : ' is-theirs'}`}>
                         <div className="chat-bubble">
                           {!msg.from_me && <span className="chat-bubble-sender">{msg.sender_name}</span>}
-                          <p dir="auto">{msg.body}</p>
+                          {msg.body && <p dir="auto">{msg.body}</p>}
+                          <AttachmentGallery attachments={msg.attachments} onPreview={setPreviewImage} />
                           <time dateTime={msg.created_at}>{formatDateTime(msg.created_at)}</time>
                         </div>
                       </div>
@@ -364,20 +433,42 @@ export default function Chat() {
                 </div>
 
                 {canReply ? (
-                  <form className="chat-composer" onSubmit={handleSend}>
-                    <textarea
-                      value={draft}
-                      onChange={(event) => setDraft(event.target.value)}
-                      onKeyDown={onComposerKeyDown}
-                      placeholder={t('Écrivez votre message…')}
-                      rows={2}
-                      maxLength={2000}
-                      disabled={sending}
-                      aria-label={t('Message')}
-                    />
-                    <button type="submit" className="button button-primary" disabled={sending || !draft.trim()}>
-                      <Send size={16} aria-hidden="true" />{' '}{t('Envoyer')}
-                    </button>
+                  <form className="chat-composer-wrap" onSubmit={handleSend}>
+                    <AttachmentDraftStrip entries={attachments} onRemove={handleRemoveAttachment} disabled={sending} />
+                    <div className="chat-composer">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        accept={ACCEPT_ATTACHMENTS}
+                        hidden
+                        onChange={handlePickAttachments}
+                        disabled={sending || attachments.length >= MAX_ATTACHMENTS}
+                      />
+                      <button
+                        type="button"
+                        className="button button-outline chat-attach-btn"
+                        disabled={sending || attachments.length >= MAX_ATTACHMENTS}
+                        onClick={() => fileInputRef.current?.click()}
+                        title={t('Joindre des images ou fichiers (max 3, 2 Mo chacun)')}
+                        aria-label={t('Joindre des images ou fichiers')}
+                      >
+                        <Paperclip size={17} aria-hidden="true" />
+                      </button>
+                      <textarea
+                        value={draft}
+                        onChange={(event) => setDraft(event.target.value)}
+                        onKeyDown={onComposerKeyDown}
+                        placeholder={t('Écrivez votre message…')}
+                        rows={2}
+                        maxLength={2000}
+                        disabled={sending}
+                        aria-label={t('Message')}
+                      />
+                      <button type="submit" className="button button-primary" disabled={sending || (!draft.trim() && attachments.length === 0)}>
+                        <Send size={16} aria-hidden="true" />{' '}{t('Envoyer')}
+                      </button>
+                    </div>
                   </form>
                 ) : (
                   <p className="chat-locked">{t('Vous ne pouvez plus envoyer de message dans cette discussion.')}</p>
@@ -437,6 +528,7 @@ export default function Chat() {
             </div>
           </Modal>
         )}
+        <ImageLightbox attachment={previewImage} onClose={() => setPreviewImage(null)} />
       </main>
     </div>
   )

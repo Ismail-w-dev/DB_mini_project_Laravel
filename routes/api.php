@@ -132,6 +132,9 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
 
     Route::middleware('verified')->prefix('messages')->group(function () {
         Route::get('/', [MessageController::class, 'index']);
+        Route::get('/attachments/{id}', [MessageController::class, 'attachment'])
+            ->whereNumber('id')
+            ->middleware('throttle:120,1,messages-read');
         Route::post('/read-all', [MessageController::class, 'markAllRead']);
         Route::post('/{id}/read', [MessageController::class, 'markRead'])->whereNumber('id');
     });
@@ -141,6 +144,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/contacts', [ChatController::class, 'contacts']);
             Route::get('/conversations', [ChatController::class, 'conversations']);
             Route::get('/conversations/{id}/messages', [ChatController::class, 'messages'])->whereNumber('id');
+            Route::get('/attachments/{id}', [ChatController::class, 'attachment'])->whereNumber('id');
         });
         Route::middleware('throttle:60,1,chat-write')->group(function () {
             Route::post('/conversations', [ChatController::class, 'open']);
@@ -184,6 +188,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/users/{id}/sanctions', [AdminController::class, 'sanctionUser']);
             Route::post('/users/{id}/verify-email', [AdminController::class, 'verifyUserEmail']);
             Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
+            Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
             Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
 
             Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');

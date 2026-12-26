@@ -2,16 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChatAttachment;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Services\Chat\ChatAccess;
 use App\Support\DbSchema;
+use App\Support\MessageAttachments;
 use App\Support\Photos;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -107,8 +110,12 @@ class ChatController extends Controller
         $user = $request->user();
         $isAdmin = $user->isAdministration();
 
-        $query = ChatConversation::query()
-            ->with(['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage']);
+        $with = ['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage'];
+        if (DbSchema::hasTable('chat_attachments')) {
+            $with[] = 'latestMessage.attachments:id,message_id,original_name,mime_type,size,is_image';
+        }
+
+        $query = ChatConversation::query()->with($with);
 
         if ($isAdmin) {
             $query->where('kind', ChatConversation::KIND_ADMINISTRATION);
@@ -215,7 +222,12 @@ class ChatController extends Controller
                 $this->storeMessage($conversation, $user, $body);
             }
 
-            return [$conversation->fresh(['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage']), $created];
+            $freshWith = ['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage'];
+            if (DbSchema::hasTable('chat_attachments')) {
+                $freshWith[] = 'latestMessage.attachments:id,message_id,original_name,mime_type,size,is_image';
+            }
+
+            return [$conversation->fresh($freshWith), $created];
         });
 
         $other = $this->counterpartUser($user, $conversation);
@@ -231,16 +243,27 @@ class ChatController extends Controller
     {
         abort_unless(DbSchema::hasTable('chat_conversations'), 503, __('La discussion n’est pas encore activée.'));
 
+        $hasAttachmentsTable = DbSchema::hasTable('chat_attachments');
+        $convWith = ['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage'];
+        if ($hasAttachmentsTable) {
+            $convWith[] = 'latestMessage.attachments:id,message_id,original_name,mime_type,size,is_image';
+        }
+
         $user = $request->user();
         $conversation = ChatConversation::query()
-            ->with(['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage'])
+            ->with($convWith)
             ->find($id);
 
         abort_if($conversation === null, 404, __('Discussion introuvable.'));
         abort_unless($this->access->canAccessConversation($user, $conversation), 403, __('Accès refusé à cette discussion.'));
 
+        $msgWith = ['sender:id_utilisateur,prenom,nom,role'];
+        if ($hasAttachmentsTable) {
+            $msgWith[] = 'attachments:id,message_id,original_name,mime_type,size,is_image';
+        }
+
         $messages = ChatMessage::query()
-            ->with('sender:id_utilisateur,prenom,nom,role')
+            ->with($msgWith)
             ->where('conversation_id', $conversation->id)
             ->orderByDesc('id')
             ->limit(self::MAX_MESSAGES)
@@ -280,13 +303,28 @@ class ChatController extends Controller
         abort_unless($this->access->canReplyToConversation($user, $conversation), 403, __('Vous ne pouvez plus envoyer de message dans cette discussion.'));
 
         $data = $request->validate([
-            'body' => ['required', 'string', 'min:1', 'max:2000'],
+            'body' => ['nullable', 'string', 'max:2000'],
+            'attachments' => ['nullable', 'array', 'max:'.MessageAttachments::MAX_FILES],
+            'attachments.*' => ['file', 'max:'.MessageAttachments::MAX_FILE_KB],
         ]);
-        $body = trim($data['body']);
-        abort_if($body === '', 422, __('Écrivez un message avant d’envoyer.'));
+        $body = trim((string) ($data['body'] ?? ''));
+        $rawFiles = $request->file('attachments');
+        $attachments = is_array($rawFiles)
+            ? MessageAttachments::validateFiles($rawFiles, 'attachments')
+            : [];
 
-        $message = DB::transaction(fn () => $this->storeMessage($conversation, $user, $body));
-        $message->load('sender:id_utilisateur,prenom,nom,role');
+        if ($attachments !== []) {
+            abort_unless(DbSchema::hasTable('chat_attachments'), 503, __('Les pièces jointes ne sont pas encore activées.'));
+        }
+
+        abort_if($body === '' && $attachments === [], 422, __('Écrivez un message ou joignez un fichier avant d’envoyer.'));
+
+        $message = DB::transaction(fn () => $this->storeMessage($conversation, $user, $body, $attachments));
+        $load = ['sender:id_utilisateur,prenom,nom,role'];
+        if (DbSchema::hasTable('chat_attachments')) {
+            $load[] = 'attachments:id,message_id,original_name,mime_type,size,is_image';
+        }
+        $message->load($load);
 
         return response()->json([
             'message' => $this->presentMessage($user, $message),
@@ -294,7 +332,36 @@ class ChatController extends Controller
         ], 201);
     }
 
-    private function storeMessage(ChatConversation $conversation, User $sender, string $body): ChatMessage
+    public function attachment(Request $request, int $id): Response
+    {
+        abort_unless(DbSchema::hasTable('chat_attachments'), 404);
+
+        $attachment = DB::table('chat_attachments as ca')
+            ->join('chat_messages as cm', 'cm.id', '=', 'ca.message_id')
+            ->where('ca.id', $id)
+            ->first([
+                'ca.id',
+                'ca.original_name',
+                'ca.mime_type',
+                'ca.size',
+                'ca.is_image',
+                'ca.content',
+                'cm.conversation_id',
+            ]);
+
+        abort_if($attachment === null, 404, __('Fichier introuvable.'));
+
+        $conversation = ChatConversation::find($attachment->conversation_id);
+        abort_if($conversation === null, 404, __('Discussion introuvable.'));
+        abort_unless($this->access->canAccessConversation($request->user(), $conversation), 403, __('Accès refusé à ce fichier.'));
+
+        return MessageAttachments::serve($attachment, $request->boolean('inline'));
+    }
+
+    /**
+     * @param  list<array{original_name: string, mime_type: string, size: int, is_image: bool, content: string}>  $attachments
+     */
+    private function storeMessage(ChatConversation $conversation, User $sender, string $body, array $attachments = []): ChatMessage
     {
         $now = now();
         $message = ChatMessage::create([
@@ -304,6 +371,14 @@ class ChatController extends Controller
             'body' => $body,
             'created_at' => $now,
         ]);
+
+        foreach ($attachments as $item) {
+            ChatAttachment::create([
+                'message_id' => $message->id,
+                ...$item,
+                'created_at' => $now,
+            ]);
+        }
 
         $column = $this->readColumnFor($sender, $conversation);
         $conversation->forceFill([
@@ -381,6 +456,20 @@ class ChatController extends Controller
         $unread = $lastId !== null && $lastId > (int) ($conversation->{$readColumn} ?? 0);
 
         $latest = $conversation->latestMessage;
+        $latestAttachments = ($latest !== null && $latest->relationLoaded('attachments'))
+            ? $latest->attachments
+            : collect();
+        $latestPreview = null;
+        if ($latest !== null) {
+            if ($latest->body !== '') {
+                $latestPreview = Str::limit($latest->body, 120);
+            } elseif ($latestAttachments->isNotEmpty()) {
+                $onlyImages = $latestAttachments->every(fn (ChatAttachment $att) => $att->is_image);
+                $latestPreview = $onlyImages ? '📎 '.__('Image') : '📎 '.__('Pièce jointe');
+            } else {
+                $latestPreview = '';
+            }
+        }
 
         return [
             'id' => $conversation->id,
@@ -390,7 +479,9 @@ class ChatController extends Controller
             'last_message_at' => $conversation->last_message_at?->toIso8601String(),
             'last_message' => $latest ? [
                 'id' => $latest->id,
-                'body' => Str::limit($latest->body, 120),
+                'body' => $latestPreview,
+                'has_attachments' => $latestAttachments->isNotEmpty(),
+                'attachment_count' => $latestAttachments->count(),
                 'from_me' => $this->isFromViewerSide($viewer, $latest),
                 'created_at' => $latest->created_at?->toIso8601String(),
             ] : null,
@@ -418,9 +509,17 @@ class ChatController extends Controller
             $senderId = $message->sender_id;
         }
 
+        $attachments = $message->relationLoaded('attachments')
+            ? $message->attachments
+                ->map(fn (ChatAttachment $att) => MessageAttachments::present($att, '/api/chat/attachments'))
+                ->values()
+                ->all()
+            : [];
+
         return [
             'id' => $message->id,
             'body' => $message->body,
+            'attachments' => $attachments,
             'from_me' => $fromMe,
             'sender_id' => $senderId,
             'sender_name' => $senderName,

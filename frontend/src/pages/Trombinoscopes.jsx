@@ -243,8 +243,19 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
             <ul className="club-rows">
               {affiches.map((e) => (
                 <li key={e.id}>
-                  <span><strong>{e.prenom} {e.nom}</strong><small>{[e.apogee, e.niveau].filter(Boolean).join(' · ')}</small></span>
-                  <button type="button" className="button button-outline button-sm" onClick={() => setChoisi(e)}>{t('Choisir')}</button>
+                  <span>
+                    <strong>{e.prenom} {e.nom}</strong>
+                    <small>{[e.apogee, e.niveau].filter(Boolean).join(' · ')}</small>
+                    {e.eligible === false && <small className="badge badge-warn">{t('Dernière année — non éligible')}</small>}
+                  </span>
+                  <button
+                    type="button"
+                    className="button button-outline button-sm"
+                    disabled={e.eligible === false}
+                    onClick={() => setChoisi(e)}
+                  >
+                    {t('Choisir')}
+                  </button>
                 </li>
               ))}
             </ul>

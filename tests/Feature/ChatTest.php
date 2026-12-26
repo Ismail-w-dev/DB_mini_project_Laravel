@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\UserSanction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\CreeTablesMetier;
 use Tests\TestCase;
@@ -215,5 +216,70 @@ class ChatTest extends TestCase
             'target_type' => 'user',
             'target_id' => $suspendu->getKey(),
         ])->assertForbidden();
+    }
+
+    public function test_chat_supports_image_and_pdf_attachments_and_blocks_outsiders_and_invalid_files(): void
+    {
+        $autreEtudiant = $this->etudiant();
+        $convId = $this->actingAs($this->etudiant)->postJson('/api/chat/conversations', [
+            'target_type' => 'user',
+            'target_id' => $autreEtudiant->getKey(),
+        ])->assertCreated()->json('conversation.id');
+
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $png = UploadedFile::fake()->createWithContent('photo.png', $pngBytes);
+        $pdf = UploadedFile::fake()->createWithContent('doc.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
+
+        // Image-only message is allowed.
+        $imgMsg = $this->actingAs($this->etudiant)->post("/api/chat/conversations/{$convId}/messages", [
+            'attachments' => [$png],
+        ], ['Accept' => 'application/json'])->assertCreated()->json('message');
+        $this->assertCount(1, $imgMsg['attachments']);
+        $this->assertTrue($imgMsg['attachments'][0]['is_image']);
+
+        // Conversation preview reflects the image attachment.
+        $convs = $this->actingAs($autreEtudiant)->getJson('/api/chat/conversations')->assertOk();
+        $this->assertStringContainsString('Image', (string) $convs->json('data.0.last_message.body'));
+
+        // Text + PDF message is allowed.
+        $pdfMsg = $this->actingAs($this->etudiant)->post("/api/chat/conversations/{$convId}/messages", [
+            'body' => 'Voici le document',
+            'attachments' => [$pdf],
+        ], ['Accept' => 'application/json'])->assertCreated()->json('message');
+        $this->assertCount(1, $pdfMsg['attachments']);
+
+        // Counterpart can view image inline and download PDF.
+        $this->actingAs($autreEtudiant)->get($imgMsg['attachments'][0]['preview_url'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('Content-Security-Policy', "default-src 'none'");
+        $this->actingAs($autreEtudiant)->get($pdfMsg['attachments'][0]['url'])
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        // Outsider cannot access chat attachments.
+        $this->actingAs($this->president2)->get($imgMsg['attachments'][0]['preview_url'])->assertForbidden();
+        $this->actingAs($this->president2)->get($pdfMsg['attachments'][0]['url'])->assertForbidden();
+
+        // Empty message without attachments is rejected.
+        $this->actingAs($this->etudiant)->postJson("/api/chat/conversations/{$convId}/messages", ['body' => '   '])
+            ->assertUnprocessable();
+
+        // SVG, spoofed JPEG, and >3 files are rejected.
+        $svg = UploadedFile::fake()->createWithContent('bad.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        $this->actingAs($this->etudiant)->post("/api/chat/conversations/{$convId}/messages", [
+            'attachments' => [$svg],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $fakeJpg = UploadedFile::fake()->createWithContent('bad.jpg', '<svg/>');
+        $this->actingAs($this->etudiant)->post("/api/chat/conversations/{$convId}/messages", [
+            'attachments' => [$fakeJpg],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $four = array_map(fn ($i) => UploadedFile::fake()->createWithContent("f{$i}.txt", "hello {$i}"), range(1, 4));
+        $this->actingAs($this->etudiant)->post("/api/chat/conversations/{$convId}/messages", [
+            'attachments' => $four,
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
     }
 }

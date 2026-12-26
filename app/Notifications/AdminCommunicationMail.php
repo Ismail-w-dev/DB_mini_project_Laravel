@@ -10,12 +10,16 @@ use Illuminate\Notifications\Notification;
  */
 class AdminCommunicationMail extends Notification
 {
+    /**
+     * @param  list<array{original_name: string, mime_type: string, size: int, is_image: bool, content: string}>  $attachments
+     */
     public function __construct(
         private string $recipientFirstName,
         private string $senderName,
         private string $category,
         private string $subject,
         private string $body,
+        private array $attachments = [],
     ) {}
 
     /**
@@ -49,6 +53,15 @@ class AdminCommunicationMail extends Notification
             $safe = str_replace(['[', ']', '(', ')', '<', '>'], ['\[', '\]', '\(', '\)', '&lt;', '&gt;'], trim($paragraph));
             if ($safe !== '') {
                 $mail->line($safe);
+            }
+        }
+
+        foreach ($this->attachments as $attachment) {
+            $bytes = base64_decode((string) $attachment['content'], true);
+            if ($bytes !== false) {
+                $mail->attachData($bytes, (string) $attachment['original_name'], [
+                    'mime' => (string) $attachment['mime_type'],
+                ]);
             }
         }
 

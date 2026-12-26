@@ -67,9 +67,9 @@ class AccountTest extends TestCase
         $this->actingAs($this->user);
         $wrong = ['current_password' => 'faux'];
 
-        $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y', ...$wrong])->assertJsonValidationErrors('current_password');
+        $this->putJson('/api/account/profile', ['prenom' => 'Salma', 'nom' => 'Benali', ...$wrong])->assertJsonValidationErrors('current_password');
         $this->postJson('/api/account/email', ['email' => self::NEW_EMAIL, ...$wrong])->assertJsonValidationErrors('current_password');
-        $this->putJson('/api/account/profile', ['prenom' => 'X', 'nom' => 'Y'])->assertJsonValidationErrors('current_password');
+        $this->putJson('/api/account/profile', ['prenom' => 'Salma', 'nom' => 'Benali'])->assertJsonValidationErrors('current_password');
 
         Notification::assertNothingSent();
         $this->assertSame($this->user->only('prenom', 'email', 'password'), $this->user->fresh()->only('prenom', 'email', 'password'));
@@ -78,7 +78,7 @@ class AccountTest extends TestCase
     public function test_guessing_the_current_password_is_blocked_after_five_failures(): void
     {
         $this->actingAs($this->user);
-        $data = ['prenom' => 'X', 'nom' => 'Y'];
+        $data = ['prenom' => 'Salma', 'nom' => 'Benali'];
 
         foreach (range(1, 5) as $attempt) {
             $this->putJson('/api/account/profile', [...$data, 'current_password' => 'faux'])->assertUnprocessable();
@@ -93,12 +93,24 @@ class AccountTest extends TestCase
     {
         $this->actingAs($this->user)
             ->putJson('/api/account/profile', [
-                'prenom' => 'Lina', 'nom' => 'Tazi', 'tel' => '', 'role' => 'administration', 'current_password' => 'password',
+                'prenom' => 'lina', 'nom' => 'el mansouri', 'tel' => '', 'role' => 'administration', 'current_password' => 'password',
             ])
             ->assertOk()
             ->assertJsonPath('data.prenom', 'Lina')
+            ->assertJsonPath('data.nom', 'El Mansouri')
             ->assertJsonPath('data.tel', null)
             ->assertJsonPath('data.role', 'etudiant');
+    }
+
+    public function test_profile_names_reject_digits_trolls_and_malformed_values(): void
+    {
+        $this->actingAs($this->user);
+
+        foreach (['Salma2', '12345', 'A', 'Aaaali', 'Troll', 'Admin', 'Salma--Ali', '-Salma'] as $badName) {
+            $this->putJson('/api/account/profile', [
+                'prenom' => $badName, 'nom' => 'Benali', 'tel' => '', 'current_password' => 'password',
+            ])->assertUnprocessable()->assertJsonValidationErrors('prenom');
+        }
     }
 
     public function test_name_can_only_be_changed_once_every_48_hours(): void
@@ -238,10 +250,10 @@ class AccountTest extends TestCase
         $this->postJson('/api/reset-password', [
             'email' => $this->user->email,
             'token' => $token,
-            'password' => 'nouveau123',
-            'password_confirmation' => 'nouveau123',
+            'password' => 'Nouveau!2026',
+            'password_confirmation' => 'Nouveau!2026',
         ])->assertOk();
-        $this->assertTrue(Hash::check('nouveau123', $this->user->fresh()->password));
+        $this->assertTrue(Hash::check('Nouveau!2026', $this->user->fresh()->password));
 
         $this->app['auth']->forgetGuards();
         $this->withSession($otherDevice)->getJson('/api/user')->assertUnauthorized();
@@ -287,7 +299,7 @@ class AccountTest extends TestCase
 
         $this->travel(16)->minutes();
         $this->postJson('/api/reset-password', [
-            'email' => $this->user->email, 'token' => $token, 'password' => 'nouveau123', 'password_confirmation' => 'nouveau123',
+            'email' => $this->user->email, 'token' => $token, 'password' => 'Nouveau!2026', 'password_confirmation' => 'Nouveau!2026',
         ])->assertJsonValidationErrors('token');
     }
 

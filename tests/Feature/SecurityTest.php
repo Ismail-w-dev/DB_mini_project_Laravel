@@ -67,8 +67,8 @@ class SecurityTest extends TestCase
         $this->postJson('/api/reset-password', [
             'email' => 'responsable@demo.enset.test',
             'token' => $token,
-            'password' => 'NewPassword123',
-            'password_confirmation' => 'NewPassword123',
+            'password' => 'NewPassword!123',
+            'password_confirmation' => 'NewPassword!123',
         ])->assertUnprocessable()->assertJsonValidationErrors('token');
 
         $this->assertTrue(Hash::check('password', $demo->fresh()->password));
@@ -112,27 +112,31 @@ class SecurityTest extends TestCase
     public function test_names_reject_markdown_and_html_injection_and_phone_requires_digits(): void
     {
         $this->postJson('/api/register', [
-            'prenom' => '[Verifier ici](https://evil.example)',
-            'nom' => '<script>alert(1)</script>',
             'email' => 'salma.alaoui-etu@etu.univh2c.ma',
             'tel' => '---------',
             'apogee' => '22000123',
-            'niveau' => 'Bac+3',
-            'password' => 'motdepasse1',
-            'password_confirmation' => 'motdepasse1',
+            'niveau' => 'BDCC2',
+            'password' => 'Securite!2026',
+            'password_confirmation' => 'Securite!2026',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['tel']);
+
+        $user = User::factory()->create(['email' => 'profile.check-etu@etu.univh2c.ma']);
+        $this->actingAs($user)->putJson('/api/account/profile', [
+            'prenom' => '[Verifier ici](https://evil.example)',
+            'nom' => '<script>alert(1)</script>',
+            'tel' => '---------',
+            'current_password' => 'password',
         ])->assertUnprocessable()->assertJsonValidationErrors(['prenom', 'nom', 'tel']);
 
-        // Valid accented, hyphenated, and apostrophe names succeed.
-        $this->postJson('/api/register', [
-            'prenom' => 'Fatima-Zahra',
-            'nom' => "M'Barek Élodie",
-            'email' => 'fatima.mbarek-etu@etu.univh2c.ma',
+        // Valid accented, hyphenated, and apostrophe names succeed and auto-capitalize.
+        $this->actingAs($user)->putJson('/api/account/profile', [
+            'prenom' => 'fatima-zahra',
+            'nom' => "m'barek élodie",
             'tel' => '+212 6 12 34 56 78',
-            'apogee' => '22000124',
-            'niveau' => 'Bac+3',
-            'password' => 'motdepasse1',
-            'password_confirmation' => 'motdepasse1',
-        ])->assertCreated();
+            'current_password' => 'password',
+        ])->assertOk()
+            ->assertJsonPath('data.prenom', 'Fatima-Zahra')
+            ->assertJsonPath('data.nom', "M'Barek Élodie");
     }
 
     public function test_masked_email_format_hides_local_part(): void
@@ -172,8 +176,8 @@ class SecurityTest extends TestCase
         $this->postJson('/api/reset-password', [
             'email' => $user->email,
             'token' => $token,
-            'password' => 'nouveau123',
-            'password_confirmation' => 'nouveau123',
+            'password' => 'Nouveau!2026',
+            'password_confirmation' => 'Nouveau!2026',
         ])->assertOk();
 
         $this->app['auth']->forgetGuards();

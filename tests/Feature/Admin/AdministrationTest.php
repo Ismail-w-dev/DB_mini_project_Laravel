@@ -5,9 +5,11 @@ namespace Tests\Feature\Admin;
 use App\Enums\SanctionCapability;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
+use App\Support\AnneeUniversitaire;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
@@ -381,5 +383,132 @@ class AdministrationTest extends TestCase
         $this->actingAs($this->admin)
             ->putJson('/api/account/profile', [])
             ->assertStatus(422);
+    }
+
+    public function test_admin_can_update_student_niveau_and_is_blocked_for_active_bureau_members(): void
+    {
+        DB::table('etudiant')->insert([
+            'id_utilisateur' => $this->student->id_utilisateur,
+            'apogee' => '21123456',
+            'niveau' => 'BDCC1',
+        ]);
+
+        // Non-admin cannot change student niveau.
+        $this->actingAs($this->student)
+            ->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'BDCC2'])
+            ->assertForbidden();
+
+        // Excluded or invalid level rejected.
+        $this->actingAs($this->admin)
+            ->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'Doctorat'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('niveau');
+
+        // Valid promotion succeeds and logs an audit entry.
+        $this->actingAs($this->admin)
+            ->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'BDCC2'])
+            ->assertOk()
+            ->assertJsonPath('niveau', 'BDCC2');
+        $this->assertDatabaseHas('etudiant', ['id_utilisateur' => $this->student->id_utilisateur, 'niveau' => 'BDCC2']);
+        $this->assertDatabaseHas('admin_audit_logs', ['action' => 'user.niveau_updated', 'target_id' => $this->student->id_utilisateur]);
+
+        // Moving an active club bureau member to final year is blocked until removed from the bureau.
+        Schema::create('club', function (Blueprint $table) {
+            $table->id('id_club');
+            $table->string('nom');
+        });
+        Schema::create('bureau', function (Blueprint $table) {
+            $table->id('id_bureau');
+            $table->unsignedBigInteger('id_club');
+            $table->string('statut_mandat');
+            $table->string('date_debut_mandat');
+            $table->string('date_fin_mandat')->nullable();
+        });
+        Schema::create('appartenir', function (Blueprint $table) {
+            $table->uuid('id_utilisateur');
+            $table->unsignedBigInteger('id_bureau');
+            $table->string('fonction');
+        });
+        $clubId = DB::table('club')->insertGetId(['nom' => 'Club Info'], 'id_club');
+        $bureauId = DB::table('bureau')->insertGetId([
+            'id_club' => $clubId,
+            'statut_mandat' => 'actif',
+            'date_debut_mandat' => AnneeUniversitaire::current()->start(),
+        ], 'id_bureau');
+        DB::table('appartenir')->insert([
+            'id_utilisateur' => $this->student->id_utilisateur,
+            'id_bureau' => $bureauId,
+            'fonction' => 'Président',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'BDCC3'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('niveau');
+    }
+
+    public function test_admin_official_message_supports_attachments_with_idor_protection(): void
+    {
+        $outsider = User::factory()->create(['email' => 'outsider.student-etu@etu.univh2c.ma', 'role' => User::ROLE_ETUDIANT]);
+        $pngBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+        $png = UploadedFile::fake()->createWithContent('affiche.png', $pngBytes);
+        $pdf = UploadedFile::fake()->createWithContent('note.pdf', "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
+
+        $this->actingAs($this->admin)->post('/api/admin/messages', [
+            'audience_type' => 'user',
+            'audience_target' => $this->student->id_utilisateur,
+            'sender_name' => 'Direction ENSET',
+            'category' => 'officiel',
+            'subject' => 'Note importante avec pièces jointes',
+            'body' => 'Veuillez consulter les fichiers joints.',
+            'attachments' => [$png, $pdf],
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        Notification::assertSentTo($this->student, AdminCommunicationMail::class, function (AdminCommunicationMail $mail) {
+            return count($mail->toMail($this->student)->rawAttachments) === 2;
+        });
+
+        $inbox = $this->actingAs($this->student)->getJson('/api/messages')->assertOk();
+        $attachments = $inbox->json('data.0.attachments');
+        $this->assertCount(2, $attachments);
+
+        $imageUrl = $attachments[0]['preview_url'];
+        $pdfUrl = $attachments[1]['url'];
+
+        // Recipient can preview image inline and download PDF.
+        $this->actingAs($this->student)->get($imageUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs($this->student)->get($pdfUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        // Another student cannot access the recipient's attachments (IDOR protection).
+        $this->actingAs($outsider)->get($imageUrl)->assertNotFound();
+        $this->actingAs($outsider)->get($pdfUrl)->assertNotFound();
+
+        // SVG and spoofed files are rejected.
+        $svg = UploadedFile::fake()->createWithContent('evil.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+        $fakePng = UploadedFile::fake()->createWithContent('fake.png', '<script>alert(1)</script>');
+        $this->actingAs($this->admin)->post('/api/admin/messages', [
+            'audience_type' => 'user',
+            'audience_target' => $this->student->id_utilisateur,
+            'sender_name' => 'Direction ENSET',
+            'category' => 'officiel',
+            'subject' => 'Test rejet',
+            'body' => 'Corps valide du message.',
+            'attachments' => [$svg],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        $this->actingAs($this->admin)->post('/api/admin/messages', [
+            'audience_type' => 'user',
+            'audience_target' => $this->student->id_utilisateur,
+            'sender_name' => 'Direction ENSET',
+            'category' => 'officiel',
+            'subject' => 'Test rejet',
+            'body' => 'Corps valide du message.',
+            'attachments' => [$fakePng],
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
     }
 }

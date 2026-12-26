@@ -26,7 +26,10 @@ export default function ResetPassword() {
 
   const { values, field, handleSubmit, formError, pending } = useForm({
     initial: { password: '', password_confirmation: '' },
-    rules: { password: newPassword, password_confirmation: samePassword },
+    rules: {
+      password: (value, all) => newPassword(value, { ...all, email }),
+      password_confirmation: samePassword,
+    },
     onSubmit: async (form) => {
       const { message } = await api.post('/reset-password', { ...form, token, email })
       // Resetting the password invalidates existing sessions; send user to login with confirmation.

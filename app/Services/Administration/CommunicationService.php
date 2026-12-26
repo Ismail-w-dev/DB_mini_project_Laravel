@@ -3,6 +3,7 @@
 namespace App\Services\Administration;
 
 use App\Models\AdminMessage;
+use App\Models\AdminMessageAttachment;
 use App\Models\AdminMessageRecipient;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
@@ -23,6 +24,7 @@ class CommunicationService
     use Localizable;
 
     /**
+     * @param  list<array{original_name: string, mime_type: string, size: int, is_image: bool, content: string}>  $attachments
      * @return array{message: AdminMessage, recipients: Collection<int, User>}
      */
     public function send(
@@ -33,6 +35,7 @@ class CommunicationService
         string $category,
         string $subject,
         string $body,
+        array $attachments = [],
     ): array {
         [$recipients, $audienceLabel] = $this->resolveAudience($audienceType, $audienceTarget);
 
@@ -52,6 +55,7 @@ class CommunicationService
             subject: $subject,
             body: $body,
             recipients: $recipients,
+            attachments: $attachments,
         );
     }
 
@@ -97,6 +101,7 @@ class CommunicationService
 
     /**
      * @param  Collection<int, User>  $recipients
+     * @param  list<array{original_name: string, mime_type: string, size: int, is_image: bool, content: string}>  $attachments
      * @return array{message: AdminMessage, recipients: Collection<int, User>}
      */
     private function dispatchCoupled(
@@ -109,11 +114,12 @@ class CommunicationService
         string $subject,
         string $body,
         Collection $recipients,
+        array $attachments = [],
     ): array {
         $now = now();
 
         $message = DB::transaction(function () use (
-            $sender, $senderName, $audienceType, $audienceTarget, $audienceLabel, $category, $subject, $body, $recipients, $now
+            $sender, $senderName, $audienceType, $audienceTarget, $audienceLabel, $category, $subject, $body, $recipients, $attachments, $now
         ) {
             $message = AdminMessage::create([
                 'sender_id' => $sender->id_utilisateur,
@@ -127,6 +133,14 @@ class CommunicationService
                 'recipients_count' => $recipients->count(),
                 'emailed_at' => $now,
             ]);
+
+            foreach ($attachments as $item) {
+                AdminMessageAttachment::create([
+                    'message_id' => $message->id,
+                    ...$item,
+                    'created_at' => $now,
+                ]);
+            }
 
             $rows = $recipients->map(fn (User $recipient) => [
                 'message_id' => $message->id,
@@ -145,7 +159,7 @@ class CommunicationService
         });
 
         // Automatically pair every in-app message with an institutional email (deferred so SMTP cannot block the UI).
-        defer(function () use ($recipients, $senderName, $category, $subject, $body) {
+        defer(function () use ($recipients, $senderName, $category, $subject, $body, $attachments) {
             foreach ($recipients as $recipient) {
                 if (User::isDemoEmail($recipient->email)) {
                     continue;
@@ -156,6 +170,7 @@ class CommunicationService
                     category: $category,
                     subject: $subject,
                     body: $body,
+                    attachments: $attachments,
                 ));
             }
         });

@@ -6,7 +6,7 @@ import { t } from '../lib/i18n.js'
 
 const CATEGORIES = ['Scientifique', 'Culturel', 'Sportif', 'Social', 'Artistique', 'Entrepreneuriat']
 
-/** Create or edit a club. Staff also pick the sponsor when creating; a sponsor who creates a club becomes its sponsor. */
+/** Create or edit a club. Only Administration creates clubs and assigns their sponsor. */
 export default function ClubForm({ club, sponsors, onClose, onSaved }) {
   const editing = Boolean(club)
   const [values, setValues] = useState({
@@ -52,7 +52,7 @@ export default function ClubForm({ club, sponsors, onClose, onSaved }) {
   return (
     <Modal
       title={editing ? t('Modifier le club') : t('Créer un club')}
-      description={editing ? undefined : t('Un club n’a pas de compte : il est géré depuis les comptes de sa marraine ou de son parrain et de ses membres.')}
+      description={editing ? undefined : t('Seule l’administration crée les clubs et affecte leur marraine ou parrain ainsi que les rôles du bureau.')}
       onClose={onClose}
     >
       <form className="modal-form" onSubmit={submit} noValidate>
