@@ -100,13 +100,18 @@ function waitTime(response) {
 
 async function request(method, path, body) {
   const canRetry = method === 'GET' || (method === 'POST' && RETRYABLE_POST_ENDPOINTS.has(path))
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData
 
   const attempt = () => {
     const headers = { Accept: 'application/json', 'X-Locale': getLocale() }
-    if (body) headers['Content-Type'] = 'application/json'
+    if (body && !isFormData) headers['Content-Type'] = 'application/json'
     const token = readXsrfToken()
     if (method !== 'GET' && token) headers['X-XSRF-TOKEN'] = token
-    return send(`/api${path}`, { method, headers, body: body && JSON.stringify(body) }, { retry: canRetry })
+    return send(
+      `/api${path}`,
+      { method, headers, body: isFormData ? body : (body && JSON.stringify(body)) },
+      { retry: canRetry },
+    )
   }
 
   if (method !== 'GET' && !readXsrfToken()) await refreshCsrfCookie()
@@ -136,6 +141,8 @@ async function request(method, path, body) {
     }
   } else if (response.status === 409) {
     message = data?.message ?? t('Les données ont changé. Actualisez la page.')
+  } else if (response.status === 413) {
+    message = t('Les fichiers dépassent la taille maximale autorisée.')
   } else if (response.status === 429) {
     message = Object.values(errors)[0] ?? t('Trop de demandes. Réessayez dans {duree}.', { duree: waitTime(response) })
   } else if (response.status === 422) {

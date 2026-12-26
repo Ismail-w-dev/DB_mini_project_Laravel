@@ -41,7 +41,13 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         Route::get('/', [ActiviteController::class, 'index'])->middleware('throttle:120,1,activites-read');
         Route::get('/{id}/participants', [ParticipationController::class, 'index'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
         Route::get('/{id}/compte-rendu', [CompteRenduController::class, 'show'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
-        Route::get('/{id}/compte-rendu/candidats', [CompteRenduController::class, 'candidates'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
+        Route::get('/{id}/compte-rendu/fichiers/{kind}', [CompteRenduController::class, 'download'])
+            ->whereNumber('id')
+            ->whereIn('kind', ['pdf', 'excel'])
+            ->middleware('throttle:60,1,activites-read');
+        Route::post('/{id}/compte-rendu', [CompteRenduController::class, 'store'])
+            ->whereNumber('id')
+            ->middleware(['throttle:30,1,activites-write', 'throttle:compte-rendu-upload']);
         Route::middleware('throttle:30,1,activites-write')->group(function () {
             Route::post('/', [ActiviteController::class, 'store']);
             Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
@@ -53,7 +59,6 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/{id}/inscription', [ParticipationController::class, 'inscrire'])->whereNumber('id');
             Route::delete('/{id}/inscription', [ParticipationController::class, 'desinscrire'])->whereNumber('id');
             Route::put('/{id}/presences', [ParticipationController::class, 'pointer'])->whereNumber('id');
-            Route::post('/{id}/compte-rendu', [CompteRenduController::class, 'store'])->whereNumber('id');
         });
     });
 

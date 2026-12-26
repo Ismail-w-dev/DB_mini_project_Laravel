@@ -189,7 +189,7 @@ class ActiviteController extends Controller
         $reportsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [] && DbSchema::hasTable('activity_reports'))
             ? DB::table('activity_reports')
                 ->whereIn('id_activite', $activityIds)
-                ->get(['id_activite', 'present_count', 'submitted_at'])
+                ->get(['id_activite', 'pdf_name', 'excel_name', 'submitted_at'])
                 ->keyBy(fn ($r) => (int) $r->id_activite)
                 ->all()
             : [];
@@ -255,7 +255,8 @@ class ActiviteController extends Controller
                 $item['refus_definitif'] = $row->statut === StatutActivite::Refusee->value && $nbRefus >= self::MAX_REFUS;
                 $item['resoumissions_restantes'] = max(0, self::MAX_REFUS - $nbRefus);
                 $item['compte_rendu'] = $report ? [
-                    'present_count' => (int) $report->present_count,
+                    'pdf_name' => $report->pdf_name,
+                    'excel_name' => $report->excel_name,
                     'submitted_at' => $report->submitted_at,
                 ] : null;
                 $item['compte_rendu_attendu'] = $terminee && $report === null && $row->statut !== StatutActivite::Archivee->value;

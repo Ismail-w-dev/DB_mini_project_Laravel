@@ -253,5 +253,18 @@
     "Résultats et points forts :": "النتائج ونقاط القوة:",
     "Difficultés et recommandations :": "الصعوبات والتوصيات:",
     "Étudiants présents (:count) :": "الطلبة الحاضرون (:count):",
-    "Aucun étudiant présent déclaré.": "لم يُصرح بأي طالب حاضر."
+    "Aucun étudiant présent déclaré.": "لم يُصرح بأي طالب حاضر.",
+    "Le compte rendu doit être un fichier PDF valide (2 Mo maximum).": "يجب أن يكون التقرير ملف PDF صالحًا (الحد الأقصى 2 ميغابايت).",
+    "Le fichier PDF du compte rendu ne doit pas dépasser 2 Mo.": "يجب ألا يتجاوز ملف PDF للتقرير 2 ميغابايت.",
+    "La liste des présents doit être un fichier Excel valide (.xlsx, .xls ou .csv, 1 Mo maximum).": "يجب أن تكون لائحة الحضور ملف Excel صالحًا (.xlsx أو .xls أو .csv، الحد الأقصى 1 ميغابايت).",
+    "Le fichier Excel de présence ne doit pas dépasser 1 Mo.": "يجب ألا يتجاوز ملف Excel للحضور 1 ميغابايت.",
+    "Joignez le compte rendu au format PDF (2 Mo maximum).": "أرفق التقرير بصيغة PDF (الحد الأقصى 2 ميغابايت).",
+    "Joignez la liste des présents au format Excel (.xlsx, .xls ou .csv, 1 Mo maximum).": "أرفق لائحة الحضور بصيغة Excel (.xlsx أو .xls أو .csv، الحد الأقصى 1 ميغابايت).",
+    "Compte rendu (PDF) et liste des présents (Excel) envoyés à l’administration.": "تم إرسال التقرير (PDF) ولائحة الحضور (Excel) إلى الإدارة.",
+    "Fichier introuvable.": "الملف غير موجود.",
+    "Impossible de lire le fichier.": "تعذرت قراءة الملف.",
+    "Compte rendu (PDF) : :fichier": "التقرير (PDF): :fichier",
+    "Liste des présents (Excel) : :fichier": "لائحة الحضور (Excel): :fichier",
+    "Remarque :": "ملاحظة:",
+    "Consultez et téléchargez les fichiers dans l’onglet Comptes rendus du centre d’administration.": "يمكنك الاطلاع على الملفات وتحميلها من تبويب التقارير في مركز الإدارة."
 }

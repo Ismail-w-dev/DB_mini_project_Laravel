@@ -33,6 +33,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureLostConnectionDetection();
         $this->limitEmails();
+        $this->limitUploads();
 
         VerifyEmail::toMailUsing(function (User $user) {
             $minutes = config('auth.verification.expire');
@@ -122,6 +123,21 @@ class AppServiceProvider extends ServiceProvider
             return [
                 Limit::perMinute(2)->by('minute|'.$id)->after($sent),
                 Limit::perHour(6)->by('hour|'.$id)->after($sent),
+            ];
+        });
+    }
+
+    /**
+     * Protect database storage and serverless body limits on activity report file uploads.
+     */
+    private function limitUploads(): void
+    {
+        RateLimiter::for('compte-rendu-upload', function (Request $request) {
+            $id = (string) ($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+            return [
+                Limit::perMinute(2)->by('minute|'.$id),
+                Limit::perHour(10)->by('hour|'.$id),
             ];
         });
     }

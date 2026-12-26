@@ -251,5 +251,18 @@
     "Résultats et points forts :": "Outcomes and highlights:",
     "Difficultés et recommandations :": "Issues and recommendations:",
     "Étudiants présents (:count) :": "Present students (:count):",
-    "Aucun étudiant présent déclaré.": "No present students reported."
+    "Aucun étudiant présent déclaré.": "No present students reported.",
+    "Le compte rendu doit être un fichier PDF valide (2 Mo maximum).": "The activity report must be a valid PDF file (2 MB maximum).",
+    "Le fichier PDF du compte rendu ne doit pas dépasser 2 Mo.": "The activity report PDF file must not exceed 2 MB.",
+    "La liste des présents doit être un fichier Excel valide (.xlsx, .xls ou .csv, 1 Mo maximum).": "The attendance list must be a valid Excel file (.xlsx, .xls, or .csv, 1 MB maximum).",
+    "Le fichier Excel de présence ne doit pas dépasser 1 Mo.": "The Excel attendance file must not exceed 1 MB.",
+    "Joignez le compte rendu au format PDF (2 Mo maximum).": "Attach the activity report in PDF format (2 MB maximum).",
+    "Joignez la liste des présents au format Excel (.xlsx, .xls ou .csv, 1 Mo maximum).": "Attach the attendance list in Excel format (.xlsx, .xls, or .csv, 1 MB maximum).",
+    "Compte rendu (PDF) et liste des présents (Excel) envoyés à l’administration.": "Activity report (PDF) and attendance list (Excel) sent to the administration.",
+    "Fichier introuvable.": "File not found.",
+    "Impossible de lire le fichier.": "Unable to read the file.",
+    "Compte rendu (PDF) : :fichier": "Activity report (PDF): :fichier",
+    "Liste des présents (Excel) : :fichier": "Attendance list (Excel): :fichier",
+    "Remarque :": "Note:",
+    "Consultez et téléchargez les fichiers dans l’onglet Comptes rendus du centre d’administration.": "View and download the files in the Activity reports tab of the Administration center."
 }

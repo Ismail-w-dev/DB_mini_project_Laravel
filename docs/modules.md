@@ -69,6 +69,12 @@ Page `/chat` accessible à tous les comptes confirmés :
 - **Anonymat de l’Administration :** les comptes individuels de l’administration n’apparaissent jamais par leur nom ; un seul contact institutionnel **« Administration »** est proposé, et les réponses envoyées par l’administration s’affichent toujours sous le nom « Administration ».
 - **Présidents de club ↔ Marraines / Parrains :** un président de club ne peut contacter que la marraine ou le parrain de son propre club (les autres étudiants ne peuvent contacter aucun parrain), et symétriquement une marraine ou un parrain ne peut contacter côté étudiants que les présidents actifs des clubs qu’il parraine.
 
-## Compte rendu et liste des présents (`activity_reports`)
+## Compte rendu (PDF) et liste des présents (Excel) (`activity_reports`)
 
-Une fois l’activité terminée (`realisee`, ou `validee` après sa date/heure de fin), une interface dédiée dans le workflow des activités (**Envoyer le compte rendu**) permet au président du club organisateur de rédiger le bilan (déroulement, résultats, difficultés, coût réel) et d’arrêter la liste des étudiants présents (pré-remplie depuis `participer`, avec recherche pour ajouter des présents non pré-inscrits). L’envoi synchronise `participer`, enregistre un instantané dans `activity_reports`, trace l’action dans le journal d’audit et transmet automatiquement le compte rendu complet à l’Administration (messagerie officielle et onglet **Comptes rendus** du centre d’administration).
+Une fois l’activité terminée (`realisee`, ou `validee` après sa date/heure de fin), une interface dédiée dans le workflow des activités (**Envoyer le compte rendu**) permet au président du club organisateur de téléverser deux fichiers obligatoires lors du premier envoi :
+
+- **Compte rendu (`compte_rendu_pdf`) :** format `.pdf` uniquement, **2 Mo maximum**, signature `%PDF-` vérifiée.
+- **Liste des présents (`presence_excel`) :** format `.xlsx`, `.xls` ou `.csv`, **1 Mo maximum**, contenu vérifié (archive ZIP contenant `[Content_Types].xml` et `xl/` pour `.xlsx`, signature OLE2 pour `.xls`, UTF-8 sans octet nul pour `.csv`).
+- **Limitation de débit (`compte-rendu-upload`) :** 2 envois par minute et 10 par heure par utilisateur (charge combinée plafonnée à 3 Mo, sous la limite de 4,5 Mo de Vercel).
+
+Les fichiers sont encodés en base64 dans PostgreSQL (`activity_reports`), jamais sélectionnés dans les listes, et téléchargeables uniquement via `GET /api/activites/{id}/compte-rendu/fichiers/{pdf|excel}` par les personnes autorisées. L’envoi trace l’action dans le journal d’audit et notifie l’Administration (messagerie officielle et onglet **Comptes rendus** du centre d’administration).

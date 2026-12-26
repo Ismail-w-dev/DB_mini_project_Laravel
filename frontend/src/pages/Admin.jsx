@@ -4,6 +4,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  Download,
+  FileSpreadsheet,
+  FileText,
   KeyRound,
   Mail,
   Megaphone,
@@ -20,7 +23,7 @@ import Alert from '../components/Alert.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDate, formatDateTime, formatMoney } from '../lib/format.js'
+import { formatDate, formatDateTime, formatFileSize, formatMoney } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 
@@ -724,9 +727,13 @@ export default function Admin() {
                               {rep.organisateur}
                               {rep.date_activite ? ` · ${formatDate(rep.date_activite)}` : ''}
                               {rep.submitted_by ? ` · ${t('Par')} ${rep.submitted_by}` : ''}
-                              {` · ${tn(rep.present_count, '{count} présent', '{count} présents')}`}
                             </p>
-                            <p className="item-comment">{rep.summary.slice(0, 160)}{rep.summary.length > 160 ? '…' : ''}</p>
+                            <p className="item-comment">
+                              <bdi>{rep.pdf_name}</bdi> ({formatFileSize(rep.pdf_size)}) · <bdi>{rep.excel_name}</bdi> ({formatFileSize(rep.excel_size)})
+                            </p>
+                            {rep.notes && (
+                              <p className="item-comment">{rep.notes.slice(0, 140)}{rep.notes.length > 140 ? '…' : ''}</p>
+                            )}
                           </div>
                           <button type="button" className="button button-outline button-sm" onClick={() => setSelectedReport(rep)}>
                             {t('Consulter')}
@@ -758,38 +765,40 @@ export default function Admin() {
               {selectedReport.actual_cost != null && <small>{t('Coût réel')} : {formatMoney(selectedReport.actual_cost)}</small>}
             </div>
             <section className="cr-block">
-              <h3>{t('Déroulement et bilan')}</h3>
-              <p dir="auto" className="cr-text">{selectedReport.summary}</p>
+              <h3>{t('Fichiers transmis')}</h3>
+              <ul className="cr-file-list">
+                <li className="cr-file-card">
+                  <div className="cr-file-meta">
+                    <FileText size={20} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Compte rendu (PDF)')}</strong>
+                      <small><bdi>{selectedReport.pdf_name}</bdi> · {formatFileSize(selectedReport.pdf_size)}</small>
+                    </div>
+                  </div>
+                  <a href={selectedReport.pdf_url} download className="button button-outline button-sm">
+                    <Download size={15} aria-hidden="true" />{' '}{t('Télécharger le PDF')}
+                  </a>
+                </li>
+                <li className="cr-file-card">
+                  <div className="cr-file-meta">
+                    <FileSpreadsheet size={20} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Liste des présents (Excel)')}</strong>
+                      <small><bdi>{selectedReport.excel_name}</bdi> · {formatFileSize(selectedReport.excel_size)}</small>
+                    </div>
+                  </div>
+                  <a href={selectedReport.excel_url} download className="button button-outline button-sm">
+                    <Download size={15} aria-hidden="true" />{' '}{t('Télécharger Excel')}
+                  </a>
+                </li>
+              </ul>
             </section>
-            {selectedReport.outcomes && (
+            {selectedReport.notes && (
               <section className="cr-block">
-                <h3>{t('Résultats et points forts')}</h3>
-                <p dir="auto" className="cr-text">{selectedReport.outcomes}</p>
+                <h3>{t('Remarque complémentaire')}</h3>
+                <p dir="auto" className="cr-text">{selectedReport.notes}</p>
               </section>
             )}
-            {selectedReport.issues && (
-              <section className="cr-block">
-                <h3>{t('Difficultés et recommandations')}</h3>
-                <p dir="auto" className="cr-text">{selectedReport.issues}</p>
-              </section>
-            )}
-            <section className="cr-block">
-              <h3>{t('Liste des étudiants présents')} ({selectedReport.present_count})</h3>
-              {selectedReport.present_students.length === 0 ? (
-                <p className="chart-empty">{t('Aucun étudiant présent déclaré.')}</p>
-              ) : (
-                <ul className="club-rows participants">
-                  {selectedReport.present_students.map((student) => (
-                    <li key={student.id}>
-                      <span>
-                        <strong>{student.prenom} {student.nom}</strong>
-                        <small>{[student.apogee, student.niveau].filter(Boolean).join(' · ')}</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
           </div>
         </Modal>
       )}

@@ -325,7 +325,7 @@ export default function Activites() {
                     <span>
                       {t('Compte rendu envoyé à l’administration')}
                       {a.compte_rendu.submitted_at ? ` · ${formatDateTime(a.compte_rendu.submitted_at)}` : ''}
-                      {` · ${tn(a.compte_rendu.present_count, '{count} présent', '{count} présents')}`}
+                      {' · PDF & Excel'}
                     </span>
                   </p>
                 )}

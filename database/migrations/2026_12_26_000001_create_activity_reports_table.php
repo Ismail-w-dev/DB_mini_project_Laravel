@@ -13,12 +13,15 @@ return new class extends Migration
                 $table->id();
                 $table->unsignedBigInteger('id_activite')->unique();
                 $table->foreignUuid('submitted_by')->constrained('users', 'id_utilisateur')->cascadeOnDelete();
-                $table->text('summary');
-                $table->text('outcomes')->nullable();
-                $table->text('issues')->nullable();
+                $table->text('notes')->nullable();
                 $table->decimal('actual_cost', 12, 2)->nullable();
-                $table->json('present_students');
-                $table->unsignedInteger('present_count')->default(0);
+                $table->string('pdf_name', 180);
+                $table->unsignedInteger('pdf_size');
+                $table->text('pdf_content');
+                $table->string('excel_name', 180);
+                $table->string('excel_mime', 120);
+                $table->unsignedInteger('excel_size');
+                $table->text('excel_content');
                 $table->timestamp('submitted_at');
                 $table->timestamps();
 

@@ -10,13 +10,21 @@ class ActivityReport extends Model
     protected $fillable = [
         'id_activite',
         'submitted_by',
-        'summary',
-        'outcomes',
-        'issues',
+        'notes',
         'actual_cost',
-        'present_students',
-        'present_count',
+        'pdf_name',
+        'pdf_size',
+        'pdf_content',
+        'excel_name',
+        'excel_mime',
+        'excel_size',
+        'excel_content',
         'submitted_at',
+    ];
+
+    protected $hidden = [
+        'pdf_content',
+        'excel_content',
     ];
 
     /**
@@ -27,8 +35,8 @@ class ActivityReport extends Model
         return [
             'id_activite' => 'integer',
             'actual_cost' => 'float',
-            'present_students' => 'array',
-            'present_count' => 'integer',
+            'pdf_size' => 'integer',
+            'excel_size' => 'integer',
             'submitted_at' => 'datetime',
         ];
     }
