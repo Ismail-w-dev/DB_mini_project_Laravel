@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\StudentRoster;
 use App\Models\User;
+use App\Support\DbSchema;
 use App\Support\Niveaux;
 use App\Support\StudentIdentity;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -25,9 +28,6 @@ class RegisterRequest extends FormRequest
         if (is_string($this->email)) {
             $merged['email'] = Str::lower(trim($this->email));
         }
-        if (is_string($this->apogee)) {
-            $merged['apogee'] = trim($this->apogee);
-        }
         if (is_string($this->tel)) {
             $merged['tel'] = trim($this->tel);
         }
@@ -42,7 +42,7 @@ class RegisterRequest extends FormRequest
      *
      * @return array<int, mixed>
      */
-    public static function emailRules(?User $ignore = null): array
+    public static function emailRules(?User $ignore = null, bool $requireRoster = false): array
     {
         $isStudent = $ignore === null || $ignore->role === User::ROLE_ETUDIANT;
 
@@ -69,6 +69,42 @@ class RegisterRequest extends FormRequest
                         $fail(__('Cette adresse e-mail ne permet pas de générer un nom et un prénom professionnels valides.'));
                     }
                 },
+                ...($requireRoster ? [
+                    static function (string $attribute, mixed $value, Closure $fail) use ($ignore): void {
+                        if (! is_string($value)) {
+                            return;
+                        }
+
+                        if (! DbSchema::hasTable('student_roster')) {
+                            $fail(__('La liste officielle de la scolarité n’est pas encore activée. Contactez l’administration.'));
+
+                            return;
+                        }
+
+                        $roster = StudentRoster::findByEmail($value);
+                        if ($roster === null) {
+                            $fail(__('Cette adresse e-mail ne figure pas sur la liste officielle des étudiants inscrits à l’ENSET Mohammedia. Contactez l’administration si vous pensez qu’il s’agit d’une erreur.'));
+
+                            return;
+                        }
+
+                        if (! in_array($roster->niveau, Niveaux::ALL, true)) {
+                            $fail(__('Le niveau associé à cette adresse dans la liste de la scolarité n’est pas valide.'));
+
+                            return;
+                        }
+
+                        if (
+                            DbSchema::hasTable('etudiant')
+                            && DB::table('etudiant')
+                                ->where('apogee', $roster->apogee)
+                                ->when($ignore !== null, static fn ($query) => $query->where('id_utilisateur', '!=', $ignore->id_utilisateur))
+                                ->exists()
+                        ) {
+                            $fail(__('validation.custom.apogee.unique'));
+                        }
+                    },
+                ] : []),
             ] : []),
             Rule::unique('users', 'email')->ignore($ignore),
         ];
@@ -163,17 +199,32 @@ class RegisterRequest extends FormRequest
     }
 
     /**
+     * Returns the official Scolarité roster record matched by the validated student email.
+     */
+    public function rosterEntry(): StudentRoster
+    {
+        $roster = StudentRoster::findByEmail((string) $this->validated('email'));
+        if ($roster === null) {
+            abort(422, __('Cette adresse e-mail ne figure pas sur la liste officielle des étudiants inscrits à l’ENSET Mohammedia. Contactez l’administration si vous pensez qu’il s’agit d’une erreur.'));
+        }
+
+        return $roster;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
-        $email = is_string($this->input('email')) ? $this->input('email') : '';
-        $apogee = is_string($this->input('apogee')) ? $this->input('apogee') : '';
+        $email = is_string($this->input('email')) ? Str::lower(trim($this->input('email'))) : '';
         $derived = StudentIdentity::deriveNamesFromEmail($email);
+        $roster = ($email !== '' && DbSchema::hasTable('student_roster'))
+            ? StudentRoster::findByEmail($email)
+            : null;
 
         $forbidden = StudentIdentity::emailTokens($email);
-        if ($apogee !== '') {
-            $forbidden[] = $apogee;
+        if ($roster !== null && $roster->apogee !== '') {
+            $forbidden[] = $roster->apogee;
         }
         if ($derived !== null) {
             $forbidden[] = $derived['prenom'];
@@ -181,7 +232,7 @@ class RegisterRequest extends FormRequest
         }
 
         return [
-            'email' => self::emailRules(),
+            'email' => self::emailRules(requireRoster: true),
             'tel' => [
                 'nullable',
                 'string',
@@ -195,21 +246,6 @@ class RegisterRequest extends FormRequest
                     }
                 },
             ],
-            'apogee' => [
-                'bail',
-                'required',
-                'string',
-                static function (string $attribute, mixed $value, Closure $fail): void {
-                    if (! is_string($value)) {
-                        return;
-                    }
-                    if (($error = StudentIdentity::validateApogee($value)) !== null) {
-                        $fail($error);
-                    }
-                },
-                'unique:etudiant,apogee',
-            ],
-            'niveau' => ['required', 'string', Rule::in(Niveaux::ALL)],
             'password' => self::passwordRules($forbidden),
         ];
     }

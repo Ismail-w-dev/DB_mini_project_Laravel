@@ -24,8 +24,9 @@ class AuthController extends Controller
         $this->ensureSession($request);
 
         $names = $request->derivedNames();
+        $roster = $request->rosterEntry();
 
-        $user = DB::transaction(function () use ($request, $names) {
+        $user = DB::transaction(function () use ($request, $names, $roster) {
             $user = new User([
                 'prenom' => $names['prenom'],
                 'nom' => $names['nom'],
@@ -33,7 +34,10 @@ class AuthController extends Controller
             ]);
             $user->role = User::ROLE_ETUDIANT;
             $user->save();
-            $etudiant = $user->etudiant()->create($request->safe(['apogee', 'niveau']));
+            $etudiant = $user->etudiant()->create([
+                'apogee' => $roster->apogee,
+                'niveau' => $roster->niveau,
+            ]);
             $user->setRelation('etudiant', $etudiant);
 
             return $user;

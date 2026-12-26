@@ -445,6 +445,12 @@ class AdminController extends Controller
 
         DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->update(['niveau' => $newNiveau]);
 
+        if (DbSchema::hasTable('student_roster')) {
+            DB::table('student_roster')
+                ->where('email', Str::lower($target->email))
+                ->update(['niveau' => $newNiveau, 'updated_at' => now()]);
+        }
+
         $this->audit->record(
             actor: $actor,
             action: 'user.niveau_updated',

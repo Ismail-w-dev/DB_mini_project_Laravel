@@ -1,20 +1,17 @@
-import { UserRoundCheck } from 'lucide-react'
+import { ShieldCheck, UserRoundCheck } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
-import { PasswordField, SelectField, TextField } from '../components/Field.jsx'
+import { PasswordField, TextField } from '../components/Field.jsx'
 import PasswordRules from '../components/PasswordRules.jsx'
 import SubmitButton from '../components/SubmitButton.jsx'
 import { useToast } from '../components/useToast.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import {
-  apogee,
   deriveNamesFromEmail,
   newPassword,
-  NIVEAUX_GROUPS,
   phone,
-  required,
   samePassword,
   studentEmail,
 } from '../lib/validation.js'
@@ -28,18 +25,16 @@ export default function Register() {
 
   const { values, field, handleSubmit, formError, pending } = useForm({
     initial: {
-      email: '', apogee: '', niveau: '', tel: '', password: '', password_confirmation: '',
+      email: '', tel: '', password: '', password_confirmation: '',
     },
     rules: {
       email: studentEmail,
-      apogee,
-      niveau: required(t('Choisissez votre niveau.')),
       tel: phone,
       password: newPassword,
       password_confirmation: samePassword,
     },
     onSubmit: async (form) => {
-      await register({ ...form, email: form.email.trim().toLowerCase(), apogee: form.apogee.trim() })
+      await register({ ...form, email: form.email.trim().toLowerCase() })
       notify(t('Bienvenue ! Votre compte étudiant a été créé.'), 'success')
     },
   })
@@ -49,10 +44,14 @@ export default function Register() {
   return (
     <>
       <h1>{t('Créer un compte étudiant')}</h1>
-      <p className="lead">{t('Utilisez votre adresse e-mail institutionnelle et votre numéro Apogée. Votre prénom et votre nom sont générés automatiquement.')}</p>
+      <p className="lead">{t('Inscrivez-vous avec votre adresse e-mail institutionnelle ENSET Mohammedia. Votre nom, prénom, numéro Apogée et niveau sont récupérés automatiquement depuis la liste officielle de la scolarité.')}</p>
 
       <form onSubmit={handleSubmit} noValidate>
         <Alert>{formError}</Alert>
+        <div className="info-banner" role="note">
+          <ShieldCheck size={16} aria-hidden="true" />
+          <span>{t('Seuls les étudiants inscrits sur la liste officielle de la scolarité ENSET Mohammedia peuvent créer un compte.')}</span>
+        </div>
         <TextField
           label={t('Adresse e-mail étudiante')}
           type="email"
@@ -67,10 +66,6 @@ export default function Register() {
             <span>{t('Identité détectée : {prenom} {nom}', { prenom: derived.prenom, nom: derived.nom })}</span>
           </div>
         )}
-        <div className="form-grid">
-          <TextField label={t('Numéro Apogée')} inputMode="numeric" autoComplete="off" maxLength={10} {...field('apogee')} />
-          <SelectField label={t('Niveau')} placeholder={t('Choisir')} groups={NIVEAUX_GROUPS} {...field('niveau')} />
-        </div>
         <TextField
           label={t('Téléphone')}
           optional
