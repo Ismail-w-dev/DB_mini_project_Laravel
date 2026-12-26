@@ -60,3 +60,12 @@ export function formatTimeRange(start, end) {
   if (!start) return ''
   return isoler(end ? `${formatTime(start)} – ${formatTime(end)}` : formatTime(start))
 }
+
+export function formatFileSize(bytes) {
+  const value = Number(bytes ?? 0)
+  if (value < 1024) return isoler(t('{taille} o', { taille: formatNumber(value) }))
+  if (value < 1024 * 1024) {
+    return isoler(t('{taille} Ko', { taille: numberFormat({ maximumFractionDigits: 1 }).format(value / 1024) }))
+  }
+  return isoler(t('{taille} Mo', { taille: numberFormat({ maximumFractionDigits: 2 }).format(value / (1024 * 1024)) }))
+}

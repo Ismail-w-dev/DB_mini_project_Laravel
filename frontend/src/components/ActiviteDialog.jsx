@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../lib/api.js'
 import { t } from '../lib/i18n.js'
 import Alert from './Alert.jsx'
+import CompteRenduDialog from './CompteRenduDialog.jsx'
 import { TextField } from './Field.jsx'
 import Modal from './Modal.jsx'
 import { useToast } from './useToast.js'
@@ -12,6 +13,7 @@ const TITRES = {
   annuler: 'Annuler l’activité',
   participants: 'Participants',
   documents: 'Documents de l’activité',
+  compte_rendu: 'Compte rendu et liste des présents',
 }
 
 const DOCUMENTS = [
@@ -21,7 +23,13 @@ const DOCUMENTS = [
 ]
 
 export default function ActiviteDialog({ mode, activite, onClose, onDone }) {
-  const Contenu = { realiser: Realisation, annuler: Annulation, participants: Participants, documents: Documents }[mode]
+  const Contenu = {
+    realiser: Realisation,
+    annuler: Annulation,
+    participants: Participants,
+    documents: Documents,
+    compte_rendu: CompteRenduDialog,
+  }[mode]
   return (
     <Modal title={t(TITRES[mode])} description={`${activite.nom} · ${activite.club}`} onClose={onClose}>
       <Contenu activite={activite} onDone={onDone} />

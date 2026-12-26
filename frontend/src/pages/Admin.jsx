@@ -2,7 +2,11 @@ import {
   Ban,
   Building2,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
+  Download,
+  FileSpreadsheet,
+  FileText,
   KeyRound,
   Mail,
   Megaphone,
@@ -19,13 +23,14 @@ import Alert from '../components/Alert.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDateTime } from '../lib/format.js'
+import { formatDate, formatDateTime, formatFileSize, formatMoney } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 
 const TABS = [
   { id: 'users', label: 'Utilisateurs & sanctions', icon: Users },
   { id: 'clubs', label: 'Clubs & gouvernance', icon: Building2 },
+  { id: 'reports', label: 'Comptes rendus', icon: ClipboardCheck },
   { id: 'messages', label: 'Messagerie & diffusion', icon: Mail },
   { id: 'audit', label: 'Annonce & journal d’audit', icon: ClipboardList },
 ]
@@ -71,6 +76,7 @@ const ACTION_LABELS = {
   'activite.archivee': 'Activité archivée',
   'activite.annulee': 'Activité annulée',
   'activite.pointage': 'Pointage des présences',
+  'activite.compte_rendu_envoye': 'Compte rendu d’activité envoyé',
   'reservation.demandee': 'Demande de salle',
   'reservation.acceptee': 'Réservation acceptée',
   'reservation.refusee': 'Réservation refusée',
@@ -94,6 +100,8 @@ export default function Admin() {
   // Unfiltered list of every account, for the message composer's recipient picker.
   const [directory, setDirectory] = useState([])
   const [clubs, setClubs] = useState([])
+  const [reports, setReports] = useState([])
+  const [selectedReport, setSelectedReport] = useState(null)
   const [messages, setMessages] = useState([])
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(true)
@@ -140,6 +148,12 @@ export default function Admin() {
     const { data } = await api.get('/admin/clubs')
     setClubs(data)
     loadedRef.current.add('clubs')
+  }, [])
+
+  const refreshReports = useCallback(async () => {
+    const { data } = await api.get('/admin/activity-reports')
+    setReports(data)
+    loadedRef.current.add('reports')
   }, [])
 
   const refreshMessages = useCallback(async () => {
@@ -199,6 +213,9 @@ export default function Admin() {
     if ((activeTab === 'clubs' || activeTab === 'messages') && !loadedRef.current.has('clubs')) {
       tasks.push(refreshClubs())
     }
+    if (activeTab === 'reports' && !loadedRef.current.has('reports')) {
+      tasks.push(refreshReports())
+    }
     if (activeTab === 'messages') {
       if (!loadedRef.current.has('messages')) tasks.push(refreshMessages())
       if (!loadedRef.current.has('directory')) tasks.push(refreshDirectory())
@@ -216,7 +233,7 @@ export default function Admin() {
     return () => {
       ignore = true
     }
-  }, [activeTab, refreshClubs, refreshDirectory, refreshLogs, refreshMessages])
+  }, [activeTab, refreshClubs, refreshDirectory, refreshLogs, refreshMessages, refreshReports])
 
   // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
   useEffect(() => {
@@ -686,10 +703,105 @@ export default function Admin() {
                   </section>
                 </div>
               )}
+
+              {activeTab === 'reports' && (
+                <section className="panel" aria-label={t('Comptes rendus d’activités')}>
+                  <div className="panel-header-row">
+                    <div>
+                      <h2>{t('Comptes rendus reçus ({count})', { count: reports.length })}</h2>
+                      <p className="panel-sub">{t('Bilans et listes des étudiants présents transmis par les présidents de clubs après chaque activité.')}</p>
+                    </div>
+                    <button type="button" className="button button-outline button-sm" onClick={refreshReports}>
+                      {t('Actualiser')}
+                    </button>
+                  </div>
+                  {reports.length === 0 ? (
+                    <p className="chart-empty">{t('Aucun compte rendu transmis pour le moment.')}</p>
+                  ) : (
+                    <ul className="item-list">
+                      {reports.map((rep) => (
+                        <li key={rep.id} className="item-row">
+                          <div>
+                            <strong>{rep.activite_nom}</strong>
+                            <p className="item-meta">
+                              {rep.organisateur}
+                              {rep.date_activite ? ` · ${formatDate(rep.date_activite)}` : ''}
+                              {rep.submitted_by ? ` · ${t('Par')} ${rep.submitted_by}` : ''}
+                            </p>
+                            <p className="item-comment">
+                              <bdi>{rep.pdf_name}</bdi> ({formatFileSize(rep.pdf_size)}) · <bdi>{rep.excel_name}</bdi> ({formatFileSize(rep.excel_size)})
+                            </p>
+                            {rep.notes && (
+                              <p className="item-comment">{rep.notes.slice(0, 140)}{rep.notes.length > 140 ? '…' : ''}</p>
+                            )}
+                          </div>
+                          <button type="button" className="button button-outline button-sm" onClick={() => setSelectedReport(rep)}>
+                            {t('Consulter')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              )}
             </div>
           )}
         </main>
       </div>
+
+      {selectedReport && (
+        <Modal
+          title={selectedReport.activite_nom}
+          description={`${selectedReport.organisateur}${selectedReport.date_activite ? ` · ${formatDate(selectedReport.date_activite)}` : ''}`}
+          onClose={() => setSelectedReport(null)}
+        >
+          <div className="modal-form cr-view">
+            <div className="cr-meta">
+              <span className="badge badge-success">
+                <CheckCircle2 size={14} aria-hidden="true" />{' '}{t('Envoyé à l’administration')}
+              </span>
+              {selectedReport.submitted_at && <small>{formatDateTime(selectedReport.submitted_at)}</small>}
+              {selectedReport.submitted_by && <small>{t('Par')} : {selectedReport.submitted_by}</small>}
+              {selectedReport.actual_cost != null && <small>{t('Coût réel')} : {formatMoney(selectedReport.actual_cost)}</small>}
+            </div>
+            <section className="cr-block">
+              <h3>{t('Fichiers transmis')}</h3>
+              <ul className="cr-file-list">
+                <li className="cr-file-card">
+                  <div className="cr-file-meta">
+                    <FileText size={20} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Compte rendu (PDF)')}</strong>
+                      <small><bdi>{selectedReport.pdf_name}</bdi> · {formatFileSize(selectedReport.pdf_size)}</small>
+                    </div>
+                  </div>
+                  <a href={selectedReport.pdf_url} download className="button button-outline button-sm">
+                    <Download size={15} aria-hidden="true" />{' '}{t('Télécharger le PDF')}
+                  </a>
+                </li>
+                <li className="cr-file-card">
+                  <div className="cr-file-meta">
+                    <FileSpreadsheet size={20} aria-hidden="true" />
+                    <div>
+                      <strong>{t('Liste des présents (Excel)')}</strong>
+                      <small><bdi>{selectedReport.excel_name}</bdi> · {formatFileSize(selectedReport.excel_size)}</small>
+                    </div>
+                  </div>
+                  <a href={selectedReport.excel_url} download className="button button-outline button-sm">
+                    <Download size={15} aria-hidden="true" />{' '}{t('Télécharger Excel')}
+                  </a>
+                </li>
+              </ul>
+            </section>
+            {selectedReport.notes && (
+              <section className="cr-block">
+                <h3>{t('Remarque complémentaire')}</h3>
+                <p dir="auto" className="cr-text">{selectedReport.notes}</p>
+              </section>
+            )}
+          </div>
+        </Modal>
+      )}
 
       {sanctionModal && (
         <SanctionModal

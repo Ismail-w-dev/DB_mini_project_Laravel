@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\SanctionCapability;
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Chat\ChatAccess;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
 use App\Support\NameChangeCooldown;
@@ -71,6 +72,7 @@ class UserResource extends JsonResource
             'pending_email_change' => $pendingEmailChange,
             'active_restrictions' => $restrictions,
             'unread_messages_count' => $this->receivedMessages()->whereNull('read_at')->count(),
+            'unread_chat_count' => app(ChatAccess::class)->unreadConversationsCount($this->resource),
             'created_at' => $this->created_at,
             'etudiant' => $this->role === User::ROLE_ETUDIANT
                 ? $this->etudiant?->only(['apogee', 'niveau'])
