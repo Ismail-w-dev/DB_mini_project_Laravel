@@ -43,25 +43,29 @@ class AuthTest extends TestCase
     private function registration(array $overrides = []): array
     {
         return [
-            'prenom' => 'Salma',
-            'nom' => 'Alaoui',
             'email' => 'Salma.Alaoui-etu@etu.univh2c.ma',
             'tel' => '06 12 34 56 78',
             'apogee' => '20123456',
-            'niveau' => 'Bac+3',
-            'password' => 'motdepasse1',
-            'password_confirmation' => 'motdepasse1',
+            'niveau' => 'BDCC2',
+            'password' => 'Securite!2026',
+            'password_confirmation' => 'Securite!2026',
             ...$overrides,
         ];
     }
 
     public function test_a_student_can_register_and_is_logged_in(): void
     {
-        $this->postJson('/api/register', $this->registration())
+        $this->postJson('/api/register', $this->registration([
+            'prenom' => 'FakeName',
+            'nom' => 'Troll999',
+        ]))
             ->assertCreated()
             ->assertJsonPath('data.email', 'salma.alaoui-etu@etu.univh2c.ma')
+            ->assertJsonPath('data.prenom', 'Salma')
+            ->assertJsonPath('data.nom', 'Alaoui')
             ->assertJsonPath('data.role', 'etudiant')
             ->assertJsonPath('data.etudiant.apogee', '20123456')
+            ->assertJsonPath('data.etudiant.niveau', 'BDCC2')
             ->assertJsonMissingPath('data.password');
 
         $this->assertAuthenticated('web');
@@ -92,8 +96,25 @@ class AuthTest extends TestCase
     public function test_invalid_registration_data_is_rejected(): void
     {
         $this->postJson('/api/register', $this->registration([
-            'apogee' => 'abc', 'niveau' => 'Bac+9', 'tel' => 'x', 'password' => 'court', 'password_confirmation' => 'autre',
+            'apogee' => 'abc', 'niveau' => 'Doctorat', 'tel' => '01 23 45 67 89', 'password' => 'court', 'password_confirmation' => 'autre',
         ]))->assertJsonValidationErrors(['apogee', 'niveau', 'tel', 'password']);
+
+        foreach (['11111111', '12345678', '00012345', '12345'] as $fakeApogee) {
+            $this->postJson('/api/register', $this->registration(['apogee' => $fakeApogee]))
+                ->assertJsonValidationErrors('apogee');
+        }
+
+        foreach (['06 00 00 00 00', '0511111111', '0812345678'] as $fakePhone) {
+            $this->postJson('/api/register', $this->registration(['tel' => $fakePhone]))
+                ->assertJsonValidationErrors('tel');
+        }
+
+        foreach (['motdepasse1', 'MOTDEPASSE1!', 'motdepasse1!', 'Motdepasse!', 'Motdepasse1 ', 'Salma!2026', 'Pass!20123456'] as $weakPassword) {
+            $this->postJson('/api/register', $this->registration([
+                'password' => $weakPassword,
+                'password_confirmation' => $weakPassword,
+            ]))->assertJsonValidationErrors('password');
+        }
     }
 
     public function test_a_user_can_log_in_and_out(): void
@@ -141,10 +162,10 @@ class AuthTest extends TestCase
             return str_starts_with($mail->toMail($user)->actionUrl, 'http://localhost:5173/reinitialiser-mot-de-passe?token=');
         });
 
-        $new = ['email' => $user->email, 'password' => 'nouveau123', 'password_confirmation' => 'nouveau123'];
+        $new = ['email' => $user->email, 'password' => 'Nouveau!2026', 'password_confirmation' => 'Nouveau!2026'];
         $this->postJson('/api/reset-password', [...$new, 'token' => 'faux'])->assertJsonValidationErrors('token');
         $this->postJson('/api/reset-password', [...$new, 'token' => $token])->assertOk();
-        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'nouveau123'])->assertOk();
+        $this->postJson('/api/login', ['email' => $user->email, 'password' => 'Nouveau!2026'])->assertOk();
     }
 
     /**
@@ -199,7 +220,9 @@ class AuthTest extends TestCase
 
         $this->putJson('/api/email', ['email' => 'Salma.Correcte-etu@etu.univh2c.ma'])
             ->assertOk()
-            ->assertJsonPath('data.email', 'salma.correcte-etu@etu.univh2c.ma');
+            ->assertJsonPath('data.email', 'salma.correcte-etu@etu.univh2c.ma')
+            ->assertJsonPath('data.prenom', 'Salma')
+            ->assertJsonPath('data.nom', 'Correcte');
         $this->postJson($oldPath)->assertForbidden();
 
         $user->refresh()->markEmailAsVerified();
@@ -216,13 +239,19 @@ class AuthTest extends TestCase
             'salma.alaoui-etu@univh2c.ma',
             'salma.alaoui-etu@etu.univh2c.ma.example.com',
             'salma.alaoui-etu@etuXunivh2c.ma',
+            '123.456-etu@etu.univh2c.ma',
+            'admin.test-etu@etu.univh2c.ma',
+            'a.alaoui-etu@etu.univh2c.ma',
         ];
 
         foreach ($refused as $email) {
             $this->postJson('/api/register', $this->registration(['email' => $email]))->assertJsonValidationErrors('email');
         }
 
-        $this->postJson('/api/register', $this->registration(['email' => 'Salma.El-Alaoui2-etu@etu.univh2c.ma']))->assertCreated();
+        $this->postJson('/api/register', $this->registration(['email' => 'Salma.El-Alaoui2-etu@etu.univh2c.ma']))
+            ->assertCreated()
+            ->assertJsonPath('data.prenom', 'Salma')
+            ->assertJsonPath('data.nom', 'El-Alaoui');
     }
 
     public function test_forgot_password_does_not_reveal_whether_an_account_exists(): void

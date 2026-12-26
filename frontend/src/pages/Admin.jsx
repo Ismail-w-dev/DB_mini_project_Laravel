@@ -7,9 +7,12 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  GraduationCap,
   KeyRound,
   Mail,
   Megaphone,
+  Paperclip,
+  Plus,
   RotateCcw,
   Search,
   Send,
@@ -18,14 +21,28 @@ import {
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
+import ClubForm from '../components/ClubForm.jsx'
+import { SelectField } from '../components/Field.jsx'
+import {
+  AttachmentDraftStrip,
+  AttachmentGallery,
+  ImageLightbox,
+} from '../components/MessageAttachments.jsx'
+import {
+  ACCEPT_ATTACHMENTS,
+  MAX_ATTACHMENTS,
+  mergeAttachmentEntries,
+  revokeAttachmentEntries,
+} from '../lib/attachments.js'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { formatDate, formatDateTime, formatFileSize, formatMoney } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
+import { NIVEAUX_GROUPS } from '../lib/validation.js'
 
 const TABS = [
   { id: 'users', label: 'Utilisateurs & sanctions', icon: Users },
@@ -56,6 +73,7 @@ const ACTION_LABELS = {
   'user.sanction_revoked': 'Levée de mesure (utilisateur)',
   'user.email_verified_by_admin': 'Vérification manuelle d’e-mail',
   'user.password_reset_triggered': 'Lien de réinitialisation envoyé',
+  'user.niveau_updated': 'Niveau étudiant modifié',
   'club.suspended': 'Suspension de club',
   'club.restricted': 'Restriction de club',
   'club.sanction_revoked': 'Levée de mesure (club)',
@@ -89,6 +107,7 @@ const ACTION_LABELS = {
 
 export default function Admin() {
   usePageTitle(t('Administration'))
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { notify } = useToast()
 
@@ -100,6 +119,10 @@ export default function Admin() {
   // Unfiltered list of every account, for the message composer's recipient picker.
   const [directory, setDirectory] = useState([])
   const [clubs, setClubs] = useState([])
+  const [sponsors, setSponsors] = useState([])
+  const [creatingClub, setCreatingClub] = useState(false)
+  const [niveauModal, setNiveauModal] = useState(null)
+  const [previewImage, setPreviewImage] = useState(null)
   const [reports, setReports] = useState([])
   const [selectedReport, setSelectedReport] = useState(null)
   const [messages, setMessages] = useState([])
@@ -145,8 +168,9 @@ export default function Admin() {
   }, [userQuery, roleFilter, statusFilter])
 
   const refreshClubs = useCallback(async () => {
-    const { data } = await api.get('/admin/clubs')
-    setClubs(data)
+    const res = await api.get('/admin/clubs')
+    setClubs(res.data)
+    setSponsors(res.sponsors ?? [])
     loadedRef.current.add('clubs')
   }, [])
 
@@ -498,6 +522,16 @@ export default function Admin() {
                                 >
                                   <Mail size={15} aria-hidden="true" />{' '}{t('Contacter')}
                                 </button>
+                                {u.role === 'etudiant' && (
+                                  <button
+                                    type="button"
+                                    className="button button-quiet button-sm"
+                                    onClick={() => setNiveauModal(u)}
+                                    title={t('Modifier le niveau étudiant')}
+                                  >
+                                    <GraduationCap size={15} aria-hidden="true" />{' '}{t('Niveau')}
+                                  </button>
+                                )}
                                 {!u.email_verified && (
                                   <button
                                     type="button"
@@ -538,9 +572,14 @@ export default function Admin() {
 
               {activeTab === 'clubs' && (
                 <section className="panel" aria-label={t('Gouvernance des clubs')}>
-                  <header className="panel-header">
-                    <h2>{t('Clubs et mesures de gouvernance')}</h2>
-                    <p>{t('Suspendez temporairement ou définitivement un club, ou restreignez des actions précises (propositions d’activités, réservations, recrutement…).')}</p>
+                  <header className="panel-header panel-header-row">
+                    <div>
+                      <h2>{t('Clubs et mesures de gouvernance')}</h2>
+                      <p>{t('Seule l’administration crée les clubs, affecte les marraines/parrains et attribue les rôles du bureau. Suspendez ou restreignez un club si nécessaire.')}</p>
+                    </div>
+                    <button type="button" className="button button-primary button-sm" onClick={() => setCreatingClub(true)}>
+                      <Plus size={16} aria-hidden="true" />{' '}{t('Créer un club')}
+                    </button>
                   </header>
                   <div className="admin-table-wrap">
                     <table className="admin-table">
@@ -594,6 +633,9 @@ export default function Admin() {
                             </td>
                             <td className="num">
                               <div className="row-actions">
+                                <Link to={`/clubs/${club.id}`} className="button button-outline button-sm">
+                                  {t('Gérer')}
+                                </Link>
                                 <button
                                   type="button"
                                   className="button button-quiet button-sm"
@@ -654,6 +696,7 @@ export default function Admin() {
                                 <span>{formatDateTime(m.created_at)}</span>
                               </p>
                               <p className="item-comment">{m.body.slice(0, 160)}{m.body.length > 160 ? '…' : ''}</p>
+                              <AttachmentGallery attachments={m.attachments} onPreview={setPreviewImage} />
                             </div>
                           </li>
                         ))}
@@ -822,7 +865,82 @@ export default function Admin() {
           }}
         />
       )}
+      {creatingClub && (
+        <ClubForm
+          sponsors={sponsors}
+          onClose={() => setCreatingClub(false)}
+          onSaved={async (res) => {
+            setCreatingClub(false)
+            notify(res.message, 'success')
+            await Promise.all([refreshClubs(), refreshIfLoaded('logs', refreshLogs)])
+            if (res.id) navigate(`/clubs/${res.id}`)
+          }}
+        />
+      )}
+
+      {niveauModal && (
+        <NiveauModal
+          user={niveauModal}
+          onClose={() => setNiveauModal(null)}
+          onSaved={async (msg) => {
+            setNiveauModal(null)
+            notify(msg, 'success')
+            await Promise.all([refreshUsers(), refreshIfLoaded('logs', refreshLogs)])
+          }}
+        />
+      )}
+
+      <ImageLightbox attachment={previewImage} onClose={() => setPreviewImage(null)} />
     </>
+  )
+}
+
+function NiveauModal({ user, onClose, onSaved }) {
+  const [niveau, setNiveau] = useState(user.niveau ?? '')
+  const [error, setError] = useState(null)
+  const [pending, setPending] = useState(false)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    if (!niveau) {
+      setError(t('Choisissez un niveau.'))
+      return
+    }
+    setPending(true)
+    setError(null)
+    try {
+      const { message } = await api.put(`/admin/users/${user.id}/niveau`, { niveau })
+      await onSaved(message)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={t('Modifier le niveau — {nom}', { nom: `${user.prenom} ${user.nom}` })}
+      description={t('Seule l’administration peut modifier le niveau d’un étudiant.')}
+      onClose={onClose}
+    >
+      <form className="modal-form" onSubmit={submit} noValidate>
+        <Alert>{error}</Alert>
+        <SelectField
+          label={t('Niveau')}
+          placeholder={t('Choisir')}
+          groups={NIVEAUX_GROUPS}
+          value={niveau}
+          onChange={(e) => setNiveau(e.target.value)}
+        />
+        <div className="modal-actions">
+          <button type="submit" className="button button-primary button-wide" disabled={pending || !niveau}>
+            {pending ? t('Enregistrement…') : t('Enregistrer')}
+          </button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
+        </div>
+      </form>
+    </Modal>
   )
 }
 
@@ -937,20 +1055,68 @@ function SanctionModal({ kind, target, capabilities, onClose, onSaved }) {
 function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
+  const [attachments, setAttachments] = useState([])
+  const fileInputRef = useRef(null)
+  const attachmentsRef = useRef([])
+
+  useEffect(() => {
+    attachmentsRef.current = attachments
+  }, [attachments])
+
+  useEffect(() => () => {
+    revokeAttachmentEntries(attachmentsRef.current)
+  }, [])
 
   const update = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }))
+
+  const handlePickAttachments = (event) => {
+    const { entries, error: fileError } = mergeAttachmentEntries(attachments, event.target.files)
+    event.target.value = ''
+    if (fileError) {
+      setError(fileError)
+      return
+    }
+    setError(null)
+    setAttachments(entries)
+  }
+
+  const handleRemoveAttachment = (entryId) => {
+    setAttachments((prev) => {
+      const removed = prev.filter((item) => item.id === entryId)
+      revokeAttachmentEntries(removed)
+      return prev.filter((item) => item.id !== entryId)
+    })
+  }
 
   const submit = async (event) => {
     event.preventDefault()
     setPending(true)
     setError(null)
     try {
-      const payload = {
-        ...draft,
-        audience_target: draft.audience_type === 'all' ? null : draft.audience_target,
+      let payload
+      if (attachments.length > 0) {
+        payload = new FormData()
+        payload.append('audience_type', draft.audience_type)
+        if (draft.audience_type !== 'all' && draft.audience_target) {
+          payload.append('audience_target', draft.audience_target)
+        }
+        payload.append('sender_name', draft.sender_name)
+        payload.append('category', draft.category)
+        payload.append('subject', draft.subject)
+        payload.append('body', draft.body)
+        for (const entry of attachments) {
+          payload.append('attachments[]', entry.file)
+        }
+      } else {
+        payload = {
+          ...draft,
+          audience_target: draft.audience_type === 'all' ? null : draft.audience_target,
+        }
       }
       const { message } = await api.post('/admin/messages', payload)
       setDraft((prev) => ({ ...prev, subject: '', body: '' }))
+      revokeAttachmentEntries(attachments)
+      setAttachments([])
       await onSent(message)
     } catch (failure) {
       setError(failure.message)
@@ -1074,6 +1240,32 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
             onChange={(e) => update('body', e.target.value)}
             placeholder={t('Rédigez votre communication officielle…')}
           />
+        </div>
+
+        <div className="field">
+          <label htmlFor="msg-attachments">{t('Pièces jointes et images')} <span className="optional">{t('(facultatif)')}</span></label>
+          <input
+            ref={fileInputRef}
+            id="msg-attachments"
+            type="file"
+            multiple
+            accept={ACCEPT_ATTACHMENTS}
+            hidden
+            onChange={handlePickAttachments}
+            disabled={pending || attachments.length >= MAX_ATTACHMENTS}
+          />
+          <div className="att-picker-row">
+            <button
+              type="button"
+              className="button button-outline button-sm"
+              disabled={pending || attachments.length >= MAX_ATTACHMENTS}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Paperclip size={15} aria-hidden="true" />{' '}{t('Joindre des fichiers')}
+            </button>
+            <small className="field-hint">{t('Images, PDF, Office, CSV ou TXT — max 3 fichiers, 2 Mo chacun.')}</small>
+          </div>
+          <AttachmentDraftStrip entries={attachments} onRemove={handleRemoveAttachment} disabled={pending} />
         </div>
 
         <button type="submit" className="button button-primary button-wide" disabled={pending}>

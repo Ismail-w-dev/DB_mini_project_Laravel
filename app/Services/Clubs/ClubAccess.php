@@ -13,9 +13,10 @@ use Illuminate\Support\Str;
 /**
  * Who may do what with a club. A club has no account: people act on it from their own.
  *
- * - administration, responsable vie estudiantine: everything;
- * - the club's marraine/parrain: information, members, bureau and mandates;
- * - current président(e), vice-président(e), secrétaire général(e): members;
+ * - administration: everything (create/edit/delete clubs, assign sponsors, manage mandates and bureau roles);
+ * - responsable vie estudiantine: view clubs and manage ordinary members;
+ * - the club's marraine/parrain: view their assigned club(s) and manage ordinary members;
+ * - current président(e), vice-président(e), secrétaire général(e): ordinary members;
  * - other members: read only.
  */
 class ClubAccess
@@ -37,7 +38,7 @@ class ClubAccess
 
     public function canCreate(User $user): bool
     {
-        return $this->isStaff($user) || $user->role === User::ROLE_MARRAIN_PARRAIN;
+        return $user->isAdministration();
     }
 
     public function isSponsor(User $user, object $club): bool
@@ -109,15 +110,16 @@ class ClubAccess
         );
         $suspended = ! $staff && $sanctions->contains('type', ClubSanction::TYPE_SUSPENSION);
 
+        $admin = $user->isAdministration();
         $manageMembers = ($staff || $sponsor || $officer) && ! $suspended;
 
         return [
-            'edit' => ($staff || $sponsor) && ! $suspended,
-            'assign_sponsor' => $staff,
-            'delete' => $staff,
+            'edit' => $admin,
+            'assign_sponsor' => $admin,
+            'delete' => $admin,
             'manage_members' => $manageMembers,
             'add_members' => $manageMembers && ! $blocked(SanctionCapability::RecruitMembers),
-            'manage_bureau' => ($staff || $sponsor) && ! $blocked(SanctionCapability::ManageBureau),
+            'manage_bureau' => $admin,
         ];
     }
 

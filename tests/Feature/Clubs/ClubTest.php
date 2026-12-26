@@ -4,6 +4,7 @@ namespace Tests\Feature\Clubs;
 
 use App\Models\ClubSanction;
 use App\Models\User;
+use App\Models\UserSanction;
 use App\Support\AnneeUniversitaire;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -42,21 +43,28 @@ class ClubTest extends TestCase
         $this->other = User::factory()->create(['role' => User::ROLE_ETUDIANT]);
     }
 
-    public function test_staff_assign_a_sponsor_and_a_sponsor_creates_their_own_club(): void
+    public function test_only_administration_can_create_edit_delete_clubs_and_assign_sponsors(): void
     {
+        $responsable = User::factory()->create(['role' => User::ROLE_RESPONSABLE]);
+
         $this->actingAs($this->staff)->postJson('/api/clubs', $this->payload('Robotique'))
             ->assertUnprocessable()->assertJsonValidationErrors('id_parrain');
-        $this->actingAs($this->staff)->postJson('/api/clubs', [...$this->payload('Robotique'), 'id_parrain' => $this->sponsor->id_utilisateur])
-            ->assertCreated();
-
-        // A sponsor cannot give the new club to someone else.
-        $id = $this->actingAs($this->sponsor)->postJson('/api/clubs', [...$this->payload('Théâtre'), 'id_parrain' => $this->otherSponsor->id_utilisateur])
+        $id = $this->actingAs($this->staff)->postJson('/api/clubs', [...$this->payload('Robotique'), 'id_parrain' => $this->sponsor->id_utilisateur])
             ->assertCreated()->json('id');
         $this->assertDatabaseHas('club', ['id_club' => $id, 'id_utilisateur' => $this->sponsor->id_utilisateur]);
-        $this->actingAs($this->sponsor)->putJson("/api/clubs/{$id}/parrain", ['id_parrain' => $this->otherSponsor->id_utilisateur])->assertForbidden();
 
-        $this->actingAs($this->sponsor)->postJson('/api/clubs', $this->payload('THÉÂTRE'))->assertUnprocessable();
-        $this->actingAs($this->student)->postJson('/api/clubs', $this->payload('Pirate'))->assertForbidden();
+        // Duplicate name rejected (case/accent-insensitive).
+        $this->actingAs($this->staff)->postJson('/api/clubs', [...$this->payload('ROBOTIQUE'), 'id_parrain' => $this->sponsor->id_utilisateur])
+            ->assertUnprocessable();
+
+        // Sponsors, responsables, and students (even club members) CANNOT create, edit, assign sponsor, or delete clubs.
+        $this->join($id, $this->student);
+        foreach ([$this->sponsor, $responsable, $this->student] as $actor) {
+            $this->actingAs($actor)->postJson('/api/clubs', [...$this->payload('Théâtre'), 'id_parrain' => $this->sponsor->id_utilisateur])->assertForbidden();
+            $this->actingAs($actor)->putJson("/api/clubs/{$id}", $this->payload('Pirate'))->assertForbidden();
+            $this->actingAs($actor)->putJson("/api/clubs/{$id}/parrain", ['id_parrain' => $this->otherSponsor->id_utilisateur])->assertForbidden();
+            $this->actingAs($actor)->deleteJson("/api/clubs/{$id}")->assertForbidden();
+        }
     }
 
     public function test_clubs_are_only_visible_to_their_people(): void
@@ -77,26 +85,90 @@ class ClubTest extends TestCase
     public function test_bureau_members_must_be_club_members_and_offices_are_unique(): void
     {
         $id = $this->club();
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertUnprocessable();
+        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertForbidden();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertUnprocessable();
         $bureau = DB::table('bureau')->value('id_bureau');
         $url = "/api/clubs/{$id}/mandats/{$bureau}/membres";
         $president = ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => 'président'];
 
-        $this->actingAs($this->sponsor)->putJson($url, $president)->assertUnprocessable();
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/membres", ['id_utilisateur' => $this->student->id_utilisateur])->assertCreated();
-        $this->actingAs($this->sponsor)->putJson($url, $president)->assertOk();
+        // Sponsor cannot assign bureau roles; only Administration can.
+        $this->actingAs($this->staff)->putJson($url, $president)->assertUnprocessable();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/membres", ['id_utilisateur' => $this->student->id_utilisateur])->assertCreated();
+        $this->actingAs($this->sponsor)->putJson($url, $president)->assertForbidden();
+        $this->actingAs($this->staff)->putJson($url, $president)->assertOk();
         $this->assertDatabaseHas('appartenir', ['fonction' => 'Président']);
 
         // The president manages members, but not the bureau.
         $this->actingAs($this->student)->postJson("/api/clubs/{$id}/membres", ['id_utilisateur' => $this->other->id_utilisateur])->assertCreated();
         $this->actingAs($this->student)->putJson($url, ['id_utilisateur' => $this->other->id_utilisateur, 'fonction' => 'Trésorier'])->assertForbidden();
-        $this->actingAs($this->sponsor)->putJson($url, ['id_utilisateur' => $this->other->id_utilisateur, 'fonction' => 'Président'])->assertUnprocessable();
+        $this->actingAs($this->staff)->putJson($url, ['id_utilisateur' => $this->other->id_utilisateur, 'fonction' => 'Président'])->assertUnprocessable();
 
         $member = "/api/clubs/{$id}/membres/{$this->student->id_utilisateur}";
-        $this->actingAs($this->sponsor)->deleteJson($member)->assertUnprocessable();
-        $this->actingAs($this->sponsor)->deleteJson("{$url}/{$this->student->id_utilisateur}")->assertOk();
-        $this->actingAs($this->sponsor)->deleteJson($member)->assertOk();
+        $this->actingAs($this->staff)->deleteJson($member)->assertUnprocessable();
+        $this->actingAs($this->sponsor)->deleteJson("{$url}/{$this->student->id_utilisateur}")->assertForbidden();
+        $this->actingAs($this->staff)->deleteJson("{$url}/{$this->student->id_utilisateur}")->assertOk();
+        $this->actingAs($this->staff)->deleteJson($member)->assertOk();
+    }
+
+    public function test_final_year_suspended_and_multi_club_bureau_members_are_rejected(): void
+    {
+        $clubA = $this->club();
+        $clubB = DB::table('club')->insertGetId([...$this->payload('Club B'), 'id_utilisateur' => $this->sponsor->id_utilisateur], 'id_club');
+
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$clubA}/mandats")->assertCreated();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$clubB}/mandats")->assertCreated();
+        $bureauA = DB::table('bureau')->where('id_club', $clubA)->value('id_bureau');
+        $bureauB = DB::table('bureau')->where('id_club', $clubB)->value('id_bureau');
+
+        foreach (['BDCC3', 'GLSID3', 'SDIA2', 'LE-SEG3'] as $finalLevel) {
+            $senior = User::factory()->create(['role' => User::ROLE_ETUDIANT]);
+            DB::table('etudiant')->insert(['id_utilisateur' => $senior->id_utilisateur, 'apogee' => (string) random_int(20000000, 29999999), 'niveau' => $finalLevel]);
+            $this->join($clubA, $senior);
+
+            $this->actingAs($this->staff)
+                ->putJson("/api/clubs/{$clubA}/mandats/{$bureauA}/membres", ['id_utilisateur' => $senior->id_utilisateur, 'fonction' => 'Président'])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('id_utilisateur');
+
+            $this->actingAs($this->staff)
+                ->putJson("/api/clubs/{$clubA}/mandats/{$bureauA}/membres", ['id_utilisateur' => $senior->id_utilisateur, 'fonction' => 'Trésorier'])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('id_utilisateur');
+        }
+
+        // Suspended student cannot sit on a club bureau.
+        $suspended = User::factory()->create(['role' => User::ROLE_ETUDIANT]);
+        DB::table('etudiant')->insert(['id_utilisateur' => $suspended->id_utilisateur, 'apogee' => '21999111', 'niveau' => 'BDCC2']);
+        $this->join($clubA, $suspended);
+        UserSanction::create([
+            'user_id' => $suspended->id_utilisateur,
+            'created_by' => $this->staff->id_utilisateur,
+            'type' => UserSanction::TYPE_SUSPENSION,
+            'reason' => 'Test suspension',
+        ]);
+        $this->actingAs($this->staff)
+            ->putJson("/api/clubs/{$clubA}/mandats/{$bureauA}/membres", ['id_utilisateur' => $suspended->id_utilisateur, 'fonction' => 'Trésorier'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('id_utilisateur');
+
+        // Eligible student in Club A's active bureau cannot join Club B's active bureau.
+        DB::table('etudiant')->insert(['id_utilisateur' => $this->student->id_utilisateur, 'apogee' => '21888111', 'niveau' => 'BDCC2']);
+        $this->join($clubA, $this->student);
+        $this->join($clubB, $this->student);
+        $this->actingAs($this->staff)
+            ->putJson("/api/clubs/{$clubA}/mandats/{$bureauA}/membres", ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => 'Président'])
+            ->assertOk();
+        $this->actingAs($this->staff)
+            ->putJson("/api/clubs/{$clubB}/mandats/{$bureauB}/membres", ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => 'Trésorier'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('id_utilisateur');
+
+        // Club B show endpoint flags this student as ineligible for bureau.
+        $showB = $this->actingAs($this->staff)->getJson("/api/clubs/{$clubB}")->assertOk();
+        $memberB = collect($showB->json('membres'))->firstWhere('id', $this->student->id_utilisateur);
+        $this->assertFalse($memberB['eligible_bureau']);
+        $this->assertSame('Club Test', $memberB['other_bureau_club']);
     }
 
     public function test_opening_a_new_year_closes_the_old_mandate_which_becomes_read_only(): void
@@ -106,7 +178,7 @@ class ClubTest extends TestCase
         $last = new AnneeUniversitaire(AnneeUniversitaire::current()->debut - 1);
         $old = DB::table('bureau')->insertGetId(['date_debut_mandat' => $last->start(), 'date_fin_mandat' => null, 'statut_mandat' => 'actif', 'id_club' => $id], 'id_bureau');
 
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
 
         $this->assertDatabaseHas('bureau', ['id_bureau' => $old, 'statut_mandat' => 'termine', 'date_fin_mandat' => $last->end()]);
         $this->actingAs($this->staff)->putJson("/api/clubs/{$id}/mandats/{$old}/membres", ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => 'Trésorier'])
@@ -121,7 +193,8 @@ class ClubTest extends TestCase
         $add = ['id_utilisateur' => $this->student->id_utilisateur];
 
         $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/membres", $add)->assertForbidden();
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertForbidden();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
         $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/membres", $add)->assertCreated();
     }
 

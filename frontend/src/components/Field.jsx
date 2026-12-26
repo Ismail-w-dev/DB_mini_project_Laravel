@@ -34,15 +34,25 @@ export function TextField({ label, optional, hint, error, ...input }) {
   )
 }
 
-export function SelectField({ label, options, placeholder, error, ...select }) {
+export function SelectField({ label, options = [], groups, placeholder, error, ...select }) {
   const id = useId()
   return (
     <FieldFrame {...{ id, label, error }}>
       <select {...select} {...describe(id, error)}>
         <option value="" disabled>{placeholder}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>{t(option)}</option>
-        ))}
+        {groups
+          ? groups.map((group) => (
+              <optgroup key={group.label} label={t(group.label)}>
+                {group.options.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </optgroup>
+            ))
+          : options.map((option) => {
+              const value = typeof option === 'object' ? option.value : option
+              const text = typeof option === 'object' ? option.label : t(option)
+              return <option key={value} value={value}>{text}</option>
+            })}
       </select>
     </FieldFrame>
   )

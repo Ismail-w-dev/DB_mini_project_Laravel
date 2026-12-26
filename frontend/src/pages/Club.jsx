@@ -114,7 +114,7 @@ export default function Club() {
                   <ul className="club-rows">
                     {active.membres.map((m) => (
                       <li key={m.id}>
-                        <span><strong>{m.prenom} {m.nom}</strong><small>{t(m.fonction)}</small></span>
+                        <span><strong>{m.prenom} {m.nom}</strong><small>{t(m.fonction)}{m.niveau ? ` · ${m.niveau}` : ''}</small></span>
                         {abilities.manage_bureau && (
                           <span className="row-actions">
                             <button type="button" className="button button-quiet button-sm" onClick={() => setDialog({ type: 'office', mandat: active, member: m })} aria-label={t('Modifier la fonction de {prenom} {nom}', { prenom: m.prenom, nom: m.nom })}><Pencil size={15} aria-hidden="true" /></button>
@@ -333,6 +333,7 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
   const [fonction, setFonction] = useState(member?.fonction ?? '')
   const [error, setError] = useState(null)
   const takenBy = Object.fromEntries(taken.map((t) => [t.fonction, t.id]))
+  const selectedMember = members.find((m) => m.id === userId)
 
   const submit = async (event) => {
     event.preventDefault()
@@ -343,15 +344,24 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
   }
 
   return (
-    <Modal title={member ? t('Modifier la fonction') : t('Ajouter au bureau')} description={t('Mandat {annee}. Seuls les membres du club peuvent siéger au bureau.', { annee: mandat.annee })} onClose={onClose}>
+    <Modal title={member ? t('Modifier la fonction') : t('Ajouter au bureau')} description={t('Mandat {annee}. Seuls les membres éligibles du club peuvent siéger au bureau.', { annee: mandat.annee })} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <Alert>{error}</Alert>
         <div className="field">
           <label htmlFor="office-member">{t('Membre')}</label>
           <select id="office-member" value={userId} onChange={(e) => setUserId(e.target.value)} disabled={Boolean(member)}>
             <option value="" disabled>{t('Choisir…')}</option>
-            {members.map((m) => <option key={m.id} value={m.id}>{m.prenom} {m.nom}</option>)}
+            {members.map((m) => {
+              const disabled = !member && m.eligible_bureau === false
+              const details = [m.niveau, disabled ? m.ineligible_reason : null].filter(Boolean).join(' — ')
+              return (
+                <option key={m.id} value={m.id} disabled={disabled}>
+                  {m.prenom} {m.nom}{details ? ` (${details})` : ''}
+                </option>
+              )
+            })}
           </select>
+          <p className="field-hint">{t('Les étudiants de dernière année (3e année ou Master 2), les comptes suspendus et les membres d’un autre bureau actif ne sont pas éligibles.')}</p>
         </div>
         <div className="field">
           <label htmlFor="office-fonction">{t('Fonction')}</label>
@@ -360,7 +370,7 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
           <p className="field-hint">{t('Président, vice-président, secrétaire général et trésorier ne peuvent avoir qu’un titulaire.')}</p>
         </div>
         <div className="modal-actions">
-          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim()}>{t('Enregistrer')}</button>
+          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim() || (!member && selectedMember?.eligible_bureau === false)}>{t('Enregistrer')}</button>
           <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>

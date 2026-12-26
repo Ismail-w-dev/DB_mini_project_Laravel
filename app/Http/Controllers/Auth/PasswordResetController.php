@@ -7,6 +7,7 @@ use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Notifications\AccountAlert;
 use App\Support\EmailChange;
+use App\Support\StudentIdentity;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,10 +35,11 @@ class PasswordResetController extends Controller
 
     public function reset(Request $request): JsonResponse
     {
+        $rawEmail = is_string($request->input('email')) ? $request->input('email') : '';
         $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email'],
-            'password' => RegisterRequest::passwordRules(),
+            'password' => RegisterRequest::passwordRules(StudentIdentity::emailTokens($rawEmail)),
         ]);
 
         $email = Str::lower($data['email']);

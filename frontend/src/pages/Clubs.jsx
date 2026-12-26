@@ -47,7 +47,13 @@ export default function Clubs() {
             {data?.data.length === 0 && (
               <div className="panel empty-state">
                 <Users size={28} aria-hidden="true" />
-                <p>{data.can_create ? t('Aucun club pour le moment. Créez le premier.') : t('Vous n’êtes membre d’aucun club pour le moment.')}</p>
+                <p>
+                  {data.can_create
+                    ? t('Aucun club pour le moment. Créez le premier.')
+                    : user.role === 'marrain_parrain'
+                      ? t('Aucun club ne vous est affecté pour le moment.')
+                      : t('Vous n’êtes membre d’aucun club pour le moment.')}
+                </p>
               </div>
             )}
             <ul className="club-list">

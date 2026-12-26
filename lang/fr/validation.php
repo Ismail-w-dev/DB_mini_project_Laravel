@@ -32,7 +32,9 @@ return [
     'not_in' => 'La valeur choisie pour le champ :attribute n’est pas valide.',
     'password' => [
         'letters' => 'Le mot de passe doit contenir au moins une lettre.',
+        'mixed' => 'Le mot de passe doit contenir au moins une majuscule et une minuscule.',
         'numbers' => 'Le mot de passe doit contenir au moins un chiffre.',
+        'symbols' => 'Le mot de passe doit contenir au moins un symbole.',
     ],
     'regex' => 'Le format du champ :attribute n’est pas valide.',
     'required' => 'Le champ :attribute est obligatoire.',
@@ -41,7 +43,7 @@ return [
 
     'custom' => [
         'apogee' => [
-            'regex' => 'Le numéro Apogée ne contient que des chiffres (5 à 12).',
+            'regex' => 'Le numéro Apogée ne contient que des chiffres (6 à 10).',
             'unique' => 'Un compte existe déjà avec ce numéro Apogée.',
         ],
         'email' => [

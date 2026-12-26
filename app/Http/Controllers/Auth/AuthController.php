@@ -23,8 +23,14 @@ class AuthController extends Controller
     {
         $this->ensureSession($request);
 
-        $user = DB::transaction(function () use ($request) {
-            $user = new User($request->safe(['prenom', 'nom', 'email', 'tel', 'password']));
+        $names = $request->derivedNames();
+
+        $user = DB::transaction(function () use ($request, $names) {
+            $user = new User([
+                'prenom' => $names['prenom'],
+                'nom' => $names['nom'],
+                ...$request->safe(['email', 'tel', 'password']),
+            ]);
             $user->role = User::ROLE_ETUDIANT;
             $user->save();
             $etudiant = $user->etudiant()->create($request->safe(['apogee', 'niveau']));

@@ -40,10 +40,10 @@ trait CreeTablesMetier
         ]);
     }
 
-    protected function etudiant(): User
+    protected function etudiant(string $niveau = 'BDCC2'): User
     {
         $user = User::factory()->create();
-        DB::table('etudiant')->insert(['id_utilisateur' => $user->getKey(), 'apogee' => (string) random_int(10000000, 99999999), 'niveau' => 'Bac+3']);
+        DB::table('etudiant')->insert(['id_utilisateur' => $user->getKey(), 'apogee' => (string) random_int(10000000, 99999999), 'niveau' => $niveau]);
 
         return $user;
     }

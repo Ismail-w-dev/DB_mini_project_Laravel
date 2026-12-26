@@ -1,7 +1,8 @@
-import { CheckCheck, Inbox, Mail, MailCheck } from 'lucide-react'
+import { CheckCheck, Inbox, Mail, MailCheck, Paperclip } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+import { AttachmentGallery, ImageLightbox } from '../components/MessageAttachments.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { formatDateTime } from '../lib/format.js'
@@ -24,6 +25,7 @@ export default function Messages() {
   const [filter, setFilter] = useState('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [previewImage, setPreviewImage] = useState(null)
 
   useEffect(() => {
     let ignore = false
@@ -147,7 +149,14 @@ export default function Messages() {
                             <span className={`badge badge-${cat.tone}`}>{t(cat.label)}</span>
                           </div>
                           <p className="inbox-subject">{msg.subject}</p>
-                          <p className="inbox-date">{formatDateTime(msg.created_at)}</p>
+                          <p className="inbox-date">
+                            {formatDateTime(msg.created_at)}
+                            {msg.attachments?.length > 0 && (
+                              <span className="att-inline-badge" title={t('Pièces jointes')}>
+                                {' '}<Paperclip size={12} aria-hidden="true" /> {msg.attachments.length}
+                              </span>
+                            )}
+                          </p>
                         </button>
                       </li>
                     )
@@ -179,6 +188,7 @@ export default function Messages() {
                     {selected.body.split(/\n+/).map((paragraph, i) => (
                       <p key={i} dir="auto">{paragraph}</p>
                     ))}
+                    <AttachmentGallery attachments={selected.attachments} onPreview={setPreviewImage} />
                   </div>
                 </>
               ) : (
@@ -190,6 +200,7 @@ export default function Messages() {
             </section>
           </div>
         </main>
+        <ImageLightbox attachment={previewImage} onClose={() => setPreviewImage(null)} />
       </div>
   )
 }

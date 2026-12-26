@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Clubs;
 
+use App\Models\User;
+use App\Models\UserSanction;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
+use App\Support\Niveaux;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -85,6 +88,38 @@ class ClubMandateController extends ClubBaseController
 
             if (! DB::table('adherer')->where('id_club', $row->id_club)->where('id_utilisateur', $member)->exists()) {
                 throw ValidationException::withMessages(['id_utilisateur' => __('Seul un membre du club peut siéger au bureau.')]);
+            }
+
+            $student = User::find($member);
+            if ($student === null || $student->role !== User::ROLE_ETUDIANT) {
+                throw ValidationException::withMessages(['id_utilisateur' => __('Seul un étudiant peut siéger au bureau d’un club.')]);
+            }
+
+            $suspended = UserSanction::active()
+                ->where('user_id', $member)
+                ->where('type', UserSanction::TYPE_SUSPENSION)
+                ->exists();
+            if ($suspended) {
+                throw ValidationException::withMessages(['id_utilisateur' => __('Un étudiant suspendu ne peut pas siéger au bureau d’un club.')]);
+            }
+
+            $niveau = DB::table('etudiant')->where('id_utilisateur', $member)->value('niveau');
+            if (Niveaux::isFinalYear(is_string($niveau) ? $niveau : null)) {
+                throw ValidationException::withMessages([
+                    'id_utilisateur' => __('Les étudiants de dernière année (3e année ou Master 2) ne peuvent pas être président ni membre du bureau d’un club.'),
+                ]);
+            }
+
+            $otherClub = $this->access->currentBureau(DB::table('bureau as b'))
+                ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
+                ->join('club as c', 'c.id_club', '=', 'b.id_club')
+                ->where('ap.id_utilisateur', $member)
+                ->where('b.id_club', '!=', $row->id_club)
+                ->first(['c.nom']);
+            if ($otherClub !== null) {
+                throw ValidationException::withMessages([
+                    'id_utilisateur' => __('Cet étudiant siège déjà au bureau d’un autre club (:club) pour ce mandat.', ['club' => $otherClub->nom]),
+                ]);
             }
 
             if ($slot !== null) {

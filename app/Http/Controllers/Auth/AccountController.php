@@ -14,6 +14,7 @@ use App\Support\DbSchema;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
 use App\Support\NameChangeCooldown;
+use App\Support\StudentIdentity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -39,6 +40,8 @@ class AccountController extends Controller
         }
 
         $data = $request->safe(['prenom', 'nom', 'tel']);
+        $data['prenom'] = StudentIdentity::formatName((string) $data['prenom']);
+        $data['nom'] = StudentIdentity::formatName((string) $data['nom']);
         $nameChanged = $data['prenom'] !== $user->prenom || $data['nom'] !== $user->nom;
 
         if ($nameChanged && ($nextAllowed = NameChangeCooldown::nextAllowedAt($user)) !== null) {

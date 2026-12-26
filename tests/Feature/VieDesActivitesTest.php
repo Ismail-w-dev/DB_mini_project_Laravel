@@ -155,6 +155,21 @@ class VieDesActivitesTest extends TestCase
         $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $a->getKey(), 'poste' => 'Président'])->assertOk();
         $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $b->getKey(), 'poste' => 'Présidente'])->assertUnprocessable();
 
+        // Final-year and suspended students cannot sit on the ADE bureau.
+        $senior = $this->etudiant('SDIA2');
+        $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $senior->getKey(), 'poste' => 'Trésorier'])
+            ->assertUnprocessable()->assertJsonValidationErrors('id_utilisateur');
+
+        $suspended = $this->etudiant('BDCC1');
+        UserSanction::create([
+            'user_id' => $suspended->getKey(),
+            'created_by' => $this->administration->getKey(),
+            'type' => UserSanction::TYPE_SUSPENSION,
+            'reason' => 'Test suspension',
+        ]);
+        $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $suspended->getKey(), 'poste' => 'Trésorier'])
+            ->assertUnprocessable()->assertJsonValidationErrors('id_utilisateur');
+
         $passee = DB::table('ade')->insertGetId(['annee_universitaire' => (new AnneeUniversitaire(AnneeUniversitaire::current()->debut - 1))->label()], 'id_ade');
         $this->putJson("/api/ade/{$passee}/membres", ['id_utilisateur' => $b->getKey(), 'poste' => 'Trésorier'])->assertUnprocessable();
 

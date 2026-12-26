@@ -29,6 +29,11 @@ class AdminMessage extends Model
         return $this->hasMany(AdminMessageRecipient::class, 'message_id');
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(AdminMessageAttachment::class, 'message_id')->orderBy('id');
+    }
+
     protected function casts(): array
     {
         return [
