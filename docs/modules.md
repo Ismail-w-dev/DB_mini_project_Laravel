@@ -26,10 +26,12 @@ Une demande est refusée si `espace.disponibilite` est faux ou si la restriction
 
 | Action | Qui | Condition |
 |---|---|---|
-| Soumettre à nouveau | Présidence de l’organisateur | Activité refusée |
+| Soumettre à nouveau | Présidence de l’organisateur | Activité refusée (2 fois max, avec au moins une modification ; 3e refus définitif) |
 | Déclarer réalisée, avec `cout_reel` | Personnel ou présidence | Activité validée, date atteinte |
 | Archiver | Personnel | Activité réalisée |
 | Annuler, avec motif | Personnel ou présidence | Activité en attente ou validée |
+
+Un même club (ou l’ADE) ne peut pas avoir plus de **3 activités en attente** à la fois pour de nouvelles propositions ; dès qu’une décision est prise, une place se libère. Une activité refusée peut toutefois être soumise à nouveau (jusqu’à 2 fois, en modifiant au moins un champ) même si le club a déjà 3 demandes en attente. Au 3e refus, elle est refusée définitivement. Enfin, un même organisateur ne peut pas créer ou renommer un doublon (même nom et même date qu’une activité en attente ou validée).
 
 Une activité proposée par plusieurs clubs ne peut pas être modifiée par un seul président. Seul le personnel la gère.
 
@@ -57,4 +59,16 @@ Si une clé étrangère de `reservation.id_utilisateur` ou `document.id_utilisat
 
 ## Tests
 
-`php vendor/bin/phpunit --filter "VieDesActivitesTest|LangueTest"` crée les tables en mémoire avec SQLite. La base partagée n’est pas touchée.
+`php vendor/bin/phpunit --filter "VieDesActivitesTest|LangueTest|ChatTest|CompteRenduTest"` crée les tables en mémoire avec SQLite. La base partagée n’est pas touchée.
+
+## Discussions internes (`chat_conversations`, `chat_messages`)
+
+Page `/chat` accessible à tous les comptes confirmés :
+
+- Tout utilisateur vérifié et non suspendu peut contacter les autres membres autorisés.
+- **Anonymat de l’Administration :** les comptes individuels de l’administration n’apparaissent jamais par leur nom ; un seul contact institutionnel **« Administration »** est proposé, et les réponses envoyées par l’administration s’affichent toujours sous le nom « Administration ».
+- **Présidents de club ↔ Marraines / Parrains :** un président de club ne peut contacter que la marraine ou le parrain de son propre club (les autres étudiants ne peuvent contacter aucun parrain), et symétriquement une marraine ou un parrain ne peut contacter côté étudiants que les présidents actifs des clubs qu’il parraine.
+
+## Compte rendu et liste des présents (`activity_reports`)
+
+Une fois l’activité terminée (`realisee`, ou `validee` après sa date/heure de fin), une interface dédiée dans le workflow des activités (**Envoyer le compte rendu**) permet au président du club organisateur de rédiger le bilan (déroulement, résultats, difficultés, coût réel) et d’arrêter la liste des étudiants présents (pré-remplie depuis `participer`, avec recherche pour ajouter des présents non pré-inscrits). L’envoi synchronise `participer`, enregistre un instantané dans `activity_reports`, trace l’action dans le journal d’audit et transmet automatiquement le compte rendu complet à l’Administration (messagerie officielle et onglet **Comptes rendus** du centre d’administration).

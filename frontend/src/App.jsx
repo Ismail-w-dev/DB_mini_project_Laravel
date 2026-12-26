@@ -7,6 +7,7 @@ import Account from './pages/Account.jsx'
 import Activites from './pages/Activites.jsx'
 import Admin from './pages/Admin.jsx'
 import Calendrier from './pages/Calendrier.jsx'
+import Chat from './pages/Chat.jsx'
 import Club from './pages/Club.jsx'
 import Clubs from './pages/Clubs.jsx'
 import ConfirmEmail from './pages/ConfirmEmail.jsx'
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="/clubs" element={<Clubs />} />
               <Route path="/clubs/:id" element={<Club />} />
               <Route path="/messagerie" element={<Messages />} />
+              <Route path="/chat" element={<Chat />} />
               <Route path="/mon-espace" element={<Account />} />
               <Route element={<RequireAdministration />}>
                 <Route path="/administration" element={<Admin />} />

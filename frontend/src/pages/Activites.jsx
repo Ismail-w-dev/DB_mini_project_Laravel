@@ -1,4 +1,4 @@
-import { Archive, Ban, CalendarCheck, CheckCheck, FileText, Pencil, Plus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Archive, Ban, CalendarCheck, CheckCheck, CheckCircle2, ClipboardCheck, FileText, Pencil, Plus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
@@ -7,7 +7,7 @@ import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDate, formatMoney, formatTimeRange, localToday } from '../lib/format.js'
+import { formatDate, formatDateTime, formatMoney, formatTimeRange, localToday } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 import '../activites.css'
@@ -34,6 +34,7 @@ function formatPlace(activity) {
 const BOUTONS = [
   { action: 'decider', label: 'Examiner', icon: CheckCheck, primary: true },
   { action: 'realiser', label: 'Déclarer réalisée', icon: CalendarCheck, primary: true },
+  { action: 'compte_rendu', label: 'Compte rendu', icon: ClipboardCheck },
   { action: 'resoumettre', label: 'Corriger et soumettre à nouveau', icon: RotateCcw, primary: true },
   { action: 'modifier', label: 'Modifier', icon: Pencil },
   { action: 'participants', label: 'Participants', icon: Users },
@@ -53,15 +54,30 @@ const CHEMINS = { decider: 'decision', resoumettre: 'resoumission' }
 const PROPOSITIONS = ['creer', 'modifier', 'resoumettre']
 
 const cleOrganisateur = (activite) => (activite.is_ade ? `ade:${activite.id_ade}` : `club:${activite.id_club}`)
+const estPlein = (organisateur) => (
+  Boolean(organisateur)
+  && !organisateur.blocage
+  && (organisateur.en_attente ?? 0) >= (organisateur.limite_en_attente ?? 3)
+)
 
 function Proposition({ clubs, ade, activite, mode, pending, submit }) {
+  const disponible = (organisateur) => (mode === 'creer' ? !estPlein(organisateur) : true)
   const organisateurs = [
-    ...clubs.filter((club) => !club.blocage).map((club) => ({ cle: `club:${club.id}`, nom: club.nom })),
-    ...(ade && !ade.blocage ? [{ cle: `ade:${ade.id}`, nom: ade.nom }] : []),
+    ...clubs.filter((club) => !club.blocage && disponible(club)).map((club) => ({ cle: `club:${club.id}`, nom: club.nom })),
+    ...(ade && !ade.blocage && disponible(ade) ? [{ cle: `ade:${ade.id}`, nom: ade.nom }] : []),
   ].filter(({ cle }) => !activite || cle === cleOrganisateur(activite))
   const aujourdhui = localToday()
   return (
     <form className="act-form" onSubmit={submit}>
+      {mode === 'resoumettre' && (
+        <p className="field-hint">
+          {activite?.commentaire && <><strong>{t('Motif du refus')}</strong> — {activite.commentaire}<br /></>}
+          {t('Modifiez au moins un élément avant de soumettre à nouveau.')}
+          {activite?.resoumissions_restantes != null && (
+            <> ({tn(activite.resoumissions_restantes, '{count} nouvelle soumission restante', '{count} nouvelles soumissions restantes')})</>
+          )}
+        </p>
+      )}
       <label>
         {t('Organisateur')}
         <select name="organisateur" required defaultValue={organisateurs[0]?.cle}>
@@ -180,7 +196,13 @@ export default function Activites() {
             String(b.date_activite ?? '').localeCompare(String(a.date_activite ?? ''))
             || b.id_activite - a.id_activite
           ))
-          return { ...prev, activites: nextList }
+          const nextClubs = typeof result.en_attente === 'number' && !updated.is_ade
+            ? prev.clubs.map((club) => (club.id === updated.id_club ? { ...club, en_attente: result.en_attente } : club))
+            : prev.clubs
+          const nextAde = typeof result.en_attente === 'number' && updated.is_ade && prev.ade
+            ? { ...prev.ade, en_attente: result.en_attente }
+            : prev.ade
+          return { ...prev, activites: nextList, clubs: nextClubs, ade: nextAde }
         })
       } else {
         reload()
@@ -219,7 +241,8 @@ export default function Activites() {
   const clubs = data?.clubs ?? []
   const ade = data?.ade ?? null
   const blocages = [...clubs, ade].filter((organisateur) => organisateur?.blocage)
-  const peutProposer = clubs.some((c) => !c.blocage) || Boolean(ade && !ade.blocage)
+  const pleins = [...clubs, ade].filter((organisateur) => estPlein(organisateur))
+  const peutProposer = clubs.some((c) => !c.blocage && !estPlein(c)) || Boolean(ade && !ade.blocage && !estPlein(ade))
   const statusOptions = data?.is_student
     ? STUDENT_STATUTS.map((key) => [key, STATUTS[key]])
     : Object.entries(STATUTS)
@@ -236,6 +259,11 @@ export default function Activites() {
           )}
         </div>
         {blocages.map((c) => <Alert key={c.nom}>{c.nom} — {c.blocage}</Alert>)}
+        {pleins.map((c) => (
+          <Alert key={`plein-${c.nom}`}>
+            {c.nom} — {t('Attendez une décision avant de proposer une autre activité.')} ({c.en_attente}/{c.limite_en_attente ?? 3})
+          </Alert>
+        ))}
         <Alert>{error}</Alert>
         {error && <button type="button" className="button button-outline" onClick={reload}>{t('Réessayer')}</button>}
         {!data && !error && <p role="status">{t('Chargement…')}</p>}
@@ -253,7 +281,9 @@ export default function Activites() {
               <article key={a.id_activite}>
                 <div className="act-heading">
                   <strong>{a.club}</strong>
-                  <span className={`act-status ${a.statut}`}>{t(STATUTS[a.statut] ?? a.statut)}</span>
+                  <span className={`act-status ${a.statut}`}>
+                    {a.refus_definitif ? t('Refusée définitivement') : t(STATUTS[a.statut] ?? a.statut)}
+                  </span>
                 </div>
                 <h2><bdi>{a.nom}</bdi></h2>
                 <p>
@@ -278,6 +308,27 @@ export default function Activites() {
                     <strong>{t(a.statut === 'refusee' ? 'Motif du refus' : a.statut === 'en_attente' ? 'Dernière décision' : 'Commentaire')}</strong> — {a.commentaire}
                   </p>
                 )}
+                {a.statut === 'refusee' && a.actions?.includes('resoumettre') && a.resoumissions_restantes != null && (
+                  <p className="field-hint">
+                    {tn(a.resoumissions_restantes, '{count} nouvelle soumission restante', '{count} nouvelles soumissions restantes')}
+                  </p>
+                )}
+                {a.compte_rendu_attendu && (
+                  <p className="cr-card-status is-pending">
+                    <ClipboardCheck size={15} aria-hidden="true" />
+                    <span>{t('Compte rendu et liste des présents à envoyer à l’administration')}</span>
+                  </p>
+                )}
+                {a.compte_rendu && (
+                  <p className="cr-card-status is-sent">
+                    <CheckCircle2 size={15} aria-hidden="true" />
+                    <span>
+                      {t('Compte rendu envoyé à l’administration')}
+                      {a.compte_rendu.submitted_at ? ` · ${formatDateTime(a.compte_rendu.submitted_at)}` : ''}
+                      {` · ${tn(a.compte_rendu.present_count, '{count} présent', '{count} présents')}`}
+                    </span>
+                  </p>
+                )}
                 <div className="act-actions">
                   {a.actions?.includes('inscrire') && (
                     <button
@@ -290,17 +341,22 @@ export default function Activites() {
                       {a.inscrit ? t('Annuler mon inscription') : t('S’inscrire')}
                     </button>
                   )}
-                  {BOUTONS.filter(({ action }) => a.actions?.includes(action)).map(({ action, label, icon: Icon, primary, danger }) => (
-                    <button
-                      key={action}
-                      type="button"
-                      className={`button button-sm ${primary ? 'button-primary' : danger ? 'button-danger-outline' : 'button-outline'}`}
-                      disabled={pending}
-                      onClick={() => (action === 'archiver' ? agir('archivage', a) : ouvrir(action, a))}
-                    >
-                      <Icon size={16} aria-hidden="true" /> {t(label)}
-                    </button>
-                  ))}
+                  {BOUTONS.filter(({ action }) => a.actions?.includes(action)).map(({ action, label, icon: Icon, primary, danger }) => {
+                    const isPendingReport = action === 'compte_rendu' && a.compte_rendu_attendu
+                    const buttonPrimary = primary || isPendingReport
+                    const buttonLabel = isPendingReport ? 'Envoyer le compte rendu' : label
+                    return (
+                      <button
+                        key={action}
+                        type="button"
+                        className={`button button-sm ${buttonPrimary ? 'button-primary' : danger ? 'button-danger-outline' : 'button-outline'}`}
+                        disabled={pending}
+                        onClick={() => (action === 'archiver' ? agir('archivage', a) : ouvrir(action, a))}
+                      >
+                        <Icon size={16} aria-hidden="true" /> {t(buttonLabel)}
+                      </button>
+                    )
+                  })}
                 </div>
               </article>
             ))}

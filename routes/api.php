@@ -3,6 +3,7 @@
 use App\Http\Controllers\ActiviteController;
 use App\Http\Controllers\Activites\ActiviteCycleController;
 use App\Http\Controllers\Activites\CalendrierController;
+use App\Http\Controllers\Activites\CompteRenduController;
 use App\Http\Controllers\Activites\ParticipationController;
 use App\Http\Controllers\Ade\AdeController;
 use App\Http\Controllers\Admin\AdminController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\Clubs\ClubController;
 use App\Http\Controllers\Clubs\ClubMandateController;
 use App\Http\Controllers\Clubs\ClubMemberController;
@@ -38,6 +40,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::middleware('verified')->prefix('activites')->group(function () {
         Route::get('/', [ActiviteController::class, 'index'])->middleware('throttle:120,1,activites-read');
         Route::get('/{id}/participants', [ParticipationController::class, 'index'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
+        Route::get('/{id}/compte-rendu', [CompteRenduController::class, 'show'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
+        Route::get('/{id}/compte-rendu/candidats', [CompteRenduController::class, 'candidates'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
         Route::middleware('throttle:30,1,activites-write')->group(function () {
             Route::post('/', [ActiviteController::class, 'store']);
             Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
@@ -49,6 +53,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/{id}/inscription', [ParticipationController::class, 'inscrire'])->whereNumber('id');
             Route::delete('/{id}/inscription', [ParticipationController::class, 'desinscrire'])->whereNumber('id');
             Route::put('/{id}/presences', [ParticipationController::class, 'pointer'])->whereNumber('id');
+            Route::post('/{id}/compte-rendu', [CompteRenduController::class, 'store'])->whereNumber('id');
         });
     });
 
@@ -126,6 +131,18 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         Route::post('/{id}/read', [MessageController::class, 'markRead'])->whereNumber('id');
     });
 
+    Route::middleware('verified')->prefix('chat')->group(function () {
+        Route::middleware('throttle:120,1,chat-read')->group(function () {
+            Route::get('/contacts', [ChatController::class, 'contacts']);
+            Route::get('/conversations', [ChatController::class, 'conversations']);
+            Route::get('/conversations/{id}/messages', [ChatController::class, 'messages'])->whereNumber('id');
+        });
+        Route::middleware('throttle:60,1,chat-write')->group(function () {
+            Route::post('/conversations', [ChatController::class, 'open']);
+            Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
+        });
+    });
+
     // A throttle without a name keys its counter on the user id alone, so it is shared by every
     // unnamed throttle in the app: each group gets its own name.
     Route::middleware(['verified', 'throttle:20,1,account'])->prefix('account')->group(function () {
@@ -155,6 +172,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/clubs', [AdminController::class, 'clubs']);
             Route::get('/messages', [AdminController::class, 'messages']);
             Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
+            Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex']);
         });
 
         Route::middleware('throttle:60,1,admin-write')->group(function () {

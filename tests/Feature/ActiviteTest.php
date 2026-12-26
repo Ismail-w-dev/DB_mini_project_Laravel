@@ -288,4 +288,150 @@ class ActiviteTest extends TestCase
             $this->assertTrue($hasThrottle, "Missing throttle middleware on {$route->uri()}");
         }
     }
+
+    public function test_regle_1_maximum_trois_activites_en_attente_par_club(): void
+    {
+        $premiere = $this->proposer(['nom' => 'Atelier 1']);
+        $this->proposer(['nom' => 'Atelier 2']);
+        $this->proposer(['nom' => 'Atelier 3']);
+
+        $this->actingAs($this->president)->getJson('/api/activites')
+            ->assertOk()
+            ->assertJsonPath('clubs.0.en_attente', 3)
+            ->assertJsonPath('clubs.0.limite_en_attente', 3);
+
+        // 4e proposition bloquée
+        $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier 4'] + $this->proposition)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.id_club.0', 'Attendez une décision avant de proposer une autre activité.');
+
+        // Modifier une activité déjà en attente reste permis
+        $this->actingAs($this->president)->putJson("/api/activites/{$premiere}", ['nom' => 'Atelier 1 modifié'] + $this->proposition)
+            ->assertOk();
+
+        // Un autre club n'est pas limité par le club 1
+        $autrePresident = User::factory()->create();
+        DB::table('bureau')->insert([
+            'id_bureau' => 2, 'id_club' => 2, 'statut_mandat' => 'actif',
+            'date_debut_mandat' => today()->subMonth()->toDateString(),
+        ]);
+        DB::table('appartenir')->insert([
+            'id_utilisateur' => $autrePresident->getKey(), 'id_bureau' => 2, 'fonction' => 'Président',
+        ]);
+        $this->actingAs($autrePresident)->postJson('/api/activites', ['id_club' => 2, 'nom' => 'Soirée Arts'] + $this->proposition)
+            ->assertCreated();
+
+        // Dès que le responsable décide, une place se libère
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$premiere}/decision", ['statut' => 'validee'])
+            ->assertOk();
+
+        $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier 4'] + $this->proposition)
+            ->assertCreated()
+            ->assertJsonPath('en_attente', 3);
+    }
+
+    public function test_regle_2_resoumission_apres_refus_modif_obligatoire_et_troisieme_refus_definitif(): void
+    {
+        $atelier = ['nom' => 'Atelier Linux', 'budget' => 500] + $this->proposition;
+        $id = $this->proposer($atelier);
+
+        // 1er refus
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
+            'statut' => 'refusee',
+            'commentaire' => 'Budget trop élevé.',
+        ])->assertOk()->assertJsonPath('activite.refus_count', 1)->assertJsonPath('activite.refus_definitif', false);
+
+        // Renvoi sans rien changer : bloqué (même avec espaces superflus ou format décimal équivalent)
+        $this->actingAs($this->president)->postJson("/api/activites/{$id}/resoumission", ['budget' => '500.00', 'nom' => '  Atelier   Linux '] + $atelier)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.nom.0', 'Modifiez au moins un élément avant de soumettre à nouveau.');
+
+        // Même si le club a déjà 3 autres demandes en attente, la resoumission après refus reste autorisée
+        $this->proposer(['nom' => 'Autre 1']);
+        $this->proposer(['nom' => 'Autre 2']);
+        $this->proposer(['nom' => 'Autre 3']);
+
+        // 1re resoumission avec budget réduit : acceptée
+        $corrige1 = ['budget' => 300] + $atelier;
+        $this->actingAs($this->president)->postJson("/api/activites/{$id}/resoumission", $corrige1)
+            ->assertOk()
+            ->assertJsonPath('activite.statut', 'en_attente')
+            ->assertJsonPath('activite.resoumissions_restantes', 2);
+
+        // 2e refus
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
+            'statut' => 'refusee',
+            'commentaire' => 'Encore trop cher.',
+        ])->assertOk()->assertJsonPath('activite.refus_count', 2)->assertJsonPath('activite.refus_definitif', false);
+
+        $index2 = $this->actingAs($this->president)->getJson("/api/activites?id={$id}")->assertOk();
+        $index2->assertJsonPath('activites.0.resoumissions_restantes', 1);
+        $this->assertContains('resoumettre', $index2->json('activites.0.actions'));
+
+        // 2e resoumission : acceptée
+        $corrige2 = ['budget' => 150] + $atelier;
+        $this->actingAs($this->president)->postJson("/api/activites/{$id}/resoumission", $corrige2)
+            ->assertOk()
+            ->assertJsonPath('activite.statut', 'en_attente');
+
+        // 3e refus : définitif
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
+            'statut' => 'refusee',
+            'commentaire' => 'Refus final.',
+        ])->assertOk()
+            ->assertJsonPath('activite.refus_count', 3)
+            ->assertJsonPath('activite.refus_definitif', true)
+            ->assertJsonPath('activite.resoumissions_restantes', 0);
+
+        $index3 = $this->actingAs($this->president)->getJson("/api/activites?id={$id}")->assertOk();
+        $index3->assertJsonPath('activites.0.refus_definitif', true)
+            ->assertJsonPath('activites.0.resoumissions_restantes', 0);
+        $this->assertNotContains('resoumettre', $index3->json('activites.0.actions'));
+
+        // Tentative de 3e resoumission : bloquée définitivement
+        $this->actingAs($this->president)->postJson("/api/activites/{$id}/resoumission", ['budget' => 50] + $atelier)
+            ->assertConflict()
+            ->assertJsonPath('message', 'Cette activité est refusée définitivement après 3 refus.');
+    }
+
+    public function test_regle_3_pas_de_doublon_meme_club_nom_et_date(): void
+    {
+        $date = today()->addWeek()->toDateString();
+        $id = $this->proposer(['nom' => 'Atelier Linux', 'date_activite' => $date]);
+
+        // Même club, même nom (insensible à la casse/espaces) et même date (en attente) : bloqué
+        $this->actingAs($this->president)->postJson('/api/activites', ['nom' => '  atelier   linux ', 'date_activite' => $date] + $this->proposition)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.nom.0', 'Une activité avec ce nom est déjà en attente ou validée à cette date.');
+
+        // Même nom à une autre date : accepté
+        $this->proposer(['nom' => 'Atelier Linux', 'date_activite' => today()->addDays(10)->toDateString()]);
+
+        // Un autre nom à la même date : accepté, mais renommer en doublon est bloqué
+        $autre = $this->proposer(['nom' => 'Atelier Docker', 'date_activite' => $date]);
+        $this->actingAs($this->president)->putJson("/api/activites/{$autre}", ['nom' => 'Atelier Linux', 'date_activite' => $date] + $this->proposition)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.nom.0', 'Une activité avec ce nom est déjà en attente ou validée à cette date.');
+
+        // Validée à cette date : doublon toujours bloqué
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", ['statut' => 'validee'])->assertOk();
+        $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier Linux', 'date_activite' => $date] + $this->proposition)
+            ->assertUnprocessable();
+
+        // Autre club à la même date avec le même nom : autorisé
+        $autrePresident = User::factory()->create();
+        DB::table('bureau')->insert([
+            'id_bureau' => 2, 'id_club' => 2, 'statut_mandat' => 'actif',
+            'date_debut_mandat' => today()->subMonth()->toDateString(),
+        ]);
+        DB::table('appartenir')->insert([
+            'id_utilisateur' => $autrePresident->getKey(), 'id_bureau' => 2, 'fonction' => 'Président',
+        ]);
+        $this->actingAs($autrePresident)->postJson('/api/activites', ['id_club' => 2, 'nom' => 'Atelier Linux', 'date_activite' => $date] + $this->proposition)
+            ->assertCreated();
+
+        // Une activité refusée ne bloque pas une nouvelle proposition du même nom à la même date
+        $this->actingAs($this->responsable)->postJson("/api/activites/{$autre}/decision", ['statut' => 'refusee', 'commentaire' => 'Non'])->assertOk();
+        $this->proposer(['nom' => 'Atelier Docker', 'date_activite' => $date]);
+    }
 }

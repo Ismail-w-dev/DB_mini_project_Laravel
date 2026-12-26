@@ -1,5 +1,5 @@
 import {
-  CalendarDays, DoorOpen, FileText, IdCard, LayoutDashboard, ListChecks, LogOut, Mail, Megaphone, Shield, UserRound, Users, X,
+  CalendarDays, DoorOpen, FileText, IdCard, LayoutDashboard, ListChecks, LogOut, Mail, Megaphone, MessageSquare, Shield, UserRound, Users, X,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
@@ -20,6 +20,7 @@ export default function AppHeader() {
 
   const initials = `${user?.prenom?.[0] ?? ''}${user?.nom?.[0] ?? ''}`.toUpperCase()
   const unread = user?.unread_messages_count ?? 0
+  const unreadChat = user?.unread_chat_count ?? 0
 
   const links = [
     { to: '/tableau-de-bord', label: user?.is_administration ? t('Espace Administration') : t('Tableau de bord'), icon: LayoutDashboard },
@@ -74,6 +75,11 @@ export default function AppHeader() {
   return (
     <>
       <SiteHeader>
+        <NavLink to="/chat" className="button button-quiet nav-link" aria-label={t('Discussions')}>
+          <MessageSquare size={18} aria-hidden="true" />
+          <span className="hide-small">{t('Discussions')}</span>
+          {unreadChat > 0 && <span className="nav-badge" aria-label={t('{unread} non lus', { unread: unreadChat })}>{unreadChat > 99 ? '99+' : unreadChat}</span>}
+        </NavLink>
         <NavLink to="/messagerie" className="button button-quiet nav-link" aria-label={t('Messagerie')}>
           <Mail size={18} aria-hidden="true" />
           <span className="hide-small">{t('Messagerie')}</span>
