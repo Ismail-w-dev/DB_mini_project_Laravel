@@ -16,6 +16,7 @@ use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
+use App\Support\Fonctions;
 use App\Support\EmailMask;
 use App\Support\MessageAttachments;
 use App\Support\Niveaux;
@@ -44,8 +45,8 @@ class AdminController extends Controller
         $now = now();
 
         $kpiRow = DB::query()
-            ->selectSub(DB::table('users')->selectRaw('count(*)'), 'users_total')
-            ->selectSub(DB::table('users')->whereNull('email_verified_at')->selectRaw('count(*)'), 'users_unverified')
+            ->selectSub(User::query()->selectRaw('count(*)')->toBase(), 'users_total')
+            ->selectSub(User::query()->whereNull('email_verified_at')->selectRaw('count(*)')->toBase(), 'users_unverified')
             ->selectSub(
                 DB::table('user_sanctions')
                     ->where('type', UserSanction::TYPE_SUSPENSION)
@@ -81,6 +82,7 @@ class AdminController extends Controller
                 'clubs_sanctioned' => (int) ($kpiRow->clubs_sanctioned ?? 0),
                 'messages_sent' => (int) ($kpiRow->messages_sent ?? 0),
             ],
+            'promotions' => $this->promotions(),
             'sender_presets' => AdminMessage::SENDER_PRESETS,
             'user_capabilities' => SanctionCapability::catalog(SanctionCapability::forUsers()),
             'club_capabilities' => SanctionCapability::catalog(SanctionCapability::forClubs()),
@@ -93,6 +95,23 @@ class AdminController extends Controller
                 'created_at' => $announcement->created_at?->toIso8601String(),
             ] : null,
         ]);
+    }
+
+    private function promotions(): Collection
+    {
+        if (! DbSchema::hasTable('student_roster') || ! DbSchema::hasTable('etudiant')) {
+            return collect();
+        }
+
+        return DB::table('student_roster as sr')
+            ->leftJoin('etudiant as e', 'e.apogee', '=', 'sr.apogee')
+            ->leftJoin('users as u', fn ($join) => $join->on('u.id_utilisateur', '=', 'e.id_utilisateur')
+                ->whereNotNull('u.email_verified_at')
+                ->when(User::canArchive(), fn ($q) => $q->whereNull('u.archived_at')))
+            ->groupBy('sr.niveau')
+            ->selectRaw('sr.niveau, count(*) as total, count(u.id_utilisateur) as registered')
+            ->get()
+            ->map(fn (object $row) => ['niveau' => $row->niveau, 'total' => (int) $row->total, 'registered' => (int) $row->registered]);
     }
 
     public function users(Request $request): JsonResponse
@@ -433,6 +452,23 @@ class AdminController extends Controller
                         'bureaux' => implode(', ', $activeBureaux),
                     ]),
                 ]);
+            }
+        }
+
+        if (! Niveaux::eligibleForPresident($newNiveau)) {
+            $presided = DbSchema::hasTable('bureau') && DbSchema::hasTable('appartenir') && $clubAccess->currentBureau(DB::table('bureau as b'))
+                ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
+                ->where('ap.id_utilisateur', $target->id_utilisateur)
+                ->pluck('ap.fonction')
+                ->contains(fn (?string $fonction): bool => Fonctions::estPresident($fonction));
+            $presidesAde = DbSchema::hasTable('ade') && DbSchema::hasTable('composer') && DB::table('composer as co')
+                ->join('ade as a', 'a.id_ade', '=', 'co.id_ade')
+                ->where('a.annee_universitaire', AnneeUniversitaire::current()->label())
+                ->where('co.id_utilisateur', $target->id_utilisateur)
+                ->pluck('co.poste')
+                ->contains(fn (?string $poste): bool => Fonctions::estPresident($poste));
+            if ($presided || $presidesAde) {
+                throw ValidationException::withMessages(['niveau' => __('Cet étudiant est président et doit rester en 2e année du cycle d’ingénieur. Retirez-le d’abord du bureau.')]);
             }
         }
 

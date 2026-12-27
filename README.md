@@ -10,7 +10,7 @@ Platform for managing extracurricular activities at ENSET Mohammedia: clubs, the
 
 Done:
 
-- [x] Student sign-up (Apogée, niveau), login, e-mail confirmation, password reset
+- [x] Account activation from the official scolarité list, login, password reset
 - [x] "Mon espace": member card and contact details
 - [x] Role-based dashboard (`/tableau-de-bord`): activities carried out, pending validations, upcoming activities, room bookings, members, budget planned vs spent, charts per month, status, club and room
 - [x] Demo data for testing every role
@@ -46,7 +46,7 @@ database/
   migrations/            Laravel tables + users (renamed from utilisateur, with locale)
   seeders/DemoSeeder.php demo data
 frontend/src/
-  pages/                 Home, Login, Register, Account, Dashboard…
+  pages/                 Home, Login, RequestActivation, ActivateAccount, Account, Dashboard…
   components/            AppHeader, Charts, forms
 routes/api.php           the JSON API (/api/...)
 routes/web.php           serves the React app for every page URL
@@ -107,6 +107,50 @@ French is the default, and the public pages are always in French.
 
 Run `php artisan migrate` once to add `users.locale` and the `user_photos` table (profile photos).
 
+## Student accounts
+
+Students do not sign up. The school already knows them, so they activate their account.
+
+1. The administration imports the scolarité list (`email`, `apogee`, `niveau`, and optionally `nom`, `prenom`). Without names, they are derived from the address.
+2. The student enters their student address on `/inscription`. The answer is always the same, so nobody can find out who is on the list.
+3. The e-mailed link (valid 60 minutes) opens `/activer-compte/...`. The student chooses a password and the account is created, already confirmed. Nothing else is asked.
+4. If it does not work, the page shows the school's contact address (`CONTACT_EMAIL` in `frontend/src/components/ContactHelp.jsx`). The administration then adds the student by hand ("Ajouter un étudiant") or imports a new list, and the student can activate the account right away.
+
+Students cannot edit their name: the administration corrects it in the list. An account created by the old sign-up and never confirmed can be activated the same way, which replaces its password.
+
+Run once after updating: `php artisan migrate`, then `php artisan cache:clear`.
+
+Code: `app/Services/Accounts/ActivationService.php`, `app/Http/Controllers/Auth/ActivationController.php`.
+
+## New academic year
+
+"Liste de la scolarité" > "Importer une liste" offers two choices:
+
+- **Des étudiants à ajouter:** adds or updates the students in the file. Nothing else changes.
+- **La liste complète d'une nouvelle année:** starts the year. A preview shows the numbers first.
+  - Students in both lists keep their account and password, and their level is updated. They are matched by Apogée, then by e-mail.
+  - New students join the list and activate their account.
+  - Students missing from the file are archived: they cannot sign in and no longer appear, except in past bureaux.
+  - Club memberships are reset and current bureaux are closed. Past bureaux stay in the history.
+
+A backup is made before every import, compressed and split into parts of 500 rows (`year_backups`, `year_backup_parts`). About 0.7 MB for 5,000 students. Passwords are not copied in it. The "Archives" tab downloads a backup as a zip, undoes the last import, or brings one student back.
+
+Bureau rules: no last-year student (3rd year or Master 2) in a bureau or the ADE, a missing level is refused, and the president of a club or of the ADE must be in 2nd year of the engineering cycle. An import removes anyone who no longer qualifies.
+
+Code: `app/Services/Roster/`, `app/Services/Clubs/BureauRules.php`.
+
+## Club members
+
+A president, vice-president or general secretary (or the sponsor and staff) imports the Excel file filled in at the club stand, with the columns `Nom`, `Prénom` and `Apogée`. Students are found by Apogée, e-mail or name. A student without an active account becomes a member when activating it (`club_pending_members`). Namesakes and unknown names are shown and skipped.
+
+A student can belong to several clubs and see the page of every club. Announcements (`club_announcements`) and the member list are for members only.
+
+Code: `app/Services/Clubs/ClubMemberImport.php`, `frontend/src/components/clubs/`.
+
+## Gestion & contrôles
+
+Page `/administration` (React, `frontend/src/components/admin/`). The header draws one arch per filière and one line per year, filled by the share of activated accounts (`promotions` in `GET /api/admin/overview`). Choosing an arch opens the scolarité list of that filière.
+
 ## Tableau de bord
 
 Page `/tableau-de-bord` (React), data from `GET /api/dashboard?annee=2026-2027` (signed in, confirmed e-mail). Without `annee`, the current academic year (1 September to 31 August) is used.
@@ -160,5 +204,5 @@ To remove it later: delete the `@demo.enset.test` users and the clubs, activitie
 
 ## Known limitations
 
-- **Sign-up needs e-mail:** no mail service is configured in production yet, so new accounts never receive their confirmation link. Use the demo accounts.
+- **Activation needs e-mail:** no mail service is configured in production yet, so students never receive their activation link. Set the `MAIL_*` variables, or use the demo accounts.
 - **The schema is not in the migrations:** the domain tables (`club`, `activite`, `reservation`…) were created directly in Supabase, so a fresh database cannot be rebuilt from this repo yet.

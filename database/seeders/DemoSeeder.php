@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
-use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
@@ -73,7 +72,7 @@ class DemoSeeder extends Seeder
         'Ouazzani', 'Sefrioui', 'Kettani', 'Naciri', 'Bouzidi', 'El Mansouri', 'Zniber', 'Hajji', 'Rachidi', 'Saidi',
         'Moussaoui', 'Filali', 'Belkadi', 'Skalli', 'Bakkali', 'Tahiri', 'Guessous', 'Squalli', 'Jabri', 'Ziani'];
 
-    private const NIVEAUX = RegisterRequest::NIVEAUX;
+    private const NIVEAUX = Niveaux::ALL;
 
     private const MOTIFS_REFUS = [
         'Budget trop élevé par rapport aux activités prévues ce mois-ci.',
@@ -159,7 +158,9 @@ class DemoSeeder extends Seeder
                         'id_club' => $clubId,
                     ]);
                     $available = array_values(array_diff($pool, $assignedByYear[$y]));
-                    $team = array_slice($available, 0, 4);
+                    $leader = DB::table('etudiant')->whereIn('id_utilisateur', $available)->get()
+                        ->first(fn (object $student): bool => Niveaux::eligibleForPresident($student->niveau))->id_utilisateur;
+                    $team = array_slice([$leader, ...array_diff($available, [$leader])], 0, 4);
                     if ($isCurrent && $i === 1) {
                         $team[0] = $president;
                     }
@@ -173,8 +174,12 @@ class DemoSeeder extends Seeder
 
             foreach ($years as $y => $year) {
                 $ade = $this->insert('ade', 'id_ade', ['annee_universitaire' => $year->label(), 'email_ade' => 'ade@'.self::DOMAIN]);
+                $team = array_slice($students, 50 + $y * 5, 5);
+                $leader = DB::table('etudiant')->whereIn('id_utilisateur', $team)->get()
+                    ->first(fn (object $student): bool => Niveaux::eligibleForPresident($student->niveau))->id_utilisateur;
+                $team = [$leader, ...array_values(array_diff($team, [$leader]))];
                 foreach (['Président', 'Vice-présidente', 'Secrétaire générale', 'Trésorier', 'Chargé de communication'] as $k => $poste) {
-                    DB::table('composer')->insert(['id_ade' => $ade, 'id_utilisateur' => $students[50 + $y * 5 + $k], 'poste' => $poste]);
+                    DB::table('composer')->insert(['id_ade' => $ade, 'id_utilisateur' => $team[$k], 'poste' => $poste]);
                 }
 
                 $planned = [];
@@ -391,7 +396,7 @@ class DemoSeeder extends Seeder
             // Keep seeded bureau/ADE candidates (0, 2..59) eligible; assign final-year levels only to non-officer slots.
             $niveau = ($i === 1)
                 ? Niveaux::FINAL_YEARS[0]
-                : $eligible[$i % count($eligible)];
+                : ($i === 0 ? 'BDCC2' : $eligible[$i % count($eligible)]);
             $apogee = (string) (22100000 + $i * 37);
             DB::table('etudiant')->insert([
                 'id_utilisateur' => $id,

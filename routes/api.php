@@ -7,12 +7,15 @@ use App\Http\Controllers\Activites\CompteRenduController;
 use App\Http\Controllers\Activites\ParticipationController;
 use App\Http\Controllers\Ade\AdeController;
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\ArchiveController;
 use App\Http\Controllers\Admin\StudentRosterController;
 use App\Http\Controllers\Auth\AccountController;
+use App\Http\Controllers\Auth\ActivationController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\Clubs\ClubAnnouncementController;
 use App\Http\Controllers\Clubs\ClubController;
 use App\Http\Controllers\Clubs\ClubMandateController;
 use App\Http\Controllers\Clubs\ClubMemberController;
@@ -23,7 +26,11 @@ use App\Http\Controllers\PhotoController;
 use App\Http\Controllers\ReservationController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:20,1');
+Route::post('/activation', [ActivationController::class, 'sendLink'])->middleware('throttle:activation-email');
+Route::middleware(['signed:relative', 'throttle:20,1'])->whereNumber('entry')->group(function () {
+    Route::get('/activation/{entry}/{hash}', [ActivationController::class, 'show'])->name('activation.show');
+    Route::post('/activation/{entry}/{hash}', [ActivationController::class, 'store']);
+});
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/forgot-password', [PasswordResetController::class, 'sendLink'])->middleware('throttle:password-email');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:6,1');
@@ -108,6 +115,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         Route::middleware('throttle:240,1,clubs-read')->group(function () {
             Route::get('/', [ClubController::class, 'index']);
             Route::get('/{club}', [ClubController::class, 'show']);
+            Route::get('/{club}/membres/modele', [ClubMemberController::class, 'template']);
             Route::get('/{club}/candidats', [ClubMemberController::class, 'candidates']);
         });
 
@@ -117,6 +125,9 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::put('/{club}/parrain', [ClubController::class, 'assignSponsor']);
             Route::delete('/{club}', [ClubController::class, 'destroy']);
 
+            Route::post('/{club}/annonces', [ClubAnnouncementController::class, 'store']);
+            Route::delete('/{club}/annonces/{annonce}', [ClubAnnouncementController::class, 'destroy'])->whereNumber('annonce');
+            Route::post('/{club}/membres/import', [ClubMemberController::class, 'import']);
             Route::post('/{club}/membres', [ClubMemberController::class, 'store']);
             Route::delete('/{club}/membres/{member}', [ClubMemberController::class, 'destroy']);
 
@@ -184,6 +195,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
             Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex']);
             Route::get('/roster', [StudentRosterController::class, 'index']);
+            Route::get('/archives', [ArchiveController::class, 'index']);
+            Route::get('/archives/sauvegardes/{id}', [ArchiveController::class, 'download'])->whereNumber('id');
             Route::get('/roster/template', [StudentRosterController::class, 'template']);
         });
 
@@ -194,6 +207,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
             Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
 
+            Route::post('/archives/sauvegardes/{id}/annulation', [ArchiveController::class, 'restore'])->whereNumber('id');
+            Route::post('/archives/etudiants/{id}/retour', [ArchiveController::class, 'restoreStudent'])->whereUuid('id');
             Route::post('/roster/import', [StudentRosterController::class, 'import']);
             Route::post('/roster', [StudentRosterController::class, 'store']);
             Route::delete('/roster/{entry}', [StudentRosterController::class, 'destroy'])->whereNumber('entry');

@@ -33,17 +33,17 @@ class UserSanction extends Model
 
     public function user(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'user_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'created_by', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function revoker(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'revoked_by', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'revoked_by', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function scopeActive(Builder $query): Builder

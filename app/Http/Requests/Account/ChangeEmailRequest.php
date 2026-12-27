@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Account;
 
-use App\Http\Requests\Auth\RegisterRequest;
+use App\Support\AccountRules;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -18,7 +18,7 @@ class ChangeEmailRequest extends AccountRequest
 
     protected function fieldRules(): array
     {
-        return ['email' => [...RegisterRequest::emailRules($this->user()), Rule::notIn([$this->user()->email])]];
+        return ['email' => [...AccountRules::email($this->user()), Rule::notIn([$this->user()->email])]];
     }
 
     protected function passedValidation(): void

@@ -11,7 +11,7 @@ import '../club.css'
 
 const INTRO = {
   marrain_parrain: 'Les clubs dont vous êtes la marraine ou le parrain.',
-  etudiant: 'Les clubs dont vous êtes membre.',
+  etudiant: 'Découvrez tous les clubs de l’école. Vous pouvez être membre de plusieurs clubs.',
 }
 
 export default function Clubs() {
@@ -52,7 +52,7 @@ export default function Clubs() {
                     ? t('Aucun club pour le moment. Créez le premier.')
                     : user.role === 'marrain_parrain'
                       ? t('Aucun club ne vous est affecté pour le moment.')
-                      : t('Vous n’êtes membre d’aucun club pour le moment.')}
+                      : t('Aucun club pour le moment.')}
                 </p>
               </div>
             )}
@@ -60,7 +60,10 @@ export default function Clubs() {
               {data?.data.map((club) => (
                 <li key={club.id}>
                   <Link to={`/clubs/${club.id}`} className="panel club-card">
-                    <span className="badge badge-neutral">{t(club.categorie)}</span>
+                    <span className="club-card-top">
+                      <span className="badge badge-neutral">{t(club.categorie)}</span>
+                      {user.role === 'etudiant' && club.est_membre && <span className="badge badge-success">{t('Vous êtes membre')}</span>}
+                    </span>
                     <strong>{club.nom}</strong>
                     <span className="club-card-meta">
                       {club.parrain ? t('Parrainé par {parrain}', { parrain: club.parrain }) : t('Sans marraine / parrain')} · {tn(club.membres, '{count} membre', '{count} membres')}

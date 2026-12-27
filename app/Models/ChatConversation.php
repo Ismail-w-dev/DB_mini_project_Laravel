@@ -39,12 +39,12 @@ class ChatConversation extends Model
 
     public function userOne(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_one_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'user_one_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function userTwo(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'user_two_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'user_two_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function messages(): HasMany

@@ -5,12 +5,18 @@ namespace App\Http\Controllers\Clubs;
 use App\Enums\SanctionCapability;
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Clubs\ClubMemberImport;
+use App\Support\DbSchema;
+use App\Support\RosterSpreadsheetParser;
+use App\Support\XlsxWriter;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 class ClubMemberController extends ClubBaseController
 {
@@ -32,6 +38,7 @@ class ClubMemberController extends ClubBaseController
             ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
             ->where('u.role', User::ROLE_ETUDIANT)
             ->whereNotNull('u.email_verified_at')
+            ->when(User::canArchive(), fn (Builder $b) => $b->whereNull('u.archived_at'))
             ->whereNotExists(fn (Builder $s) => $s
                 ->from('adherer as ad')
                 ->where('ad.id_club', $club)
@@ -77,6 +84,42 @@ class ClubMemberController extends ClubBaseController
             $this->record($request, 'club.member_added', $row, ['member' => $id]);
 
             return response()->json(['message' => __('Membre ajouté.')], 201);
+        });
+    }
+
+    public function template(Request $request, int $club): Response
+    {
+        $row = $this->club($request->user(), $club);
+        abort_unless($this->access->abilities($request->user(), $row)['add_members'], 403, __('Vous ne pouvez pas ajouter de membres.'));
+
+        return XlsxWriter::download([['Nom', 'Prénom', 'Apogée']], 'inscriptions-club.xlsx');
+    }
+
+    public function import(Request $request, int $club, ClubMemberImport $imports): JsonResponse
+    {
+        abort_unless(DbSchema::hasTable('club_pending_members'), 503, __('L’import des inscriptions n’est pas encore activé.'));
+
+        return $this->change($request, $club, 'add_members', function (object $row) use ($request, $imports) {
+            $request->validate([
+                'file' => ['required', 'file', 'max:'.RosterSpreadsheetParser::MAX_FILE_KB],
+                'apercu' => ['nullable', 'boolean'],
+            ]);
+
+            $lines = $imports->read($request->file('file'), (int) $row->id_club);
+            $counts = array_count_values(array_column($lines, 'statut'));
+            $added = $counts['ajoute'] ?? 0;
+            $waiting = $counts['en_attente'] ?? 0;
+
+            if (! $request->boolean('apercu')) {
+                $imports->apply($lines, (int) $row->id_club);
+                $this->record($request, 'club.members_imported', $row, $counts);
+            }
+
+            return response()->json([
+                'message' => __(':ajoutes membres ajoutés, :attente en attente d’activation.', ['ajoutes' => $added, 'attente' => $waiting]),
+                'resume' => $counts,
+                'lignes' => array_map(static fn (array $line): array => Arr::except($line, ['id', 'apogee']), $lines),
+            ]);
         });
     }
 

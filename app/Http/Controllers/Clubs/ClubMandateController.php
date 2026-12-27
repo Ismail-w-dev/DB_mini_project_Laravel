@@ -4,9 +4,9 @@ namespace App\Http\Controllers\Clubs;
 
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Clubs\BureauRules;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
-use App\Support\Niveaux;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -45,6 +45,11 @@ class ClubMandateController extends ClubBaseController
 
             if ($thisYear !== null) {
                 DB::table('bureau')->where('id_bureau', $thisYear->id_bureau)->update(['statut_mandat' => 'actif', 'date_fin_mandat' => null]);
+                DB::table('appartenir')
+                    ->where('id_bureau', $thisYear->id_bureau)
+                    ->whereNotIn('id_utilisateur', DB::table('adherer')->where('id_club', $row->id_club)->select('id_utilisateur'))
+                    ->delete();
+                app(BureauRules::class)->removeIneligible();
             } else {
                 TableKey::insert('bureau', 'id_bureau', [
                     'date_debut_mandat' => $year->start(),
@@ -104,10 +109,9 @@ class ClubMandateController extends ClubBaseController
             }
 
             $niveau = DB::table('etudiant')->where('id_utilisateur', $member)->value('niveau');
-            if (Niveaux::isFinalYear(is_string($niveau) ? $niveau : null)) {
-                throw ValidationException::withMessages([
-                    'id_utilisateur' => __('Les étudiants de dernière année (3e année ou Master 2) ne peuvent pas être président ni membre du bureau d’un club.'),
-                ]);
+            $refusal = app(BureauRules::class)->refusal($niveau, $fonction);
+            if ($refusal !== null) {
+                throw ValidationException::withMessages(['id_utilisateur' => $refusal]);
             }
 
             $otherClub = $this->access->currentBureau(DB::table('bureau as b'))

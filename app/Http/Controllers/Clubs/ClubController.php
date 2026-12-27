@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Clubs;
 
+use App\Enums\StatutActivite;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Models\UserSanction;
 use App\Support\AnneeUniversitaire;
+use App\Support\DbSchema;
 use App\Support\Niveaux;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
@@ -22,7 +24,9 @@ class ClubController extends ClubBaseController
     {
         $user = $request->user();
 
-        $clubRows = $this->access->visibleTo(DB::table('club as c'), $user)
+        $mine = $this->access->visibleTo(DB::table('club as c'), $user)->pluck('c.id_club')->flip();
+        $clubRows = DB::table('club as c')
+            ->when($user->role !== User::ROLE_ETUDIANT, fn (Builder $q) => $this->access->visibleTo($q, $user))
             ->leftJoin('users as u', 'u.id_utilisateur', '=', 'c.id_utilisateur')
             ->orderBy('c.nom')
             ->select(['c.id_club as id', 'c.nom', 'c.categorie', 'u.prenom', 'u.nom as parrain_nom'])
@@ -43,6 +47,7 @@ class ClubController extends ClubBaseController
             'categorie' => $club->categorie,
             'parrain' => trim(($club->prenom ?? '').' '.($club->parrain_nom ?? '')) ?: null,
             'membres' => (int) ($membresByClub->get((int) $club->id) ?? 0),
+            'est_membre' => $mine->has($club->id),
         ]);
 
         return response()->json([
@@ -56,7 +61,11 @@ class ClubController extends ClubBaseController
     public function show(Request $request, int $club): JsonResponse
     {
         $user = $request->user();
-        $row = $this->club($user, $club);
+        $inside = $this->access->visibleTo(DB::table('club as c'), $user)->where('c.id_club', $club)->exists();
+        $row = $inside || $user->role !== User::ROLE_ETUDIANT
+            ? $this->club($user, $club)
+            : DB::table('club')->where('id_club', $club)->first();
+        abort_if($row === null, 404, __('Club introuvable.'));
         $abilities = $this->access->abilities($user, $row);
         $current = AnneeUniversitaire::current();
 
@@ -65,7 +74,7 @@ class ClubController extends ClubBaseController
             : DB::table('users as u')
                 ->leftJoin('marrain_parrain as m', 'm.id_utilisateur', '=', 'u.id_utilisateur')
                 ->where('u.id_utilisateur', $row->id_utilisateur)
-                ->first(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'u.email', 'm.departement']);
+                ->first(['u.id_utilisateur as id', 'u.prenom', 'u.nom', ...($inside ? ['u.email'] : []), 'm.departement']);
 
         $memberCols = ['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.niveau', 'ad.date_adhesion'];
         if ($abilities['manage_members']) {
@@ -77,6 +86,7 @@ class ClubController extends ClubBaseController
             ->join('users as u', 'u.id_utilisateur', '=', 'ad.id_utilisateur')
             ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
             ->where('ad.id_club', $club)
+            ->when(! $inside, fn (Builder $q) => $q->whereRaw('1 = 0'))
             ->orderBy('u.nom')->orderBy('u.prenom')
             ->get($memberCols);
 
@@ -107,6 +117,8 @@ class ClubController extends ClubBaseController
                 $reason = __('Compte suspendu');
             } elseif (Niveaux::isFinalYear($member->niveau)) {
                 $reason = __('Dernière année — non éligible');
+            } elseif (! Niveaux::eligibleForBureau($member->niveau)) {
+                $reason = __('Niveau non renseigné');
             } elseif ($otherClub !== null) {
                 $reason = __('Déjà au bureau de :club', ['club' => $otherClub]);
             }
@@ -118,6 +130,7 @@ class ClubController extends ClubBaseController
                 'niveau' => $member->niveau,
                 'date_adhesion' => $member->date_adhesion,
                 'eligible_bureau' => $reason === null,
+                'eligible_president' => $reason === null && Niveaux::eligibleForPresident($member->niveau),
                 'ineligible_reason' => $reason,
                 'other_bureau_club' => $otherClub,
             ];
@@ -166,7 +179,14 @@ class ClubController extends ClubBaseController
                 'date_creation' => $row->date_creation ? substr((string) $row->date_creation, 0, 10) : null,
             ],
             'parrain' => $sponsor,
+            'est_membre' => $inside,
             'membres' => $membres,
+            'membres_total' => DB::table('adherer')->where('id_club', $club)->count(),
+            'membres_en_attente' => $abilities['manage_members'] && DbSchema::hasTable('club_pending_members')
+                ? DB::table('club_pending_members')->where('club_id', $club)->count()
+                : 0,
+            'annonces' => $inside ? $this->announcements($club) : [],
+            'activites' => $this->upcoming($club),
             'mandats' => $mandats,
             'annee_courante' => $current->label(),
             'abilities' => $abilities,
@@ -236,6 +256,11 @@ class ClubController extends ClubBaseController
             DB::table('appartenir')->whereIn('id_bureau', DB::table('bureau')->where('id_club', $id)->select('id_bureau'))->delete();
             DB::table('bureau')->where('id_club', $id)->delete();
             DB::table('adherer')->where('id_club', $id)->delete();
+            foreach (['club_pending_members', 'club_announcements'] as $table) {
+                if (DbSchema::hasTable($table)) {
+                    DB::table($table)->where('club_id', $id)->delete();
+                }
+            }
             DB::table('club')->where('id_club', $id)->delete();
             // The id may be given to a new club later: it must not inherit these measures.
             ClubSanction::active()->where('club_id', $id)->update(['revoked_at' => now(), 'revoked_by' => $request->user()->id_utilisateur]);
@@ -291,6 +316,37 @@ class ClubController extends ClubBaseController
         if ($taken) {
             throw ValidationException::withMessages(['nom' => __('Un club porte déjà ce nom.')]);
         }
+    }
+
+    private function announcements(int $club): mixed
+    {
+        if (! DbSchema::hasTable('club_announcements')) {
+            return [];
+        }
+
+        return DB::table('club_announcements as n')
+            ->leftJoin('users as u', 'u.id_utilisateur', '=', 'n.author_id')
+            ->where('n.club_id', $club)
+            ->where('n.created_at', '>=', AnneeUniversitaire::current()->start())
+            ->orderByDesc('n.id')
+            ->limit(20)
+            ->get(['n.id', 'n.titre', 'n.contenu', 'n.created_at', 'u.prenom', 'u.nom']);
+    }
+
+    private function upcoming(int $club): mixed
+    {
+        if (! DbSchema::hasTable('activite') || ! DbSchema::hasTable('proposer')) {
+            return [];
+        }
+
+        return DB::table('activite as a')
+            ->join('proposer as p', 'p.id_activite', '=', 'a.id_activite')
+            ->where('p.id_club', $club)
+            ->where('a.statut', StatutActivite::Validee->value)
+            ->whereDate('a.date_activite', '>=', today())
+            ->orderBy('a.date_activite')->orderBy('a.heure_debut')
+            ->limit(10)
+            ->get(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin', 'a.lieu']);
     }
 
     private function sponsors(): mixed

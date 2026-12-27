@@ -7,6 +7,7 @@ import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
+import { canPreside } from '../lib/validation.js'
 import { t } from '../lib/i18n.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
@@ -206,6 +207,8 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
   const [resultats, setResultats] = useState([])
   const [choisi, setChoisi] = useState(membre ?? null)
   const [error, setError] = useState(null)
+  const [poste, setPoste] = useState(membre?.fonction ?? '')
+  const wrongYear = ['président', 'présidente'].includes(poste.trim().toLowerCase()) && choisi && !canPreside(choisi.niveau)
 
   useEffect(() => {
     if (q.trim().length < 3) return undefined
@@ -223,7 +226,6 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
 
   const submit = async (event) => {
     event.preventDefault()
-    const { poste } = Object.fromEntries(new FormData(event.currentTarget))
     try {
       const { message } = await api.put(`/ade/${ade.id}/membres`, { id_utilisateur: choisi.id, poste })
       await onDone(message)
@@ -246,7 +248,7 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
                   <span>
                     <strong>{e.prenom} {e.nom}</strong>
                     <small>{[e.apogee, e.niveau].filter(Boolean).join(' · ')}</small>
-                    {e.eligible === false && <small className="badge badge-warn">{t('Dernière année — non éligible')}</small>}
+                    {e.eligible === false && <small className="badge badge-warn">{e.niveau ? t('Dernière année — non éligible') : t('Niveau non renseigné')}</small>}
                   </span>
                   <button
                     type="button"
@@ -263,10 +265,10 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
         )}
         {choisi && (
           <>
-            <p><strong>{choisi.prenom} {choisi.nom}</strong></p>
-            <TextField name="poste" label={t('Poste')} list="ade-postes" defaultValue={membre?.fonction ?? ''} maxLength={50} required autoFocus />
+            <p><strong>{choisi.prenom} {choisi.nom}</strong>{choisi.niveau && `, ${choisi.niveau}`}</p>
+            <TextField name="poste" label={t('Poste')} list="ade-postes" value={poste} onChange={(event) => setPoste(event.target.value)} error={wrongYear ? t('Le président de l’ADE doit être en 2e année du cycle d’ingénieur.') : null} maxLength={50} required autoFocus />
             <datalist id="ade-postes">{POSTES.map((poste) => <option key={poste} value={poste} label={t(poste)} />)}</datalist>
-            <button type="submit" className="button button-primary button-wide">{t('Enregistrer')}</button>
+            <button type="submit" className="button button-primary button-wide" disabled={!poste.trim() || wrongYear}>{t('Enregistrer')}</button>
           </>
         )}
       </form>

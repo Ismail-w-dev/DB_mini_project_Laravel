@@ -42,7 +42,17 @@ class AccountController extends Controller
         $data = $request->safe(['prenom', 'nom', 'tel']);
         $data['prenom'] = StudentIdentity::formatName((string) $data['prenom']);
         $data['nom'] = StudentIdentity::formatName((string) $data['nom']);
-        $nameChanged = $data['prenom'] !== $user->prenom || $data['nom'] !== $user->nom;
+        $nameChanged = $data['prenom'] !== StudentIdentity::formatName($user->prenom)
+            || $data['nom'] !== StudentIdentity::formatName($user->nom);
+        if (! $nameChanged) {
+            unset($data['prenom'], $data['nom']);
+        }
+
+        if ($nameChanged && $user->role === User::ROLE_ETUDIANT) {
+            throw ValidationException::withMessages([
+                'prenom' => __('Votre nom est géré par l’administration. Contactez-la pour le corriger.'),
+            ]);
+        }
 
         if ($nameChanged && ($nextAllowed = NameChangeCooldown::nextAllowedAt($user)) !== null) {
             $hours = max(1, (int) ceil(now()->diffInSeconds($nextAllowed) / 3600));
@@ -128,7 +138,7 @@ class AccountController extends Controller
 
         abort_if($email === null, 403);
 
-        if (User::where('email', $email)->exists()) {
+        if (User::withoutGlobalScope(User::ACTIVE_SCOPE)->where('email', $email)->exists()) {
             throw ValidationException::withMessages(['email' => __('validation.custom.email.unique')]);
         }
 

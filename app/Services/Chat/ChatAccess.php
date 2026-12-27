@@ -136,7 +136,7 @@ class ChatAccess
             return false;
         }
 
-        if (! $target->hasVerifiedEmail() || $target->isSuspended()) {
+        if (! $target->hasVerifiedEmail() || $target->isSuspended() || $target->archived_at !== null) {
             return false;
         }
 
@@ -190,7 +190,7 @@ class ChatAccess
 
             $other = $conversation->userOne;
 
-            return $other !== null && ! $other->isAdministration() && $other->hasVerifiedEmail() && ! $other->isSuspended();
+            return $other !== null && ! $other->isAdministration() && $other->archived_at === null && $other->hasVerifiedEmail() && ! $other->isSuspended();
         }
 
         $other = $conversation->user_one_id === $actor->id_utilisateur

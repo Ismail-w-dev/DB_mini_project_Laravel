@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\StudentRoster;
 use App\Models\User;
 use App\Support\EmailMask;
 use Illuminate\Auth\Notifications\ResetPassword;
@@ -112,21 +111,7 @@ class SecurityTest extends TestCase
 
     public function test_names_reject_markdown_and_html_injection_and_phone_requires_digits(): void
     {
-        StudentRoster::create([
-            'email' => 'salma.alaoui-etu@etu.univh2c.ma',
-            'apogee' => '22000123',
-            'niveau' => 'BDCC2',
-            'annee_universitaire' => '2026-2027',
-        ]);
-
-        $this->postJson('/api/register', [
-            'email' => 'salma.alaoui-etu@etu.univh2c.ma',
-            'tel' => '---------',
-            'password' => 'Securite!2026',
-            'password_confirmation' => 'Securite!2026',
-        ])->assertUnprocessable()->assertJsonValidationErrors(['tel']);
-
-        $user = User::factory()->create(['email' => 'profile.check-etu@etu.univh2c.ma']);
+        $user = User::factory()->create(['role' => User::ROLE_RESPONSABLE]);
         $this->actingAs($user)->putJson('/api/account/profile', [
             'prenom' => '[Verifier ici](https://evil.example)',
             'nom' => '<script>alert(1)</script>',

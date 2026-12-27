@@ -70,7 +70,7 @@ class StudentRosterTest extends TestCase
         }
     }
 
-    public function test_admin_can_import_csv_semicolon_bom_and_student_registers_without_apogee_or_niveau(): void
+    public function test_admin_can_import_csv_and_the_list_distinguishes_active_accounts(): void
     {
         $csv = "\xEF\xBB\xBF"
             ."email;apogee;niveau\n"
@@ -83,8 +83,8 @@ class StudentRosterTest extends TestCase
             'file' => $file,
         ], ['Accept' => 'application/json'])
             ->assertOk()
-            ->assertJsonPath('stats.total_rows', 2)
-            ->assertJsonPath('stats.created', 2);
+            ->assertJsonPath('resume.lignes', 2)
+            ->assertJsonPath('resume.nouveaux', 2);
 
         $this->assertDatabaseHas('student_roster', [
             'email' => 'amina.chakir-etu@etu.univh2c.ma',
@@ -93,19 +93,8 @@ class StudentRosterTest extends TestCase
         ]);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'roster.imported']);
 
-        // End-to-end signup with ONLY email + password (spoofed apogee/niveau ignored).
-        $this->postJson('/api/register', [
-            'email' => 'amina.chakir-etu@etu.univh2c.ma',
-            'apogee' => '99999999',
-            'niveau' => 'LE-SEG1',
-            'password' => 'Securite!2026',
-            'password_confirmation' => 'Securite!2026',
-        ])
-            ->assertCreated()
-            ->assertJsonPath('data.prenom', 'Amina')
-            ->assertJsonPath('data.nom', 'Chakir')
-            ->assertJsonPath('data.etudiant.apogee', '23001122')
-            ->assertJsonPath('data.etudiant.niveau', 'BDCC2');
+        $amina = User::factory()->create(['email' => 'amina.chakir-etu@etu.univh2c.ma']);
+        DB::table('etudiant')->insert(['id_utilisateur' => $amina->id_utilisateur, 'apogee' => '23001122', 'niveau' => 'BDCC2']);
 
         // Listing filter distinguishes registered vs pending.
         $this->actingAs($this->admin)->getJson('/api/admin/roster?status=registered')
@@ -137,7 +126,7 @@ class StudentRosterTest extends TestCase
                 'file' => $file,
             ], ['Accept' => 'application/json'])
                 ->assertOk()
-                ->assertJsonPath('stats.created', 1);
+                ->assertJsonPath('resume.nouveaux', 1);
 
             $this->assertDatabaseHas('student_roster', [
                 'email' => 'nada.berrada-etu@etu.univh2c.ma',
@@ -173,7 +162,7 @@ class StudentRosterTest extends TestCase
         $this->assertDatabaseCount('student_roster', 0);
     }
 
-    public function test_reimport_syncs_existing_student_and_warns_when_bureau_member_becomes_final_year(): void
+    public function test_reimport_syncs_existing_student_and_removes_them_from_the_bureau_in_their_final_year(): void
     {
         DB::table('etudiant')->insert([
             'id_utilisateur' => $this->student->id_utilisateur,
@@ -221,10 +210,10 @@ class StudentRosterTest extends TestCase
 
         $this->actingAs($this->admin)->post('/api/admin/roster/import', ['file' => $file], ['Accept' => 'application/json'])
             ->assertOk()
-            ->assertJsonPath('stats.updated', 1)
-            ->assertJsonPath('stats.synced_accounts', 1)
-            ->assertJsonCount(1, 'warnings')
-            ->assertJsonPath('warnings.0.bureaux.0', 'Club Cyber');
+            ->assertJsonPath('resume.comptes_modifies', 1)
+            ->assertJsonCount(1, 'retires')
+            ->assertJsonPath('retires.0.lieu', 'Club Cyber');
+        $this->assertDatabaseCount('appartenir', 0);
 
         $this->assertDatabaseHas('etudiant', [
             'id_utilisateur' => $this->student->id_utilisateur,
@@ -246,5 +235,58 @@ class StudentRosterTest extends TestCase
 
         $this->actingAs($this->admin)->deleteJson("/api/admin/roster/{$id}")->assertOk();
         $this->assertDatabaseCount('student_roster', 0);
+    }
+
+    public function test_official_names_are_imported_kept_and_synced_to_the_account(): void
+    {
+        DB::table('etudiant')->insert(['id_utilisateur' => $this->student->id_utilisateur, 'apogee' => '22009988', 'niveau' => 'BDCC1']);
+        $import = fn (string $csv) => $this->actingAs($this->admin)->post('/api/admin/roster/import', [
+            'file' => UploadedFile::fake()->createWithContent('noms.csv', $csv),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $import("email;Nom;Prénom;apogee;niveau\n{$this->student->email};EL ALAOUI;Salmâ;22009988;BDCC1\n")
+            ->assertJsonPath('resume.comptes_modifies', 1);
+        $this->assertDatabaseHas('users', ['email' => $this->student->email, 'nom' => 'El Alaoui', 'prenom' => 'Salmâ']);
+
+        $import("email;apogee;niveau\n{$this->student->email};22009988;BDCC2\n");
+        $this->assertDatabaseHas('student_roster', ['email' => $this->student->email, 'nom' => 'El Alaoui', 'niveau' => 'BDCC2']);
+    }
+
+    public function test_overview_counts_active_accounts_per_level_and_the_list_filters_by_filiere(): void
+    {
+        StudentRoster::create(['email' => $this->student->email, 'apogee' => '22009988', 'niveau' => 'BDCC1']);
+        DB::table('etudiant')->insert(['id_utilisateur' => $this->student->id_utilisateur, 'apogee' => '22009988', 'niveau' => 'BDCC1']);
+        StudentRoster::create(['email' => 'aya.tazi-etu@etu.univh2c.ma', 'apogee' => '22009989', 'niveau' => 'BDCC1']);
+        StudentRoster::create(['email' => 'nora.fassi-etu@etu.univh2c.ma', 'apogee' => '22009990', 'niveau' => 'LE-SEG1']);
+
+        $promotions = $this->actingAs($this->admin)->getJson('/api/admin/overview')->assertOk()->json('promotions');
+        $this->assertEqualsCanonicalizing([
+            ['niveau' => 'BDCC1', 'total' => 2, 'registered' => 1],
+            ['niveau' => 'LE-SEG1', 'total' => 1, 'registered' => 0],
+        ], $promotions);
+
+        $this->getJson('/api/admin/roster?filiere=BDCC')->assertJsonCount(2, 'data')->assertJsonPath('data.0.nom', 'Alaoui');
+        $this->getJson('/api/admin/roster?filiere=LE-SEG')->assertJsonCount(1, 'data');
+        $this->getJson('/api/admin/roster?filiere=INCONNUE')->assertJsonCount(0, 'data');
+    }
+
+    public function test_roster_index_excludes_unverified_and_archived_accounts_from_registered_count(): void
+    {
+        $unverified = User::factory()->unverified()->create(['email' => 'karim.bennani-etu@etu.univh2c.ma']);
+        DB::table('etudiant')->insert(['id_utilisateur' => $unverified->id_utilisateur, 'apogee' => '22008811', 'niveau' => 'BDCC1']);
+        StudentRoster::create(['email' => $unverified->email, 'prenom' => 'Karim', 'nom' => 'Bennani', 'apogee' => '22008811', 'niveau' => 'BDCC1']);
+
+        $archived = User::factory()->create(['email' => 'sara.idrissi-etu@etu.univh2c.ma']);
+        $archived->forceFill(['archived_at' => now()])->save();
+        DB::table('etudiant')->insert(['id_utilisateur' => $archived->id_utilisateur, 'apogee' => '22008812', 'niveau' => 'BDCC1']);
+        StudentRoster::create(['email' => $archived->email, 'prenom' => 'Sara', 'nom' => 'Idrissi', 'apogee' => '22008812', 'niveau' => 'BDCC1']);
+
+        $this->actingAs($this->admin)->getJson('/api/admin/roster')
+            ->assertOk()
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('summary.registered', 0)
+            ->assertJsonPath('summary.pending', 2);
+        $this->actingAs($this->admin)->getJson('/api/admin/roster?status=registered')->assertJsonCount(0, 'data');
+        $this->actingAs($this->admin)->getJson('/api/admin/roster?status=pending')->assertJsonCount(2, 'data');
     }
 }

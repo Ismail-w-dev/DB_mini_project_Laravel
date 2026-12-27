@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import { EmailForm, PasswordResetRequestForm, ProfileForm } from '../components/AccountForms.jsx'
 import Alert from '../components/Alert.jsx'
-import EnsetLogo from '../components/EnsetLogo.jsx'
+import StudentCard from '../components/StudentCard.jsx'
 import PhotoPanel from '../components/PhotoPanel.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
@@ -108,6 +108,7 @@ export default function Account() {
 
   const nameLockedUntil = user.name_change_available_at ? new Date(user.name_change_available_at) : null
   const nameLocked = Boolean(nameLockedUntil && nameLockedUntil > new Date())
+  const isStudent = user.role === 'etudiant'
   const restrictions = user.active_restrictions ?? []
   const profileRestricted = restrictions.some((r) => r.key === 'edit_profile')
 
@@ -174,21 +175,7 @@ export default function Account() {
 
           <div className="account-grid">
             <div className="account-sidebar">
-              <section className="card-enset" aria-label={t('Carte de membre')}>
-                <div className="card-top">
-                  <EnsetLogo alt="" width="160" height="65" />
-                  <span>{t(ROLES[user.role] ?? user.role)}</span>
-                </div>
-                <div className="card-body">
-                  <p className="card-name">{user.prenom} {user.nom}</p>
-                  {user.etudiant && (
-                    <dl>
-                      <div><dt>{t('Apogée')}</dt><dd>{user.etudiant.apogee}</dd></div>
-                      <div><dt>{t('Niveau')}</dt><dd>{user.etudiant.niveau ?? t('Non renseigné')}</dd></div>
-                    </dl>
-                  )}
-                </div>
-              </section>
+              <StudentCard prenom={user.prenom} nom={user.nom} role={t(ROLES[user.role] ?? user.role)} etudiant={user.etudiant} />
 
               <PhotoPanel disabled={profileRestricted} />
 
@@ -212,8 +199,8 @@ export default function Account() {
                   <li>
                     <ShieldCheck size={16} aria-hidden="true" />
                     <span>{t('Changement de nom')}</span>
-                    <span className={`badge ${nameLocked ? 'badge-warn' : 'badge-success'}`}>
-                      {nameLocked ? t('Délai 48 h actif') : t('Disponible')}
+                    <span className={`badge ${isStudent ? 'badge-neutral' : nameLocked ? 'badge-warn' : 'badge-success'}`}>
+                      {isStudent ? t('Géré par l’administration') : nameLocked ? t('Délai 48 h actif') : t('Disponible')}
                     </span>
                   </li>
                 </ul>

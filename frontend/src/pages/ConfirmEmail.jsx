@@ -7,7 +7,7 @@ import SubmitButton from '../components/SubmitButton.jsx'
 import { api, ApiError } from '../lib/api.js'
 import { useForm } from '../lib/useForm.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
-import { email, studentEmail } from '../lib/validation.js'
+import { email } from '../lib/validation.js'
 import { rich, t } from '../lib/i18n.js'
 
 const mailFailure = (error) =>
@@ -17,10 +17,9 @@ const mailFailure = (error) =>
 
 function ChangeEmail({ onDone, onCancel }) {
   const { user, updateEmail, refresh } = useAuth()
-  const isStudent = user.role === 'etudiant'
   const { field, handleSubmit, formError, pending } = useForm({
     initial: { email: user.email },
-    rules: { email: isStudent ? studentEmail : email },
+    rules: { email: email },
     onSubmit: async (form) => {
       try {
         await updateEmail(form.email.trim())
@@ -37,11 +36,10 @@ function ChangeEmail({ onDone, onCancel }) {
     <form onSubmit={handleSubmit} noValidate>
       <Alert>{formError}</Alert>
       <TextField
-        label={isStudent ? t('Adresse e-mail étudiante') : t('Adresse e-mail')}
+        label={t('Adresse e-mail')}
         type="email"
         autoComplete="email"
         maxLength={150}
-        hint={isStudent ? 'prenom.nom-etu@etu.univh2c.ma' : undefined}
         {...field('email')}
       />
       <SubmitButton pending={pending} pendingLabel={t('Envoi…')}>{t('Enregistrer et renvoyer l’e-mail')}</SubmitButton>
@@ -119,9 +117,11 @@ export default function ConfirmEmail() {
           >
             {t('Renvoyer l’e-mail')}
           </button>
-          <button type="button" className="button button-outline button-wide" onClick={() => setEditing(true)}>
-            {t('Corriger mon adresse')}
-          </button>
+          {user.role !== 'etudiant' && (
+            <button type="button" className="button button-outline button-wide" onClick={() => setEditing(true)}>
+              {t('Corriger mon adresse')}
+            </button>
+          )}
         </div>
       )}
 

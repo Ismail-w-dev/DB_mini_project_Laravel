@@ -20,7 +20,7 @@ export default function Home() {
         ) : (
           <>
             <Link to="/connexion" className="button button-quiet">{t('Se connecter')}</Link>
-            <Link to="/inscription" className="button button-primary hide-small">{t('Créer un compte')}</Link>
+            <Link to="/inscription" className="button button-primary hide-small">{t('Activer mon compte')}</Link>
           </>
         ))}
       </SiteHeader>
@@ -37,7 +37,7 @@ export default function Home() {
                 </Link>
               ) : (
                 <>
-                  <Link to="/inscription" className="button button-primary button-large">{t('Créer un compte étudiant')}</Link>
+                  <Link to="/inscription" className="button button-primary button-large">{t('Activer mon compte')}</Link>
                   <Link to="/connexion" className="button button-outline button-large">{t('Se connecter')}</Link>
                 </>
               )}

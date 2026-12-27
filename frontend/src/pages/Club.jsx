@@ -1,14 +1,16 @@
-import { ArrowLeft, CalendarPlus, FileText, Pencil, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, FileSpreadsheet, FileText, Pencil, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
+import ClubNews, { AnnouncementDialog } from '../components/clubs/ClubNews.jsx'
+import MemberImportDialog from '../components/clubs/MemberImportDialog.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { formatDate } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
-import { t } from '../lib/i18n.js'
+import { t, tn } from '../lib/i18n.js'
 import '../club.css'
 
 const OFFICES = ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier']
@@ -53,6 +55,8 @@ export default function Club() {
   const history = mandats.filter((m) => !m.actif)
   const inBureau = new Set(active?.membres.map((m) => m.id))
 
+  const inside = data.est_membre
+
   const removeMember = (member) => act(() => api.delete(`/clubs/${club.id}/membres/${member.id}`))
   const deleteClub = () => act(async () => {
     const result = await api.delete(`/clubs/${club.id}`)
@@ -92,7 +96,7 @@ export default function Club() {
             <section className="panel" aria-label={t('Marraine ou parrain')}>
               <header className="panel-header"><h2>{t('Marraine / parrain')}</h2></header>
               {parrain ? (
-                <p className="club-person"><strong>{parrain.prenom} {parrain.nom}</strong><span>{parrain.departement ?? parrain.email}</span></p>
+                <p className="club-person"><strong>{parrain.prenom} {parrain.nom}</strong><span>{parrain.departement ?? parrain.email ?? ''}</span></p>
               ) : <p className="chart-empty">{t('Aucun parrain affecté.')}</p>}
               {abilities.assign_sponsor && (
                 <button type="button" className="button button-outline button-sm club-panel-action" onClick={() => setDialog({ type: 'sponsor' })}>
@@ -143,16 +147,33 @@ export default function Club() {
             </section>
           </div>
 
+          <ClubNews
+            inside={inside}
+            annonces={data.annonces}
+            activites={data.activites}
+            canPublish={abilities.manage_members}
+            onPublish={() => setDialog({ type: 'news' })}
+            onRemove={(news) => act(() => api.delete(`/clubs/${club.id}/annonces/${news.id}`))}
+          />
+
           <section className="panel dash-section" aria-label={t('Membres')}>
             <header className="panel-header panel-header-row">
-              <h2>{t('Membres')}{' '}<span className="panel-count">{membres.length}</span></h2>
+              <h2>{t('Membres')}{' '}<span className="panel-count">{data.membres_total}</span></h2>
               {abilities.add_members && (
-                <button type="button" className="button button-primary button-sm" onClick={() => setDialog({ type: 'member' })}>
-                  <UserPlus size={16} aria-hidden="true" />{' '}{t('Ajouter un membre')}
-                </button>
+                <div className="row-actions">
+                  <button type="button" className="button button-outline button-sm" onClick={() => setDialog({ type: 'member' })}>
+                    <UserPlus size={16} aria-hidden="true" />{' '}{t('Ajouter un membre')}
+                  </button>
+                  <button type="button" className="button button-primary button-sm" onClick={() => setDialog({ type: 'import' })}>
+                    <FileSpreadsheet size={16} aria-hidden="true" />{' '}{t('Importer les inscriptions')}
+                  </button>
+                </div>
               )}
             </header>
-            {membres.length === 0 ? <p className="chart-empty">{t('Aucun membre.')}</p> : (
+            {data.membres_en_attente > 0 && (
+              <p className="club-waiting">{tn(data.membres_en_attente, '{count} étudiant inscrit deviendra membre en activant son compte.', '{count} étudiants inscrits deviendront membres en activant leur compte.')}</p>
+            )}
+            {!inside ? <p className="chart-empty">{t('Pour devenir membre, inscrivez-vous au stand du club à l’école.')}</p> : membres.length === 0 ? <p className="chart-empty">{t('Aucun membre.')}</p> : (
               <div className="admin-table-wrap">
                 <table className="admin-table">
                   <thead><tr><th>{t('Nom')}</th><th>{t('Niveau')}</th><th>{t('Adhésion')}</th>{abilities.manage_members && <th className="num">{t('Actions')}</th>}</tr></thead>
@@ -204,6 +225,12 @@ export default function Club() {
       {dialog?.type === 'sponsor' && (
         <SponsorDialog club={club} current={parrain?.id} sponsors={data.sponsors} onClose={() => setDialog(null)}
           onDone={async () => { setDialog(null); await load() }} />
+      )}
+      {dialog?.type === 'import' && (
+        <MemberImportDialog club={club} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await load() }} />
+      )}
+      {dialog?.type === 'news' && (
+        <AnnouncementDialog club={club} onClose={() => setDialog(null)} onDone={async (message) => { setDialog(null); notify(message, 'success'); await load() }} />
       )}
       {dialog?.type === 'member' && <AddMemberDialog club={club} onClose={() => setDialog(null)} onAdded={load} />}
       {dialog?.type === 'office' && (
@@ -334,6 +361,8 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
   const [error, setError] = useState(null)
   const takenBy = Object.fromEntries(taken.map((t) => [t.fonction, t.id]))
   const selectedMember = members.find((m) => m.id === userId)
+  const presiding = ['président', 'présidente'].includes(fonction.trim().toLowerCase())
+  const wrongYear = presiding && selectedMember?.eligible_president === false
 
   const submit = async (event) => {
     event.preventDefault()
@@ -367,10 +396,12 @@ function OfficeDialog({ club, mandat, member, members, taken, onClose, onDone })
           <label htmlFor="office-fonction">{t('Fonction')}</label>
           <input id="office-fonction" list="offices" value={fonction} onChange={(e) => setFonction(e.target.value)} maxLength={50} placeholder={t('Ex. Chargé de communication')} />
           <datalist id="offices">{OFFICES.filter((o) => !takenBy[o] || takenBy[o] === userId).map((o) => <option key={o} value={o} label={t(o)} />)}</datalist>
-          <p className="field-hint">{t('Président, vice-président, secrétaire général et trésorier ne peuvent avoir qu’un titulaire.')}</p>
+          {wrongYear
+            ? <p className="field-error">{t('Le président d’un club doit être en 2e année du cycle d’ingénieur.')}</p>
+            : <p className="field-hint">{t('Président, vice-président, secrétaire général et trésorier ne peuvent avoir qu’un titulaire. Le président doit être en 2e année du cycle d’ingénieur.')}</p>}
         </div>
         <div className="modal-actions">
-          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim() || (!member && selectedMember?.eligible_bureau === false)}>{t('Enregistrer')}</button>
+          <button type="submit" className="button button-primary button-wide" disabled={!userId || !fonction.trim() || wrongYear || (!member && selectedMember?.eligible_bureau === false)}>{t('Enregistrer')}</button>
           <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
         </div>
       </form>

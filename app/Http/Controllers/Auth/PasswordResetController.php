@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Notifications\AccountAlert;
+use App\Support\AccountRules;
 use App\Support\EmailChange;
 use App\Support\StudentIdentity;
 use Illuminate\Auth\Events\PasswordReset;
@@ -39,7 +39,7 @@ class PasswordResetController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string'],
             'email' => ['required', 'string', 'email'],
-            'password' => RegisterRequest::passwordRules(StudentIdentity::emailTokens($rawEmail)),
+            'password' => AccountRules::password(StudentIdentity::emailTokens($rawEmail)),
         ]);
 
         $email = Str::lower($data['email']);

@@ -37,8 +37,6 @@ export default function AuthProvider({ children }) {
 
   const login = async (credentials) => setUser((await api.post('/login', credentials)).data)
 
-  const register = async (details) => setUser((await api.post('/register', details)).data)
-
   const updateEmail = async (email) => setUser((await api.put('/email', { email })).data)
 
   const logout = async () => {
@@ -52,6 +50,6 @@ export default function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext value={{ user, setUser, loading, login, register, updateEmail, refresh, logout }}>{children}</AuthContext>
+    <AuthContext value={{ user, setUser, loading, login, updateEmail, refresh, logout }}>{children}</AuthContext>
   )
 }

@@ -6,25 +6,28 @@ use App\Http\Controllers\Controller;
 use App\Models\StudentRoster;
 use App\Models\User;
 use App\Services\Administration\AuditService;
-use App\Services\Clubs\ClubAccess;
+use App\Services\Roster\RosterImport;
+use App\Services\Roster\YearBackup;
+use App\Support\AccountRules;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\Niveaux;
 use App\Support\RosterSpreadsheetParser;
 use App\Support\StudentIdentity;
+use App\Support\XlsxWriter;
 use Closure;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 class StudentRosterController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, RosterImport $imports): JsonResponse
     {
         $currentYear = AnneeUniversitaire::current()->label();
 
@@ -43,10 +46,17 @@ class StudentRosterController extends Controller
 
         $q = Str::lower(trim((string) $request->query('q', '')));
         $niveau = Str::upper(trim((string) $request->query('niveau', '')));
+        $filiere = Str::upper(trim((string) $request->query('filiere', '')));
         $status = (string) $request->query('status', 'all');
 
+        $joinActiveUser = static fn ($join) => $join
+            ->on('u.id_utilisateur', '=', 'e.id_utilisateur')
+            ->whereNotNull('u.email_verified_at')
+            ->when(User::canArchive(), fn ($q) => $q->whereNull('u.archived_at'));
+
         $summaryRow = DB::table('student_roster as sr')
-            ->leftJoin('users as u', 'u.email', '=', 'sr.email')
+            ->leftJoin('etudiant as e', 'e.apogee', '=', 'sr.apogee')
+            ->leftJoin('users as u', $joinActiveUser)
             ->selectRaw('count(*) as total, sum(case when u.id_utilisateur is not null then 1 else 0 end) as registered')
             ->first();
 
@@ -54,24 +64,32 @@ class StudentRosterController extends Controller
         $registered = (int) ($summaryRow->registered ?? 0);
 
         $rows = DB::table('student_roster as sr')
-            ->leftJoin('users as u', 'u.email', '=', 'sr.email')
-            ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
+            ->leftJoin('etudiant as e', 'e.apogee', '=', 'sr.apogee')
+            ->leftJoin('users as u', $joinActiveUser)
             ->when($q !== '', function (Builder $builder) use ($q) {
                 $like = '%'.addcslashes($q, '%_\\').'%';
                 $builder->where(function (Builder $sub) use ($like) {
                     $sub->whereRaw('lower(sr.email) like ?', [$like])
+                        ->orWhereRaw('lower(sr.nom) like ?', [$like])
+                        ->orWhereRaw('lower(sr.prenom) like ?', [$like])
                         ->orWhere('sr.apogee', 'like', $like);
                 });
             })
             ->when($niveau !== '' && in_array($niveau, Niveaux::ALL, true), fn (Builder $b) => $b->where('sr.niveau', $niveau))
+            ->when($filiere !== '', fn (Builder $b) => $b->whereIn('sr.niveau', array_values(array_filter(
+                Niveaux::ALL,
+                static fn (string $value): bool => rtrim($value, '0123456789') === $filiere,
+            ))))
             ->when($status === 'registered', fn (Builder $b) => $b->whereNotNull('u.id_utilisateur'))
             ->when($status === 'pending', fn (Builder $b) => $b->whereNull('u.id_utilisateur'))
-            ->orderBy('sr.niveau')
-            ->orderBy('sr.email')
+            ->orderByRaw('lower(coalesce(u.nom, sr.nom, sr.email))')
+            ->orderByRaw('lower(coalesce(u.prenom, sr.prenom, sr.email))')
             ->limit(300)
             ->get([
                 'sr.id',
                 'sr.email',
+                'sr.prenom as roster_prenom',
+                'sr.nom as roster_nom',
                 'sr.apogee',
                 'sr.niveau',
                 'sr.annee_universitaire',
@@ -92,12 +110,13 @@ class StudentRosterController extends Controller
                     'annee_universitaire' => $row->annee_universitaire,
                     'registered' => $row->user_id !== null,
                     'user_id' => $row->user_id,
-                    'prenom' => $row->prenom ?? ($derived['prenom'] ?? null),
-                    'nom' => $row->nom ?? ($derived['nom'] ?? null),
+                    'prenom' => $row->prenom ?? $row->roster_prenom ?? ($derived['prenom'] ?? null),
+                    'nom' => $row->nom ?? $row->roster_nom ?? ($derived['nom'] ?? null),
                     'current_niveau' => $row->current_niveau,
                     'updated_at' => $row->updated_at,
                 ];
             })
+            ->sortBy(static fn (array $row): string => Str::lower(Str::ascii("{$row['nom']} {$row['prenom']}")))
             ->values();
 
         return response()->json([
@@ -107,6 +126,8 @@ class StudentRosterController extends Controller
                 'registered' => $registered,
                 'pending' => max(0, $total - $registered),
                 'annee_courante' => $currentYear,
+                'annee_liste' => $imports->listYear()?->label(),
+                'annees_suivantes' => $imports->nextYears(),
             ],
             'niveaux' => Niveaux::ALL,
         ]);
@@ -114,142 +135,75 @@ class StudentRosterController extends Controller
 
     public function template(): Response
     {
-        $csv = "\xEF\xBB\xBF"
-            ."email,apogee,niveau\n"
-            ."salma.alaoui-etu@etu.univh2c.ma,22001234,BDCC2\n"
-            ."youssef.bennani-etu@etu.univh2c.ma,23004567,SDIA1\n";
-
-        return response($csv, 200, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="liste-scolarite-enset.csv"',
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store',
-        ]);
+        return XlsxWriter::download([
+            ['email', 'nom', 'prenom', 'apogee', 'niveau'],
+            ['salma.alaoui-etu@etu.univh2c.ma', 'Alaoui', 'Salma', '22001234', 'BDCC2'],
+            ['youssef.bennani-etu@etu.univh2c.ma', 'Bennani', 'Youssef', '23004567', 'SDIA1'],
+        ], 'liste-scolarite-enset.xlsx');
     }
 
-    public function import(Request $request, AuditService $audit, ClubAccess $clubAccess): JsonResponse
+    public function import(Request $request, RosterImport $imports, AuditService $audit): JsonResponse
     {
-        abort_unless(DbSchema::hasTable('student_roster'), 503, __('La liste officielle de la scolarité n’est pas encore activée.'));
-
+        $this->ensureReady();
         $data = $request->validate([
             'file' => ['required', 'file', 'max:'.RosterSpreadsheetParser::MAX_FILE_KB],
-            'annee_universitaire' => ['nullable', 'string', 'max:20'],
-            'replace_unregistered' => ['nullable', 'boolean'],
-        ]);
+            'mode' => ['nullable', Rule::in([YearBackup::COMPLEMENT, YearBackup::NOUVELLE_ANNEE])],
+            'annee' => ['nullable', 'required_if:mode,'.YearBackup::NOUVELLE_ANNEE, Rule::in($imports->nextYears())],
+            'apercu' => ['nullable', 'boolean'],
+            'departs' => ['nullable', 'integer'],
+        ], ['annee.in' => __('Cette année est déjà commencée.')]);
 
         $rows = RosterSpreadsheetParser::parse($request->file('file'));
-        $actor = $request->user();
-        $year = trim((string) ($data['annee_universitaire'] ?? '')) ?: AnneeUniversitaire::current()->label();
-        $replaceUnregistered = $request->boolean('replace_unregistered');
+        $newYear = ($data['mode'] ?? YearBackup::COMPLEMENT) === YearBackup::NOUVELLE_ANNEE;
+        $year = $newYear ? $data['annee'] : $imports->workingYear();
 
-        [$stats, $warnings] = DB::transaction(function () use ($rows, $actor, $year, $replaceUnregistered, $clubAccess) {
-            $importedEmails = array_column($rows, 'email');
-            $importedApogees = array_column($rows, 'apogee');
+        if ($request->boolean('apercu')) {
+            $plan = $imports->plan($rows, $newYear);
 
-            $removed = 0;
-            if ($replaceUnregistered) {
-                $registeredEmails = DB::table('users')
-                    ->where('role', User::ROLE_ETUDIANT)
-                    ->pluck('email')
-                    ->map(static fn (string $email): string => Str::lower($email))
-                    ->all();
-                $keepEmails = array_values(array_unique(array_merge($importedEmails, $registeredEmails)));
+            return response()->json(['resume' => $plan['resume'], 'absents' => $plan['absents'], 'annee' => $year]);
+        }
 
-                $removed = DB::table('student_roster')
-                    ->whereNotIn('email', $keepEmails)
-                    ->delete();
-            }
+        $result = DB::transaction(function () use ($request, $rows, $newYear, $year, $data, $imports) {
+            DB::table('year_backups')->lockForUpdate()->get('id');
+            DB::table('users')->where('role', User::ROLE_ADMINISTRATION)->orderBy('id_utilisateur')->lockForUpdate()->get(['id_utilisateur']);
+            $plan = $imports->plan($rows, $newYear);
+            abort_if(
+                $newYear && (int) ($data['departs'] ?? -1) !== $plan['resume']['comptes_archives'],
+                409,
+                __('Vérifiez d’abord l’aperçu, puis confirmez le nombre de comptes à archiver.'),
+            );
 
-            $conflicts = DB::table('student_roster')
-                ->whereIn('apogee', $importedApogees)
-                ->whereNotIn('email', $importedEmails)
-                ->get(['email', 'apogee']);
-
-            if ($conflicts->isNotEmpty()) {
-                $first = $conflicts->first();
-                throw ValidationException::withMessages([
-                    'file' => __('Le numéro Apogée :apogee est déjà attribué à :email dans la liste de la scolarité.', [
-                        'apogee' => $first->apogee,
-                        'email' => $first->email,
-                    ]),
-                ]);
-            }
-
-            $existingEmails = DB::table('student_roster')
-                ->whereIn('email', $importedEmails)
-                ->pluck('email')
-                ->mapWithKeys(static fn (string $email): array => [Str::lower($email) => true])
-                ->all();
-
-            $created = 0;
-            $updated = 0;
-            $now = now();
-
-            foreach ($rows as $row) {
-                if (isset($existingEmails[$row['email']])) {
-                    DB::table('student_roster')
-                        ->where('email', $row['email'])
-                        ->update([
-                            'apogee' => $row['apogee'],
-                            'niveau' => $row['niveau'],
-                            'annee_universitaire' => $year,
-                            'uploaded_by' => $actor->id_utilisateur,
-                            'updated_at' => $now,
-                        ]);
-                    $updated++;
-                } else {
-                    DB::table('student_roster')->insert([
-                        'email' => $row['email'],
-                        'apogee' => $row['apogee'],
-                        'niveau' => $row['niveau'],
-                        'annee_universitaire' => $year,
-                        'uploaded_by' => $actor->id_utilisateur,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]);
-                    $created++;
-                }
-            }
-
-            [$syncedAccounts, $warnings] = $this->syncRegisteredAccounts($rows, $clubAccess);
-
-            return [
-                [
-                    'total_rows' => count($rows),
-                    'created' => $created,
-                    'updated' => $updated,
-                    'removed' => $removed,
-                    'synced_accounts' => $syncedAccounts,
-                    'annee_universitaire' => $year,
-                ],
-                $warnings,
-            ];
+            return $imports->apply($rows, $plan, $newYear, $year, $request->user());
         });
 
         $audit->record(
-            actor: $actor,
-            action: 'roster.imported',
+            actor: $request->user(),
+            action: $newYear ? 'roster.new_year' : 'roster.imported',
             targetType: 'roster',
             targetLabel: $year,
-            metadata: [...$stats, 'warnings_count' => count($warnings)],
+            metadata: [...$result['resume'], 'retires' => $result['retires']],
             request: $request,
         );
 
         return response()->json([
-            'message' => __('Liste de la scolarité importée (:total lignes : :created ajoutées, :updated mises à jour, :synced comptes synchronisés).', [
-                'total' => $stats['total_rows'],
-                'created' => $stats['created'],
-                'updated' => $stats['updated'],
-                'synced' => $stats['synced_accounts'],
-            ]),
-            'stats' => $stats,
-            'warnings' => $warnings,
+            'message' => $newYear
+                ? __('Année :annee commencée : :nouveaux nouveaux, :gardes comptes gardés, :archives archivés.', [
+                    'annee' => $year,
+                    'nouveaux' => $result['resume']['nouveaux'],
+                    'gardes' => $result['resume']['comptes_gardes'],
+                    'archives' => $result['resume']['comptes_archives'],
+                ])
+                : __('Liste complétée : :lignes lignes lues, :nouveaux nouveaux étudiants.', [
+                    'lignes' => $result['resume']['lignes'],
+                    'nouveaux' => $result['resume']['nouveaux'],
+                ]),
+            ...$result,
         ]);
     }
 
-    public function store(Request $request, AuditService $audit, ClubAccess $clubAccess): JsonResponse
+    public function store(Request $request, RosterImport $imports, AuditService $audit): JsonResponse
     {
-        abort_unless(DbSchema::hasTable('student_roster'), 503, __('La liste officielle de la scolarité n’est pas encore activée.'));
+        $this->ensureReady();
 
         $request->merge([
             'email' => is_string($request->input('email')) ? Str::lower(trim($request->input('email'))) : $request->input('email'),
@@ -292,7 +246,13 @@ class StudentRosterController extends Controller
                     }
                 },
             ],
+            'prenom' => AccountRules::personName(required: false),
+            'nom' => AccountRules::personName(required: false),
             'niveau' => ['required', 'string', Rule::in(Niveaux::ALL)],
+        ]);
+        $names = array_filter([
+            'prenom' => StudentIdentity::formatName((string) ($data['prenom'] ?? '')),
+            'nom' => StudentIdentity::formatName((string) ($data['nom'] ?? '')),
         ]);
 
         $conflict = StudentRoster::query()
@@ -310,26 +270,16 @@ class StudentRosterController extends Controller
         }
 
         $actor = $request->user();
-        $year = AnneeUniversitaire::current()->label();
-
-        [$entry, $created, $warnings] = DB::transaction(function () use ($data, $actor, $year, $clubAccess) {
-            $existing = StudentRoster::findByEmail($data['email']);
-            $created = $existing === null;
-
-            $entry = StudentRoster::updateOrCreate(
-                ['email' => $data['email']],
-                [
-                    'apogee' => $data['apogee'],
-                    'niveau' => $data['niveau'],
-                    'annee_universitaire' => $year,
-                    'uploaded_by' => $actor->id_utilisateur,
-                ],
-            );
-
-            [, $warnings] = $this->syncRegisteredAccounts([$data], $clubAccess);
-
-            return [$entry, $created, $warnings];
-        });
+        $created = StudentRoster::findByEmail($data['email']) === null;
+        $row = [
+            'email' => $data['email'],
+            'prenom' => $names['prenom'] ?? null,
+            'nom' => $names['nom'] ?? null,
+            'apogee' => $data['apogee'],
+            'niveau' => $data['niveau'],
+        ];
+        $result = DB::transaction(fn (): array => $imports->apply([$row], $imports->plan([$row], false), false, $imports->workingYear(), $actor, backup: false));
+        $entry = StudentRoster::findByEmail($data['email']);
 
         $audit->record(
             actor: $actor,
@@ -337,14 +287,14 @@ class StudentRosterController extends Controller
             targetType: 'roster',
             targetId: (string) $entry->id,
             targetLabel: $entry->email,
-            metadata: ['apogee' => $entry->apogee, 'niveau' => $entry->niveau, 'created' => $created],
+            metadata: ['apogee' => $entry->apogee, 'niveau' => $entry->niveau, 'created' => $created, 'retires' => $result['retires']],
             request: $request,
         );
 
         return response()->json([
             'message' => $created ? __('Étudiant ajouté à la liste officielle.') : __('Entrée de la liste officielle mise à jour.'),
             'data' => $entry,
-            'warnings' => $warnings,
+            'retires' => $result['retires'],
         ], $created ? 201 : 200);
     }
 
@@ -366,118 +316,8 @@ class StudentRosterController extends Controller
         return response()->json(['message' => __('Entrée supprimée de la liste officielle.')]);
     }
 
-    /**
-     * Synchronizes existing registered student accounts with imported roster records and flags active bureau conflicts.
-     *
-     * @param  list<array{email: string, apogee: string, niveau: string}>  $rows
-     * @return array{0: int, 1: list<array{email: string, name: string, niveau: string, bureaux: list<string>}>}
-     */
-    private function syncRegisteredAccounts(array $rows, ClubAccess $clubAccess): array
+    private function ensureReady(): void
     {
-        if ($rows === [] || ! DbSchema::hasTable('etudiant')) {
-            return [0, []];
-        }
-
-        $rowsByEmail = [];
-        foreach ($rows as $row) {
-            $rowsByEmail[$row['email']] = $row;
-        }
-
-        $users = User::query()
-            ->where('role', User::ROLE_ETUDIANT)
-            ->whereIn('email', array_keys($rowsByEmail))
-            ->get(['id_utilisateur', 'prenom', 'nom', 'email']);
-
-        if ($users->isEmpty()) {
-            return [0, []];
-        }
-
-        $students = DB::table('etudiant')
-            ->whereIn('id_utilisateur', $users->pluck('id_utilisateur')->all())
-            ->get(['id_utilisateur', 'apogee', 'niveau'])
-            ->keyBy('id_utilisateur');
-
-        $synced = 0;
-        $warnings = [];
-
-        foreach ($users as $user) {
-            $student = $students->get($user->id_utilisateur);
-            if ($student === null) {
-                continue;
-            }
-
-            $incoming = $rowsByEmail[Str::lower($user->email)];
-            $updates = [];
-
-            if ($student->niveau !== $incoming['niveau']) {
-                $updates['niveau'] = $incoming['niveau'];
-            }
-
-            if ($student->apogee !== $incoming['apogee']) {
-                $apogeeTaken = DB::table('etudiant')
-                    ->where('apogee', $incoming['apogee'])
-                    ->where('id_utilisateur', '!=', $user->id_utilisateur)
-                    ->exists();
-                if (! $apogeeTaken) {
-                    $updates['apogee'] = $incoming['apogee'];
-                }
-            }
-
-            if ($updates !== []) {
-                DB::table('etudiant')
-                    ->where('id_utilisateur', $user->id_utilisateur)
-                    ->update($updates);
-                $synced++;
-            }
-
-            if (Niveaux::isFinalYear($incoming['niveau'])) {
-                $bureaux = $this->activeBureauxFor($user->id_utilisateur, $clubAccess);
-                if ($bureaux !== []) {
-                    $warnings[] = [
-                        'email' => $user->email,
-                        'name' => trim($user->prenom.' '.$user->nom),
-                        'niveau' => $incoming['niveau'],
-                        'bureaux' => $bureaux,
-                    ];
-                }
-            }
-        }
-
-        return [$synced, $warnings];
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function activeBureauxFor(string $userId, ClubAccess $clubAccess): array
-    {
-        $activeBureaux = [];
-
-        if (DbSchema::hasTable('bureau') && DbSchema::hasTable('appartenir') && DbSchema::hasTable('club')) {
-            $clubNames = $clubAccess->currentBureau(DB::table('bureau as b'))
-                ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
-                ->join('club as c', 'c.id_club', '=', 'b.id_club')
-                ->where('ap.id_utilisateur', $userId)
-                ->orderBy('c.nom')
-                ->pluck('c.nom')
-                ->all();
-            foreach ($clubNames as $name) {
-                $activeBureaux[] = (string) $name;
-            }
-        }
-
-        if (DbSchema::hasTable('ade') && DbSchema::hasTable('composer')) {
-            $currentYear = AnneeUniversitaire::current()->label();
-            $inAde = DB::table('composer as co')
-                ->join('ade as a', 'a.id_ade', '=', 'co.id_ade')
-                ->where('co.id_utilisateur', $userId)
-                ->where('a.annee_universitaire', $currentYear)
-                ->exists();
-            if ($inAde) {
-                $activeBureaux[] = "ADE {$currentYear}";
-            }
-        }
-
-        return $activeBureaux;
+        abort_unless(DbSchema::hasTable('student_roster') && User::canArchive(), 503, __('La liste officielle de la scolarité n’est pas encore activée.'));
     }
 }
