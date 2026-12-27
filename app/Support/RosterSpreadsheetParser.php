@@ -455,11 +455,25 @@ final class RosterSpreadsheetParser
         return $name === '' ? null : $name;
     }
 
-    private static function normalizeApogee(string $raw): string
+    public static function normalizeApogee(string $raw): string
     {
-        $trimmed = trim($raw);
+        $trimmed = preg_replace('/^[\s\p{Z}]+|[\s\p{Z}]+$/u', '', $raw) ?? trim($raw);
         if (preg_match('/^([0-9]+)\.0+$/', $trimmed, $match)) {
             return $match[1];
+        }
+
+        // Excel / LibreOffice sometimes stores 8-10 digit numeric cells in scientific notation (e.g. 2.4001231E7).
+        if (preg_match('/^([0-9]+)(?:\.([0-9]+))?[eE]\+?([0-9]{1,2})$/', $trimmed, $match)) {
+            $intPart = $match[1];
+            $fracPart = rtrim($match[2], '0');
+            $exp = (int) $match[3];
+            $fracLen = strlen($fracPart);
+
+            if ($exp <= 12 && $fracLen <= $exp) {
+                $expanded = ltrim($intPart.$fracPart.str_repeat('0', $exp - $fracLen), '0');
+
+                return $expanded === '' ? '0' : $expanded;
+            }
         }
 
         return $trimmed;

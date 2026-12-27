@@ -43,7 +43,7 @@ class ClubMemberImport
         foreach ($rows as $line => $row) {
             $cell = fn (string $field): string => isset($columns[$field]) ? Str::squish((string) ($row[$columns[$field]] ?? '')) : '';
             $name = $cell('complet') !== '' ? $cell('complet') : trim($cell('prenom').' '.$cell('nom'));
-            $apogee = preg_replace('/\.0+$/', '', $cell('apogee')) ?? '';
+            $apogee = RosterSpreadsheetParser::normalizeApogee($cell('apogee'));
             $email = Str::lower($cell('email'));
             if ($name === '' && $apogee === '' && $email === '') {
                 continue;

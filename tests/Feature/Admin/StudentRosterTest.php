@@ -289,4 +289,23 @@ class StudentRosterTest extends TestCase
         $this->actingAs($this->admin)->getJson('/api/admin/roster?status=registered')->assertJsonCount(0, 'data');
         $this->actingAs($this->admin)->getJson('/api/admin/roster?status=pending')->assertJsonCount(2, 'data');
     }
+
+    public function test_scientific_notation_apogee_from_excel_is_normalized(): void
+    {
+        $csv = "Nom,Prenom,email,niveau,apogee\n"
+            ."bouziti,Abdelbasset,abdelbasset.bouziti-etu@etu.univh2c.ma,BDCC1,2.4001231E7\n"
+            ."dakir,amine,amine.dakir2-etu@etu.univh2c.ma,CCN1,2.4001232E+07\n"
+            ."BOUELKHEIR,Ayoub,ayoub.bouelkheir-etu@etu.univh2c.ma,BDCC1,2.4E7\n";
+
+        $file = UploadedFile::fake()->createWithContent('excel-export.csv', $csv);
+
+        $this->actingAs($this->admin)
+            ->post('/api/admin/roster/import', ['file' => $file], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('resume.nouveaux', 3);
+
+        $this->assertDatabaseHas('student_roster', ['email' => 'abdelbasset.bouziti-etu@etu.univh2c.ma', 'apogee' => '24001231']);
+        $this->assertDatabaseHas('student_roster', ['email' => 'amine.dakir2-etu@etu.univh2c.ma', 'apogee' => '24001232']);
+        $this->assertDatabaseHas('student_roster', ['email' => 'ayoub.bouelkheir-etu@etu.univh2c.ma', 'apogee' => '24000000']);
+    }
 }
