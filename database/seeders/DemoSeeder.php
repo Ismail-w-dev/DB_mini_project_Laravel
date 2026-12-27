@@ -7,6 +7,7 @@ use App\Enums\StatutReservation;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Models\User;
 use App\Support\AnneeUniversitaire;
+use App\Support\DbSchema;
 use App\Support\Niveaux;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
@@ -391,13 +392,46 @@ class DemoSeeder extends Seeder
             $niveau = ($i === 1)
                 ? Niveaux::FINAL_YEARS[0]
                 : $eligible[$i % count($eligible)];
+            $apogee = (string) (22100000 + $i * 37);
             DB::table('etudiant')->insert([
                 'id_utilisateur' => $id,
-                'apogee' => (string) (22100000 + $i * 37),
+                'apogee' => $apogee,
                 'niveau' => $niveau,
                 'date_naissance' => CarbonImmutable::create(2002 + $i % 5, $i % 12 + 1, $i % 27 + 1)->toDateString(),
             ]);
+            if (DbSchema::hasTable('student_roster')) {
+                DB::table('student_roster')->updateOrInsert(
+                    ['email' => Str::lower($login.'@'.self::DOMAIN)],
+                    [
+                        'apogee' => $apogee,
+                        'niveau' => $niveau,
+                        'annee_universitaire' => AnneeUniversitaire::current($this->today)->label(),
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ],
+                );
+            }
             $ids[] = $id;
+        }
+
+        if (DbSchema::hasTable('student_roster')) {
+            $yearLabel = AnneeUniversitaire::current($this->today)->label();
+            foreach ([
+                ['email' => 'amina.chakir-etu@etu.univh2c.ma', 'apogee' => '23001122', 'niveau' => 'BDCC2'],
+                ['email' => 'karim.tazi-etu@etu.univh2c.ma', 'apogee' => '24003344', 'niveau' => 'CCN1'],
+                ['email' => 'nada.berrada-etu@etu.univh2c.ma', 'apogee' => '22005566', 'niveau' => 'SDIA2'],
+            ] as $pending) {
+                DB::table('student_roster')->updateOrInsert(
+                    ['email' => $pending['email']],
+                    [
+                        'apogee' => $pending['apogee'],
+                        'niveau' => $pending['niveau'],
+                        'annee_universitaire' => $yearLabel,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ],
+                );
+            }
         }
 
         return $ids;

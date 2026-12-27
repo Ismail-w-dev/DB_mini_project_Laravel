@@ -18,6 +18,8 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
+  Upload,
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -46,6 +48,7 @@ import { NIVEAUX_GROUPS } from '../lib/validation.js'
 
 const TABS = [
   { id: 'users', label: 'Utilisateurs & sanctions', icon: Users },
+  { id: 'roster', label: 'Liste Scolarité', icon: FileSpreadsheet },
   { id: 'clubs', label: 'Clubs & gouvernance', icon: Building2 },
   { id: 'reports', label: 'Comptes rendus', icon: ClipboardCheck },
   { id: 'messages', label: 'Messagerie & diffusion', icon: Mail },
@@ -74,6 +77,9 @@ const ACTION_LABELS = {
   'user.email_verified_by_admin': 'Vérification manuelle d’e-mail',
   'user.password_reset_triggered': 'Lien de réinitialisation envoyé',
   'user.niveau_updated': 'Niveau étudiant modifié',
+  'roster.imported': 'Import de la liste de la scolarité',
+  'roster.entry_saved': 'Entrée scolarité ajoutée ou modifiée',
+  'roster.entry_deleted': 'Entrée scolarité supprimée',
   'club.suspended': 'Suspension de club',
   'club.restricted': 'Restriction de club',
   'club.sanction_revoked': 'Levée de mesure (club)',
@@ -747,6 +753,18 @@ export default function Admin() {
                 </div>
               )}
 
+              {activeTab === 'roster' && (
+                <RosterPanel
+                  onChanged={async () => {
+                    await Promise.all([
+                      refreshOverview(),
+                      refreshIfLoaded('users', refreshUsers),
+                      refreshIfLoaded('logs', refreshLogs),
+                    ])
+                  }}
+                />
+              )}
+
               {activeTab === 'reports' && (
                 <section className="panel" aria-label={t('Comptes rendus d’activités')}>
                   <div className="panel-header-row">
@@ -935,6 +953,322 @@ function NiveauModal({ user, onClose, onSaved }) {
         />
         <div className="modal-actions">
           <button type="submit" className="button button-primary button-wide" disabled={pending || !niveau}>
+            {pending ? t('Enregistrement…') : t('Enregistrer')}
+          </button>
+          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function RosterPanel({ onChanged }) {
+  const { notify } = useToast()
+  const [rows, setRows] = useState([])
+  const [summary, setSummary] = useState(null)
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(null)
+
+  const [file, setFile] = useState(null)
+  const [replaceUnregistered, setReplaceUnregistered] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [importResult, setImportResult] = useState(null)
+  const [warnings, setWarnings] = useState([])
+  const fileRef = useRef(null)
+
+  const [entryModal, setEntryModal] = useState(false)
+
+  const load = useCallback(async () => {
+    const params = new URLSearchParams()
+    if (query.trim()) params.set('q', query.trim())
+    if (status !== 'all') params.set('status', status)
+    const res = await api.get(`/admin/roster${params.toString() ? `?${params}` : ''}`)
+    setRows(res.data)
+    setSummary(res.summary)
+    setError(null)
+  }, [query, status])
+
+  useEffect(() => {
+    let ignore = false
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams()
+      if (query.trim()) params.set('q', query.trim())
+      if (status !== 'all') params.set('status', status)
+      api.get(`/admin/roster${params.toString() ? `?${params}` : ''}`)
+        .then((res) => {
+          if (!ignore) {
+            setRows(res.data)
+            setSummary(res.summary)
+            setError(null)
+          }
+        })
+        .catch((failure) => {
+          if (!ignore) setError(failure.message)
+        })
+        .finally(() => {
+          if (!ignore) setLoading(false)
+        })
+    }, query ? 250 : 0)
+
+    return () => {
+      ignore = true
+      clearTimeout(timer)
+    }
+  }, [query, status])
+
+  const handleImport = async (event) => {
+    event.preventDefault()
+    if (!file || importing) return
+    setImporting(true)
+    setError(null)
+    setImportResult(null)
+    setWarnings([])
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('replace_unregistered', replaceUnregistered ? '1' : '0')
+      const res = await api.post('/admin/roster/import', formData)
+      setImportResult(res.message)
+      setWarnings(res.warnings ?? [])
+      setFile(null)
+      if (fileRef.current) fileRef.current.value = ''
+      notify(res.message, 'success')
+      await Promise.all([load(), onChanged()])
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const handleDelete = async (row) => {
+    try {
+      const res = await api.delete(`/admin/roster/${row.id}`)
+      notify(res.message, 'info')
+      await Promise.all([load(), onChanged()])
+    } catch (failure) {
+      notify(failure.message, 'error')
+    }
+  }
+
+  return (
+    <div className="stack">
+      <section className="panel" aria-label={t('Importer la liste officielle de la scolarité')}>
+        <header className="panel-header panel-header-row">
+          <div>
+            <h2>{t('Liste officielle de la scolarité')}</h2>
+            <p>{t('Importez la liste annuelle des étudiants inscrits (CSV ou .xlsx : colonnes email, apogee, niveau). À l’inscription, les étudiants ne saisissent ni leur Apogée ni leur niveau : ils sont attribués automatiquement.')}</p>
+          </div>
+          <div className="row-actions">
+            <a href="/api/admin/roster/template" download className="button button-outline button-sm">
+              <Download size={15} aria-hidden="true" />{' '}{t('Modèle CSV')}
+            </a>
+            <button type="button" className="button button-primary button-sm" onClick={() => setEntryModal(true)}>
+              <Plus size={15} aria-hidden="true" />{' '}{t('Ajouter un étudiant')}
+            </button>
+          </div>
+        </header>
+
+        {summary && (
+          <div className="modal-pill-row">
+            <span className="badge badge-neutral">{t('{count} inscrits sur la liste', { count: summary.total })}</span>
+            <span className="badge badge-success">{t('{count} comptes créés', { count: summary.registered })}</span>
+            <span className="badge badge-warn">{t('{count} en attente d’inscription', { count: summary.pending })}</span>
+          </div>
+        )}
+
+        <form className="modal-form" onSubmit={handleImport} noValidate>
+          <Alert>{error}</Alert>
+          {importResult && <Alert tone="success">{importResult}</Alert>}
+          {warnings.length > 0 && (
+            <Alert>
+              {t('Attention : les étudiants suivants ont été passés en dernière année alors qu’ils siègent dans un bureau actif — retirez-les du bureau :')}{' '}
+              {warnings.map((w) => `${w.name} (${w.niveau} · ${w.bureaux.join(', ')})`).join(' ; ')}
+            </Alert>
+          )}
+          <div className="cr-file-drop">
+            <div className="cr-file-head">
+              <span className="cr-file-title">
+                <FileSpreadsheet size={16} aria-hidden="true" />
+                {t('Fichier de la scolarité (CSV ou .xlsx, 2 Mo max)')}
+              </span>
+            </div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".csv,.xlsx"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              disabled={importing}
+              aria-label={t('Fichier CSV ou Excel de la scolarité')}
+            />
+          </div>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={replaceUnregistered}
+              onChange={(event) => setReplaceUnregistered(event.target.checked)}
+              disabled={importing}
+            />
+            <span>{t('Retirer les entrées non inscrites absentes du nouveau fichier')}</span>
+          </label>
+          <div className="form-actions">
+            <button type="submit" className="button button-primary" disabled={!file || importing}>
+              <Upload size={16} aria-hidden="true" />{' '}
+              {importing ? t('Import en cours…') : t('Importer la liste')}
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section className="panel" aria-label={t('Étudiants de la liste officielle')}>
+        <div className="admin-filter-bar">
+          <div className="dash-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t('Rechercher par e-mail ou Apogée…')}
+              aria-label={t('Rechercher dans la liste officielle')}
+            />
+          </div>
+          <select
+            className="admin-select"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+            aria-label={t('Filtrer par statut d’inscription')}
+          >
+            <option value="all">{t('Tous les statuts')}</option>
+            <option value="registered">{t('Compte créé')}</option>
+            <option value="pending">{t('En attente')}</option>
+          </select>
+        </div>
+
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>{t('Étudiant')}</th>
+                <th>{t('Apogée')}</th>
+                <th>{t('Niveau')}</th>
+                <th>{t('Statut')}</th>
+                <th className="num">{t('Actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan="5" className="chart-empty">{t('Chargement…')}</td></tr>
+              ) : rows.length === 0 ? (
+                <tr><td colSpan="5" className="chart-empty">{t('Aucune entrée trouvée dans la liste officielle.')}</td></tr>
+              ) : rows.map((row) => (
+                <tr key={row.id}>
+                  <td>
+                    <p className="admin-cell-title">{row.prenom && row.nom ? `${row.prenom} ${row.nom}` : row.email}</p>
+                    <p className="admin-cell-sub">{row.email}</p>
+                  </td>
+                  <td>{row.apogee}</td>
+                  <td><span className="badge badge-neutral">{row.niveau}</span></td>
+                  <td>
+                    <span className={`badge ${row.registered ? 'badge-success' : 'badge-warn'}`}>
+                      {row.registered ? t('Compte créé') : t('En attente')}
+                    </span>
+                  </td>
+                  <td className="num">
+                    <button
+                      type="button"
+                      className="button button-quiet button-sm"
+                      onClick={() => handleDelete(row)}
+                      aria-label={t('Supprimer {email}', { email: row.email })}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />{' '}{t('Supprimer')}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {entryModal && (
+        <RosterEntryModal
+          onClose={() => setEntryModal(false)}
+          onSaved={async (res) => {
+            setEntryModal(false)
+            notify(res.message, 'success')
+            setWarnings(res.warnings ?? [])
+            await Promise.all([load(), onChanged()])
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function RosterEntryModal({ onClose, onSaved }) {
+  const [email, setEmail] = useState('')
+  const [apogee, setApogee] = useState('')
+  const [niveau, setNiveau] = useState('')
+  const [error, setError] = useState(null)
+  const [pending, setPending] = useState(false)
+
+  const submit = async (event) => {
+    event.preventDefault()
+    setPending(true)
+    setError(null)
+    try {
+      const res = await api.post('/admin/roster', { email: email.trim(), apogee: apogee.trim(), niveau })
+      await onSaved(res)
+    } catch (failure) {
+      setError(failure.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Modal
+      title={t('Ajouter ou mettre à jour un étudiant')}
+      description={t('L’étudiant pourra ensuite s’inscrire avec cette adresse e-mail ; son Apogée et son niveau seront remplis automatiquement.')}
+      onClose={onClose}
+    >
+      <form className="modal-form" onSubmit={submit} noValidate>
+        <Alert>{error}</Alert>
+        <div className="field">
+          <label htmlFor="roster-email">{t('Adresse e-mail étudiante')}</label>
+          <input
+            id="roster-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="prenom.nom-etu@etu.univh2c.ma"
+            maxLength={150}
+            required
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="roster-apogee">{t('Numéro Apogée')}</label>
+          <input
+            id="roster-apogee"
+            type="text"
+            inputMode="numeric"
+            value={apogee}
+            onChange={(e) => setApogee(e.target.value)}
+            maxLength={10}
+            required
+          />
+        </div>
+        <SelectField
+          label={t('Niveau')}
+          placeholder={t('Choisir')}
+          groups={NIVEAUX_GROUPS}
+          value={niveau}
+          onChange={(e) => setNiveau(e.target.value)}
+        />
+        <div className="modal-actions">
+          <button type="submit" className="button button-primary button-wide" disabled={pending || !email.trim() || !apogee.trim() || !niveau}>
             {pending ? t('Enregistrement…') : t('Enregistrer')}
           </button>
           <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>

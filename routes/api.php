@@ -7,6 +7,7 @@ use App\Http\Controllers\Activites\CompteRenduController;
 use App\Http\Controllers\Activites\ParticipationController;
 use App\Http\Controllers\Ade\AdeController;
 use App\Http\Controllers\Admin\AdminController;
+use App\Http\Controllers\Admin\StudentRosterController;
 use App\Http\Controllers\Auth\AccountController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\EmailVerificationController;
@@ -182,6 +183,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/messages', [AdminController::class, 'messages']);
             Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
             Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex']);
+            Route::get('/roster', [StudentRosterController::class, 'index']);
+            Route::get('/roster/template', [StudentRosterController::class, 'template']);
         });
 
         Route::middleware('throttle:60,1,admin-write')->group(function () {
@@ -190,6 +193,10 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
             Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
             Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
+
+            Route::post('/roster/import', [StudentRosterController::class, 'import']);
+            Route::post('/roster', [StudentRosterController::class, 'store']);
+            Route::delete('/roster/{entry}', [StudentRosterController::class, 'destroy'])->whereNumber('entry');
 
             Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
             Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);

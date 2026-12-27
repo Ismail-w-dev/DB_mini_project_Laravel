@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\StudentRoster;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -34,6 +35,17 @@ class AuthTest extends TestCase
         }
 
         $this->withHeader('Origin', 'http://localhost:5173');
+        $this->seedRoster('salma.alaoui-etu@etu.univh2c.ma', '20123456', 'BDCC2');
+        $this->seedRoster('salma.el-alaoui2-etu@etu.univh2c.ma', '20123457', 'GLSID2');
+        $this->seedRoster('salma.correcte-etu@etu.univh2c.ma', '20123458', 'SDIA1');
+    }
+
+    private function seedRoster(string $email, string $apogee, string $niveau): void
+    {
+        StudentRoster::updateOrCreate(
+            ['email' => strtolower($email)],
+            ['apogee' => $apogee, 'niveau' => $niveau, 'annee_universitaire' => '2026-2027'],
+        );
     }
 
     /**
@@ -45,8 +57,6 @@ class AuthTest extends TestCase
         return [
             'email' => 'Salma.Alaoui-etu@etu.univh2c.ma',
             'tel' => '06 12 34 56 78',
-            'apogee' => '20123456',
-            'niveau' => 'BDCC2',
             'password' => 'Securite!2026',
             'password_confirmation' => 'Securite!2026',
             ...$overrides,
@@ -58,6 +68,8 @@ class AuthTest extends TestCase
         $this->postJson('/api/register', $this->registration([
             'prenom' => 'FakeName',
             'nom' => 'Troll999',
+            'apogee' => '99999999',
+            'niveau' => 'LE-SEG1',
         ]))
             ->assertCreated()
             ->assertJsonPath('data.email', 'salma.alaoui-etu@etu.univh2c.ma')
@@ -75,6 +87,17 @@ class AuthTest extends TestCase
         $this->getJson('/api/user')->assertOk()->assertJsonPath('data.prenom', 'Salma');
     }
 
+    public function test_unlisted_uh2c_email_is_rejected_at_sign_up(): void
+    {
+        $this->postJson('/api/register', $this->registration([
+            'email' => 'non.inscrit-etu@etu.univh2c.ma',
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+
+        $this->assertDatabaseCount('users', 0);
+    }
+
     public function test_public_sign_up_cannot_choose_a_role(): void
     {
         $this->postJson('/api/register', $this->registration(['role' => 'administration']))
@@ -88,7 +111,7 @@ class AuthTest extends TestCase
 
         $this->postJson('/api/register', $this->registration(['email' => 'SALMA.alaoui-etu@etu.univh2c.ma']))
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['email', 'apogee']);
+            ->assertJsonValidationErrors(['email']);
 
         $this->assertDatabaseCount('users', 1);
     }
@@ -96,13 +119,8 @@ class AuthTest extends TestCase
     public function test_invalid_registration_data_is_rejected(): void
     {
         $this->postJson('/api/register', $this->registration([
-            'apogee' => 'abc', 'niveau' => 'Doctorat', 'tel' => '01 23 45 67 89', 'password' => 'court', 'password_confirmation' => 'autre',
-        ]))->assertJsonValidationErrors(['apogee', 'niveau', 'tel', 'password']);
-
-        foreach (['11111111', '12345678', '00012345', '12345'] as $fakeApogee) {
-            $this->postJson('/api/register', $this->registration(['apogee' => $fakeApogee]))
-                ->assertJsonValidationErrors('apogee');
-        }
+            'tel' => '01 23 45 67 89', 'password' => 'court', 'password_confirmation' => 'autre',
+        ]))->assertJsonValidationErrors(['tel', 'password']);
 
         foreach (['06 00 00 00 00', '0511111111', '0812345678'] as $fakePhone) {
             $this->postJson('/api/register', $this->registration(['tel' => $fakePhone]))
@@ -218,11 +236,17 @@ class AuthTest extends TestCase
         $this->actingAs($user)->postJson('/api/email/resend')->assertOk();
         $oldPath = $this->verificationPath($user);
 
+        $this->putJson('/api/email', ['email' => 'inconnu.absent-etu@etu.univh2c.ma'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('email');
+
         $this->putJson('/api/email', ['email' => 'Salma.Correcte-etu@etu.univh2c.ma'])
             ->assertOk()
             ->assertJsonPath('data.email', 'salma.correcte-etu@etu.univh2c.ma')
             ->assertJsonPath('data.prenom', 'Salma')
-            ->assertJsonPath('data.nom', 'Correcte');
+            ->assertJsonPath('data.nom', 'Correcte')
+            ->assertJsonPath('data.etudiant.apogee', '20123458')
+            ->assertJsonPath('data.etudiant.niveau', 'SDIA1');
         $this->postJson($oldPath)->assertForbidden();
 
         $user->refresh()->markEmailAsVerified();
