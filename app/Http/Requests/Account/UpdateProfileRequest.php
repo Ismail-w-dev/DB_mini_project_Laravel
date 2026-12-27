@@ -2,12 +2,16 @@
 
 namespace App\Http\Requests\Account;
 
-use App\Http\Requests\Auth\RegisterRequest;
+use App\Support\AccountRules;
 
 class UpdateProfileRequest extends AccountRequest
 {
     protected function fieldRules(): array
     {
-        return RegisterRequest::profileRules();
+        return [
+            'prenom' => AccountRules::personName(),
+            'nom' => AccountRules::personName(),
+            'tel' => AccountRules::phone(),
+        ];
     }
 }

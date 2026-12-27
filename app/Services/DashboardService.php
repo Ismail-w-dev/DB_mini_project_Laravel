@@ -6,6 +6,7 @@ use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
 use App\Models\User;
 use App\Support\AnneeUniversitaire;
+use App\Support\DbSchema;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -163,6 +164,15 @@ class DashboardService
             'mois' => $annee->months(),
             'mes_clubs' => $clubs->map(fn ($club) => [...(array) $club, 'id' => (int) $club->id, 'membres' => (int) $club->membres]),
             'a_venir' => $this->upcoming($mine, $id),
+            'annonces' => $clubIds !== [] && DbSchema::hasTable('club_announcements')
+                ? DB::table('club_announcements as n')
+                    ->join('club as c', 'c.id_club', '=', 'n.club_id')
+                    ->whereIn('n.club_id', $clubIds)
+                    ->where('n.created_at', '>=', AnneeUniversitaire::current()->start())
+                    ->orderByDesc('n.id')
+                    ->limit(5)
+                    ->get(['n.id', 'n.titre', 'n.contenu', 'n.created_at', 'n.club_id', 'c.nom as club'])
+                : [],
             'participations' => $this->withClubs($participations)
                 ->orderByDesc('a.date_activite')
                 ->addSelect(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin'])

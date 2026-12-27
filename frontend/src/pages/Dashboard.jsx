@@ -554,6 +554,20 @@ function StudentView({ data, user, yearSelect }) {
           </div>
 
           <section className="agenda-block">
+            {data.annonces.length > 0 && (
+              <div className="student-news">
+                <h2>{t('Annonces de vos clubs')}</h2>
+                <ul className="my-clubs">
+                  {data.annonces.map((news) => (
+                    <li key={news.id}>
+                      <h3 dir="auto">{news.titre}</h3>
+                      <p dir="auto" className="student-news-body">{news.contenu}</p>
+                      <p><Link to={`/clubs/${news.club_id}`}>{news.club}</Link>, {formatLongDay(news.created_at)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <h2>{t('Vos clubs')}</h2>
             {data.mes_clubs.length === 0 ? (
               <p className="agenda-empty">{t('Vous n’êtes membre d’aucun club pour le moment.')}</p>
@@ -561,13 +575,14 @@ function StudentView({ data, user, yearSelect }) {
               <ul className="my-clubs">
                 {data.mes_clubs.map((club) => (
                   <li key={club.id}>
-                    <h3>{club.nom}</h3>
+                    <h3><Link to={`/clubs/${club.id}`}>{club.nom}</Link></h3>
                     <p>{[club.categorie && t(club.categorie), tn(club.membres, '{count} membre', '{count} membres')].filter(Boolean).join(', ')}</p>
                     {club.date_adhesion && <p>{t('Membre depuis {v2}', { v2: formatMonthLong(club.date_adhesion.slice(0, 7)) })}</p>}
                   </li>
                 ))}
               </ul>
             )}
+            <p className="student-discover"><Link to="/clubs">{t('Découvrir les autres clubs')}</Link></p>
           </section>
         </div>
       </div>

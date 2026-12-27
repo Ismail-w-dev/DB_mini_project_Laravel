@@ -36,7 +36,7 @@ class ChatMessage extends Model
 
     public function sender(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'sender_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'sender_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function attachments(): HasMany

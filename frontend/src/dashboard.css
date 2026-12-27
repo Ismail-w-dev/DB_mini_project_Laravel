@@ -247,3 +247,7 @@
   .row-wide .row-aside { grid-column: 3; grid-row: 1; align-self: start; }
   .row-day { min-width: 0; text-align: start; }
 }
+
+.student-news { margin-bottom: 2.25rem; }
+.student-news-body { white-space: pre-line; overflow-wrap: anywhere; }
+.student-discover { margin-top: 1rem; }

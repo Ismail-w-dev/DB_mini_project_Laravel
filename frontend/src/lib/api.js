@@ -14,7 +14,7 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler
 }
 
-const AUTH_ENDPOINTS = new Set(['/user', '/login', '/register', '/logout'])
+const AUTH_ENDPOINTS = new Set(['/user', '/login', '/logout'])
 const RETRYABLE_POST_ENDPOINTS = new Set(['/login'])
 const TRANSIENT_STATUSES = new Set([502, 503, 504])
 const REQUEST_TIMEOUT_MS = 25000

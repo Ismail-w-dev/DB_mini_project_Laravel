@@ -16,7 +16,7 @@ class AdminMessageRecipient extends Model
 
     public function recipient(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'recipient_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'recipient_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     protected function casts(): array

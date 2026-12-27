@@ -63,6 +63,12 @@ export const FINAL_YEAR_NIVEAUX = new Set([
 
 export const isFinalYearNiveau = (niveau) => Boolean(niveau && FINAL_YEAR_NIVEAUX.has(String(niveau).trim()))
 
+export const ENGINEERING_SECOND_YEARS = new Set([
+  'BDCC2', 'CCN2', 'GLSID2', 'GIL2', 'GMSI2', 'GECSI2', 'GEER2',
+])
+
+export const canPreside = (niveau) => Boolean(niveau && ENGINEERING_SECOND_YEARS.has(String(niveau).trim().toUpperCase()))
+
 const STUDENT_EMAIL_REGEX = /^[a-z]+(?:-[a-z]+)*(?:\.[a-z]+(?:-[a-z]+)*)+[0-9]{0,2}-etu@etu\.univh2c\.ma$/
 
 const BLOCKED_NAME_WORDS = new Set([
@@ -147,6 +153,14 @@ export const email = (value) => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? null : t('Saisissez une adresse e-mail valide.')
 }
 
+export const studentAddress = (value) => {
+  const basic = email(value)
+  if (basic) return basic
+  return STUDENT_EMAIL_REGEX.test(value.trim().toLowerCase())
+    ? null
+    : t('Utilisez votre adresse étudiante, sous la forme prenom.nom-etu@etu.univh2c.ma.')
+}
+
 /** Same form as StudentIdentity::STUDENT_EMAIL in Laravel. */
 export const studentEmail = (value) => {
   const basic = email(value)
@@ -205,6 +219,9 @@ function forbiddenPasswordTokens(values) {
       if (derived.prenom.length >= 3) tokens.push(derived.prenom.toLowerCase())
       if (derived.nom.length >= 3) tokens.push(derived.nom.toLowerCase())
     }
+  }
+  for (const name of [values?.prenom, values?.nom]) {
+    if (name && name.length >= 3) tokens.push(name.toLowerCase())
   }
   if (values?.apogee) {
     const num = String(values.apogee).trim().toLowerCase()

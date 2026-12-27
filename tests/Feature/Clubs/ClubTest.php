@@ -72,12 +72,13 @@ class ClubTest extends TestCase
         $id = $this->club();
 
         $this->actingAs($this->otherSponsor)->getJson("/api/clubs/{$id}")->assertNotFound();
-        $this->actingAs($this->student)->getJson("/api/clubs/{$id}")->assertNotFound();
-        $this->actingAs($this->student)->getJson('/api/clubs')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($this->otherSponsor)->getJson('/api/clubs')->assertOk()->assertJsonCount(0, 'data');
 
         $this->join($id, $this->student);
         $this->join($id, $this->other);
         $this->actingAs($this->student)->getJson("/api/clubs/{$id}")->assertOk()
+            ->assertJsonPath('est_membre', true)
+            ->assertJsonCount(2, 'membres')
             ->assertJsonPath('abilities.manage_members', false)
             ->assertJsonMissingPath('membres.0.email');
     }
@@ -85,6 +86,8 @@ class ClubTest extends TestCase
     public function test_bureau_members_must_be_club_members_and_offices_are_unique(): void
     {
         $id = $this->club();
+        $this->level($this->student, 'BDCC2');
+        $this->level($this->other, 'BDCC1');
         $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/mandats")->assertForbidden();
         $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
         $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertUnprocessable();
@@ -109,6 +112,82 @@ class ClubTest extends TestCase
         $this->actingAs($this->sponsor)->deleteJson("{$url}/{$this->student->id_utilisateur}")->assertForbidden();
         $this->actingAs($this->staff)->deleteJson("{$url}/{$this->student->id_utilisateur}")->assertOk();
         $this->actingAs($this->staff)->deleteJson($member)->assertOk();
+    }
+
+    public function test_a_student_can_discover_other_clubs_without_seeing_their_members(): void
+    {
+        $id = $this->club();
+        $this->join($id, $this->other);
+
+        $this->actingAs($this->student)->getJson('/api/clubs')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.est_membre', false);
+        $this->actingAs($this->student)->getJson("/api/clubs/{$id}")->assertOk()
+            ->assertJsonPath('est_membre', false)
+            ->assertJsonPath('membres_total', 1)
+            ->assertJsonCount(0, 'membres')
+            ->assertJsonMissingPath('parrain.email');
+        $this->actingAs($this->student)->getJson('/api/clubs/999')->assertNotFound();
+    }
+
+    public function test_only_a_second_year_student_can_preside_and_an_unknown_level_is_refused(): void
+    {
+        $id = $this->club();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $url = "/api/clubs/{$id}/mandats/".DB::table('bureau')->value('id_bureau').'/membres';
+        $this->join($id, $this->student);
+        $seat = fn (string $fonction) => $this->actingAs($this->staff)->putJson($url, ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => $fonction]);
+
+        $seat('Trésorier')->assertUnprocessable();
+        $this->level($this->student, 'BDCC1');
+        $seat('Trésorier')->assertOk();
+        $seat('Présidente')->assertUnprocessable();
+        DB::table('etudiant')->update(['niveau' => 'SDIA1']);
+        $seat('Président')->assertUnprocessable();
+        DB::table('etudiant')->update(['niveau' => 'LE-SEG2']);
+        $seat('Trésorier')->assertOk();
+        $seat('Président')->assertUnprocessable();
+        DB::table('etudiant')->update(['niveau' => 'GLSID2']);
+        $seat('Président')->assertOk();
+
+        $this->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'LE-SEG2'])->assertUnprocessable();
+        $this->putJson("/api/admin/users/{$this->student->id_utilisateur}/niveau", ['niveau' => 'GLSID1'])->assertUnprocessable();
+    }
+
+    public function test_reopening_a_mandate_drops_members_who_moved_to_their_last_year(): void
+    {
+        $id = $this->club();
+        $this->actingAs($this->staff)->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $bureau = DB::table('bureau')->value('id_bureau');
+        $this->join($id, $this->student);
+        $this->level($this->student, 'BDCC2');
+        $this->putJson("/api/clubs/{$id}/mandats/{$bureau}/membres", ['id_utilisateur' => $this->student->id_utilisateur, 'fonction' => 'Président'])->assertOk();
+        $this->postJson("/api/clubs/{$id}/mandats/{$bureau}/cloture")->assertOk();
+        DB::table('etudiant')->update(['niveau' => 'BDCC3']);
+
+        $this->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $this->assertDatabaseCount('appartenir', 0);
+    }
+
+    public function test_club_announcements_reach_members_only(): void
+    {
+        $id = $this->club();
+        $this->join($id, $this->student);
+        $text = ['titre' => 'Réunion', 'contenu' => 'Lundi à 18h, salle 12.'];
+
+        $this->actingAs($this->student)->postJson("/api/clubs/{$id}/annonces", $text)->assertForbidden();
+        $this->actingAs($this->sponsor)->postJson("/api/clubs/{$id}/annonces", $text)->assertCreated();
+        $this->actingAs($this->student)->getJson("/api/clubs/{$id}")->assertJsonPath('annonces.0.titre', 'Réunion');
+        $this->actingAs($this->other)->getJson("/api/clubs/{$id}")->assertJsonCount(0, 'annonces');
+
+        $note = DB::table('club_announcements')->value('id');
+        $this->actingAs($this->student)->deleteJson("/api/clubs/{$id}/annonces/{$note}")->assertForbidden();
+        $this->actingAs($this->sponsor)->deleteJson("/api/clubs/{$id}/annonces/{$note}")->assertOk();
+    }
+
+    private function level(User $user, string $niveau): void
+    {
+        DB::table('etudiant')->insert(['id_utilisateur' => $user->id_utilisateur, 'apogee' => (string) random_int(20000000, 29999999), 'niveau' => $niveau]);
     }
 
     public function test_final_year_suspended_and_multi_club_bureau_members_are_rejected(): void

@@ -45,6 +45,11 @@ class AccountTest extends TestCase
         $this->user = User::factory()->create(['email' => 'salma.alaoui-etu@etu.univh2c.ma']);
     }
 
+    private function staff(): User
+    {
+        return User::factory()->create(['role' => User::ROLE_RESPONSABLE]);
+    }
+
     private function requestEmailChange(string $email = self::NEW_EMAIL): string
     {
         $this->postJson('/api/account/email', ['email' => $email, 'current_password' => 'password'])->assertOk();
@@ -77,7 +82,7 @@ class AccountTest extends TestCase
 
     public function test_guessing_the_current_password_is_blocked_after_five_failures(): void
     {
-        $this->actingAs($this->user);
+        $this->actingAs($this->staff());
         $data = ['prenom' => 'Salma', 'nom' => 'Benali'];
 
         foreach (range(1, 5) as $attempt) {
@@ -89,9 +94,24 @@ class AccountTest extends TestCase
         $this->putJson('/api/account/profile', [...$data, 'current_password' => 'password'])->assertOk();
     }
 
+    public function test_a_student_cannot_change_the_official_name_but_can_change_the_phone(): void
+    {
+        $this->user->update(['prenom' => 'Lina', 'nom' => 'McDonald']);
+        $this->actingAs($this->user);
+        $names = $this->user->only('prenom', 'nom');
+
+        $this->putJson('/api/account/profile', ['prenom' => 'Sara', 'nom' => 'Tazi', 'tel' => '', 'current_password' => 'password'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('prenom');
+        $this->putJson('/api/account/profile', [...$names, 'tel' => '06 11 22 33 44', 'current_password' => 'password'])
+            ->assertOk()
+            ->assertJsonPath('data.nom', 'McDonald')
+            ->assertJsonPath('data.tel', '06 11 22 33 44');
+    }
+
     public function test_profile_can_be_changed_but_not_the_role(): void
     {
-        $this->actingAs($this->user)
+        $this->actingAs($this->staff())
             ->putJson('/api/account/profile', [
                 'prenom' => 'lina', 'nom' => 'el mansouri', 'tel' => '', 'role' => 'administration', 'current_password' => 'password',
             ])
@@ -99,7 +119,7 @@ class AccountTest extends TestCase
             ->assertJsonPath('data.prenom', 'Lina')
             ->assertJsonPath('data.nom', 'El Mansouri')
             ->assertJsonPath('data.tel', null)
-            ->assertJsonPath('data.role', 'etudiant');
+            ->assertJsonPath('data.role', User::ROLE_RESPONSABLE);
     }
 
     public function test_profile_names_reject_digits_trolls_and_malformed_values(): void
@@ -115,7 +135,7 @@ class AccountTest extends TestCase
 
     public function test_name_can_only_be_changed_once_every_48_hours(): void
     {
-        $this->actingAs($this->user);
+        $this->actingAs($this->staff());
 
         // First name change succeeds and activates the 48-hour cooldown.
         $this->putJson('/api/account/profile', [

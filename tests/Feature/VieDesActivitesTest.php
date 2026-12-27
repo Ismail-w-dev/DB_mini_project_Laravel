@@ -151,6 +151,14 @@ class VieDesActivitesTest extends TestCase
         $id = $this->actingAs($this->responsable)->postJson('/api/ade', ['email_ade' => 'ade@enset.test'])->assertCreated()->json('id');
         $this->postJson('/api/ade', ['email_ade' => 'ade@enset.test'])->assertUnprocessable();
 
+        foreach (['BDCC1', 'SDIA1', 'LE-SEG2', 'BDCC3'] as $niveau) {
+            $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $this->etudiant($niveau)->getKey(), 'poste' => 'Présidente'])
+                ->assertUnprocessable()->assertJsonValidationErrors('id_utilisateur');
+        }
+        $premiere = $this->etudiant('BDCC1');
+        $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $premiere->getKey(), 'poste' => 'Vice-président'])->assertOk();
+        $this->deleteJson("/api/ade/{$id}/membres/{$premiere->getKey()}")->assertOk();
+
         [$a, $b] = [$this->etudiant(), $this->etudiant()];
         $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $a->getKey(), 'poste' => 'Président'])->assertOk();
         $this->putJson("/api/ade/{$id}/membres", ['id_utilisateur' => $b->getKey(), 'poste' => 'Présidente'])->assertUnprocessable();

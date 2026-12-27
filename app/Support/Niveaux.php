@@ -45,6 +45,17 @@ final class Niveaux
     ];
 
     /** @var list<string> */
+    public const ENGINEERING_SECOND_YEARS = [
+        'BDCC2',
+        'CCN2',
+        'GLSID2',
+        'GIL2',
+        'GMSI2',
+        'GECSI2',
+        'GEER2',
+    ];
+
+    /** @var list<string> */
     public const FINAL_YEARS = [
         'BDCC3',
         'CCN3',
@@ -86,7 +97,12 @@ final class Niveaux
 
     public static function eligibleForBureau(?string $niveau): bool
     {
-        return ! self::isFinalYear($niveau);
+        return in_array(mb_strtoupper(trim((string) $niveau)), self::ALL, true) && ! self::isFinalYear($niveau);
+    }
+
+    public static function eligibleForPresident(?string $niveau): bool
+    {
+        return in_array(mb_strtoupper(trim((string) $niveau)), self::ENGINEERING_SECOND_YEARS, true);
     }
 
     /**

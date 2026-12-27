@@ -11,7 +11,7 @@ class AdminAuditLog extends Model
 {
     public function actor(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'actor_id', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'actor_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     protected function casts(): array

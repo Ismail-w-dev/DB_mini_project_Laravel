@@ -58,7 +58,7 @@ export default function Login() {
       </form>
 
       <p className="switch">
-        {t('Pas encore de compte ?')}{' '}<Link to="/inscription" state={location.state}>{t('Créer un compte étudiant')}</Link>
+        {t('Première connexion ?')}{' '}<Link to="/inscription" state={location.state}>{t('Activer mon compte')}</Link>
       </p>
     </>
   )

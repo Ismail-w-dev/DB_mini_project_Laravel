@@ -189,7 +189,7 @@ class AdministrationTest extends TestCase
 
         $this->actingAs($this->student)
             ->putJson('/api/account/profile', [
-                'prenom' => 'Salma', 'nom' => 'Benali', 'current_password' => 'password',
+                ...$this->student->only('prenom', 'nom'), 'tel' => '06 11 22 33 44', 'current_password' => 'password',
             ])
             ->assertOk();
     }

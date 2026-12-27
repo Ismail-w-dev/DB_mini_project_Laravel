@@ -4,6 +4,7 @@ import AppLayout from './components/AppLayout.jsx'
 import AuthLayout from './components/AuthLayout.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Account from './pages/Account.jsx'
+import ActivateAccount from './pages/ActivateAccount.jsx'
 import Activites from './pages/Activites.jsx'
 import Admin from './pages/Admin.jsx'
 import Calendrier from './pages/Calendrier.jsx'
@@ -20,7 +21,7 @@ import Home from './pages/Home.jsx'
 import Login from './pages/Login.jsx'
 import Messages from './pages/Messages.jsx'
 import NotFound from './pages/NotFound.jsx'
-import Register from './pages/Register.jsx'
+import RequestActivation from './pages/RequestActivation.jsx'
 import ResetPassword from './pages/ResetPassword.jsx'
 import Salles from './pages/Salles.jsx'
 import Trombinoscopes from './pages/Trombinoscopes.jsx'
@@ -34,12 +35,13 @@ export default function App() {
         <Route element={<GuestOnly />}>
           <Route element={<AuthLayout />}>
             <Route path="/connexion" element={<Login />} />
-            <Route path="/inscription" element={<Register />} />
+            <Route path="/inscription" element={<RequestActivation />} />
           </Route>
         </Route>
         <Route element={<AuthLayout />}>
           <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
           <Route path="/reinitialiser-mot-de-passe" element={<ResetPassword />} />
+          <Route path="/activer-compte/:id/:hash" element={<ActivateAccount />} />
           <Route path="/verifier-email/:id/:hash" element={<VerifyEmail />} />
         </Route>
         <Route element={<RequireAuth />}>

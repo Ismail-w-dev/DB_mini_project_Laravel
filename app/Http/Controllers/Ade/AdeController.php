@@ -136,6 +136,7 @@ class AdeController extends Controller
                 ->join('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
                 ->where('u.role', User::ROLE_ETUDIANT)
                 ->whereNotNull('u.email_verified_at')
+                ->when(User::canArchive(), fn (Builder $b) => $b->whereNull('u.archived_at'))
                 ->whereNotExists(fn (Builder $s) => $s->from('composer as co')->where('co.id_ade', $ade)->whereColumn('co.id_utilisateur', 'u.id_utilisateur'))
                 ->where(fn (Builder $b) => $b
                     ->whereRaw("lower(u.prenom || ' ' || u.nom) like ?", [$like])
@@ -174,10 +175,16 @@ class AdeController extends Controller
             }
 
             $niveau = DB::table('etudiant')->where('id_utilisateur', $etudiant->getKey())->value('niveau');
-            if (Niveaux::isFinalYear(is_string($niveau) ? $niveau : null)) {
+            if (! Niveaux::eligibleForBureau($niveau)) {
                 throw ValidationException::withMessages([
-                    'id_utilisateur' => __('Les étudiants de dernière année (3e année ou Master 2) ne peuvent pas siéger au bureau de l’ADE.'),
+                    'id_utilisateur' => Niveaux::isFinalYear($niveau)
+                        ? __('Les étudiants de dernière année (3e année ou Master 2) ne peuvent pas siéger au bureau de l’ADE.')
+                        : __('Le niveau de cet étudiant n’est pas renseigné. L’administration doit le compléter.'),
                 ]);
+            }
+
+            if (Fonctions::estPresident($data['poste']) && ! Niveaux::eligibleForPresident($niveau)) {
+                throw ValidationException::withMessages(['id_utilisateur' => __('Le président de l’ADE doit être en 2e année du cycle d’ingénieur.')]);
             }
 
             $slot = Fonctions::slot($data['poste']);

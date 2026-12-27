@@ -43,6 +43,6 @@ class ActivityReport extends Model
 
     public function author(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'submitted_by', 'id_utilisateur');
+        return $this->belongsTo(User::class, 'submitted_by', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 }

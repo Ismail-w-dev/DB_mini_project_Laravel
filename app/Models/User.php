@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use App\Enums\SanctionCapability;
+use App\Support\DbSchema;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -35,12 +37,30 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
 
     public const LOCALES = ['fr', 'en', 'ar'];
 
+    public const ACTIVE_SCOPE = 'active';
+
     protected $primaryKey = 'id_utilisateur';
+
+    private static bool $archiveReady = false;
 
     /** @var Collection<int, UserSanction>|null */
     private ?Collection $activeSanctionsCache = null;
 
     private int $activeSanctionsCacheVersion = -1;
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::ACTIVE_SCOPE, static function (Builder $query): void {
+            if (self::canArchive()) {
+                $query->whereNull($query->getModel()->qualifyColumn('archived_at'));
+            }
+        });
+    }
+
+    public static function canArchive(): bool
+    {
+        return self::$archiveReady = self::$archiveReady || DbSchema::hasColumn('users', 'archived_at');
+    }
 
     public function preferredLocale(): string
     {
@@ -150,6 +170,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     {
         return [
             'email_verified_at' => 'datetime',
+            'archived_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

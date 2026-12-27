@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Support\AccountRules;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -112,6 +113,17 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perDay(6)->by('day|'.$email),
                 // Higher, because students on the campus network share an address.
                 Limit::perHour(30)->by('ip|'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('activation-email', function (Request $request) {
+            $email = AccountRules::normalizeEmail($request->input('email'));
+
+            return [
+                Limit::perMinute(2)->by('minute|'.$email),
+                Limit::perHour(8)->by('hour|'.$email),
+                Limit::perDay(20)->by('day|'.$email),
+                Limit::perHour(300)->by('ip|'.$request->ip()),
             ];
         });
 

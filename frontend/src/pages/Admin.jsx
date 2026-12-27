@@ -1,29 +1,21 @@
 import {
-  Ban,
-  Building2,
   CheckCircle2,
-  ClipboardCheck,
-  ClipboardList,
   Download,
   FileSpreadsheet,
   FileText,
-  GraduationCap,
-  KeyRound,
-  Mail,
   Megaphone,
   Paperclip,
-  Plus,
-  RotateCcw,
-  Search,
   Send,
-  ShieldAlert,
   ShieldCheck,
-  Trash2,
-  Upload,
-  Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
+import AccountRegister from '../components/admin/AccountRegister.jsx'
+import ArchivesPanel from '../components/admin/ArchivesPanel.jsx'
+import AuditJournal from '../components/admin/AuditJournal.jsx'
+import Briefing from '../components/admin/Briefing.jsx'
+import ClubRegister from '../components/admin/ClubRegister.jsx'
+import RosterPanel from '../components/admin/RosterPanel.jsx'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
 import { SelectField } from '../components/Field.jsx'
@@ -45,15 +37,25 @@ import { formatDate, formatDateTime, formatFileSize, formatMoney } from '../lib/
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 import { NIVEAUX_GROUPS } from '../lib/validation.js'
+import '../admin.css'
 
-const TABS = [
-  { id: 'users', label: 'Utilisateurs & sanctions', icon: Users },
-  { id: 'roster', label: 'Liste Scolarité', icon: FileSpreadsheet },
-  { id: 'clubs', label: 'Clubs & gouvernance', icon: Building2 },
-  { id: 'reports', label: 'Comptes rendus', icon: ClipboardCheck },
-  { id: 'messages', label: 'Messagerie & diffusion', icon: Mail },
-  { id: 'audit', label: 'Annonce & journal d’audit', icon: ClipboardList },
+const SECTIONS = [
+  { label: 'Registres', tabs: [
+    { id: 'roster', label: 'Liste de la scolarité' },
+    { id: 'users', label: 'Comptes' },
+    { id: 'clubs', label: 'Clubs' },
+  ] },
+  { label: 'Communiquer', tabs: [
+    { id: 'messages', label: 'Messages' },
+    { id: 'announcement', label: 'Annonce' },
+  ] },
+  { label: 'Suivi', tabs: [
+    { id: 'reports', label: 'Comptes rendus' },
+    { id: 'audit', label: 'Journal d’audit' },
+    { id: 'archives', label: 'Archives' },
+  ] },
 ]
+const TAB_IDS = SECTIONS.flatMap((section) => section.tabs.map((tab) => tab.id))
 
 const ROLE_LABELS = {
   etudiant: 'Étudiant',
@@ -78,6 +80,12 @@ const ACTION_LABELS = {
   'user.password_reset_triggered': 'Lien de réinitialisation envoyé',
   'user.niveau_updated': 'Niveau étudiant modifié',
   'roster.imported': 'Import de la liste de la scolarité',
+  'roster.new_year': 'Nouvelle année universitaire',
+  'roster.restored': 'Import annulé',
+  'user.unarchived': 'Retour d’un compte archivé',
+  'club.members_imported': 'Import des inscriptions d’un club',
+  'club.announcement_published': 'Annonce de club publiée',
+  'club.announcement_removed': 'Annonce de club supprimée',
   'roster.entry_saved': 'Entrée scolarité ajoutée ou modifiée',
   'roster.entry_deleted': 'Entrée scolarité supprimée',
   'club.suspended': 'Suspension de club',
@@ -117,8 +125,10 @@ export default function Admin() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { notify } = useToast()
 
-  const activeTab = TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'users'
+  const activeTab = TAB_IDS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'roster'
+  const filiere = activeTab === 'roster' ? searchParams.get('filiere') : null
   const setTab = (tab) => setSearchParams({ tab }, { replace: true })
+  const setFiliere = (code) => setSearchParams(code ? { tab: 'roster', filiere: code } : { tab: 'roster' }, { replace: true })
 
   const [overview, setOverview] = useState(null)
   const [users, setUsers] = useState([])
@@ -136,6 +146,13 @@ export default function Admin() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const loadedRef = useRef(new Set())
+  const indexRef = useRef(null)
+
+  useEffect(() => {
+    const index = indexRef.current
+    const current = index?.querySelector('[aria-current]')
+    if (current) index.scrollLeft += current.getBoundingClientRect().left - index.getBoundingClientRect().left - 24
+  }, [activeTab])
 
   // Filters
   const [userQuery, setUserQuery] = useState('')
@@ -353,317 +370,67 @@ export default function Admin() {
     }
   }
 
-  const kpis = overview?.kpis
-
   return (
     <>
-      <div className="dash-page">
-        <main className="account container">
-          <div className="dash-top">
-            <div>
-              <h1>{t('Centre d’administration')}</h1>
-              <p className="dash-scope">
-                <span className="scope-pill">{t('Direction & Administration ENSET')}</span>
-                <span>{t('Contrôle des comptes, gouvernance des clubs, messagerie officielle et journal d’audit.')}</span>
-              </p>
-            </div>
-          </div>
-
-          {error && <div className="dash-section"><Alert>{error}</Alert></div>}
-
-          {kpis && (
-            <section className="admin-kpis" aria-label={t('Indicateurs d’administration')}>
-              <div className="admin-kpi">
-                <span>{t('Comptes inscrits')}</span>
-                <strong>{kpis.users_total}</strong>
-                <small>{t('{users_unverified} en attente de confirmation', { users_unverified: kpis.users_unverified })}</small>
+      <main className="gc">
+        <Briefing
+          overview={overview}
+          showArches={activeTab === 'roster'}
+          filiere={filiere}
+          onFiliere={setFiliere}
+          onOpen={(tab, status) => {
+            if (status) setStatusFilter(status)
+            setTab(tab)
+          }}
+        />
+        <div className="container gc-body">
+          <nav ref={indexRef} className="gc-index" aria-label={t('Sections d’administration')}>
+            {SECTIONS.map((section) => (
+              <div key={section.label}>
+                <p>{t(section.label)}</p>
+                {section.tabs.map(({ id, label }) => (
+                  <button key={id} type="button" aria-current={activeTab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+                    {t(label)}
+                  </button>
+                ))}
               </div>
-              <div className={`admin-kpi${kpis.users_suspended > 0 ? ' is-alert' : ''}`}>
-                <span>{t('Comptes suspendus')}</span>
-                <strong>{kpis.users_suspended}</strong>
-                <small>{t('Accès bloqué')}</small>
-              </div>
-              <div className={`admin-kpi${kpis.users_restricted > 0 ? ' is-warn' : ''}`}>
-                <span>{t('Comptes restreints')}</span>
-                <strong>{kpis.users_restricted}</strong>
-                <small>{t('Restrictions ciblées')}</small>
-              </div>
-              <div className={`admin-kpi${kpis.clubs_sanctioned > 0 ? ' is-warn' : ''}`}>
-                <span>{t('Clubs sanctionnés')}</span>
-                <strong>{kpis.clubs_sanctioned}</strong>
-                <small>{t('Suspendus ou restreints')}</small>
-              </div>
-              <div className="admin-kpi">
-                <span>{t('Communications envoyées')}</span>
-                <strong>{kpis.messages_sent}</strong>
-                <small>{t('E-mail + messagerie interne')}</small>
-              </div>
-            </section>
-          )}
-
-          <nav className="admin-tabs" role="tablist" aria-label={t('Sections d’administration')}>
-            {TABS.map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === id}
-                className={activeTab === id ? 'admin-tab is-active' : 'admin-tab'}
-                onClick={() => setTab(id)}
-              >
-                <Icon size={16} aria-hidden="true" />
-                <span>{t(label)}</span>
-              </button>
             ))}
           </nav>
 
           {loading && !overview ? (
-            <div className="panel dash-section"><p className="chart-empty">{t('Chargement du centre d’administration…')}</p></div>
+            <p className="gc-empty">{t('Chargement du centre d’administration…')}</p>
           ) : (
-            <div className="dash-section">
+            <div className="gc-main">
+              <Alert>{error}</Alert>
               {activeTab === 'users' && (
-                <section className="panel" aria-label={t('Gestion des utilisateurs')}>
-                  <div className="admin-filter-bar">
-                    <div className="dash-search">
-                      <Search size={16} aria-hidden="true" />
-                      <input
-                        type="search"
-                        value={userQuery}
-                        onChange={(e) => setUserQuery(e.target.value)}
-                        placeholder={t('Rechercher par nom, e-mail ou Apogée…')}
-                        aria-label={t('Rechercher un utilisateur')}
-                      />
-                    </div>
-                    <select
-                      className="admin-select"
-                      value={roleFilter}
-                      onChange={(e) => setRoleFilter(e.target.value)}
-                      aria-label={t('Filtrer par rôle')}
-                    >
-                      <option value="">{t('Tous les rôles')}</option>
-                      {Object.entries(ROLE_LABELS).map(([key, label]) => (
-                        <option key={key} value={key}>{t(label)}</option>
-                      ))}
-                    </select>
-                    <select
-                      className="admin-select"
-                      value={statusFilter}
-                      onChange={(e) => setStatusFilter(e.target.value)}
-                      aria-label={t('Filtrer par statut')}
-                    >
-                      <option value="all">{t('Tous les statuts')}</option>
-                      <option value="active">{t('Actifs')}</option>
-                      <option value="suspended">{t('Suspendus')}</option>
-                      <option value="restricted">{t('Restreints')}</option>
-                      <option value="unverified">{t('E-mail non confirmé')}</option>
-                    </select>
-                    <button type="button" className="button button-primary button-sm" onClick={() => openComposerFor('all')}>
-                      <Send size={15} aria-hidden="true" />{' '}{t('Diffuser à tous')}
-                    </button>
-                  </div>
-
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>{t('Utilisateur')}</th>
-                          <th>{t('Rôle')}</th>
-                          <th>{t('Statut & mesures actives')}</th>
-                          <th className="num">{t('Actions')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {users.length === 0 ? (
-                          <tr><td colSpan="4" className="chart-empty">{t('Aucun utilisateur ne correspond à ces critères.')}</td></tr>
-                        ) : users.map((u) => (
-                          <tr key={u.id}>
-                            <td>
-                              <p className="admin-cell-title">{u.prenom} {u.nom}</p>
-                              <p className="admin-cell-sub">
-                                {u.email}
-                                {u.apogee ? ` · ${t('Apogée')} ${u.apogee}` : ''}
-                                {u.niveau ? ` · ${t(u.niveau)}` : ''}
-                              </p>
-                            </td>
-                            <td>
-                              <span className="badge badge-neutral">{t(ROLE_LABELS[u.role] ?? u.role)}</span>
-                              {!u.email_verified && <span className="badge badge-warn">{t('Non confirmé')}</span>}
-                            </td>
-                            <td>
-                              {u.sanctions.length === 0 ? (
-                                <span className="badge badge-success">{t('Actif')}</span>
-                              ) : (
-                                <div className="sanction-chips">
-                                  {u.sanctions.map((s) => (
-                                    <div key={s.id} className="sanction-pill">
-                                      <span className={`badge ${s.type === 'suspension' ? 'badge-error' : 'badge-warn'}`}>
-                                        {t(s.type === 'suspension' ? 'Suspendu' : 'Restreint')}{' '}
-                                        {s.permanent ? t('(permanent)') : t('jusqu’au {date}', { date: formatDateTime(s.expires_at) })}
-                                      </span>
-                                      <small>{s.reason}</small>
-                                      {s.capabilities.length > 0 && (
-                                        <small className="sanction-caps">
-                                          {t('Restrictions : {v2}', { v2: s.capabilities.join(', ') })}
-                                        </small>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="link-button"
-                                        onClick={() => handleRevokeUserSanction(s.id)}
-                                      >
-                                        <RotateCcw size={13} aria-hidden="true" />{' '}{t('Lever la mesure')}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                            <td className="num">
-                              <div className="row-actions">
-                                <button
-                                  type="button"
-                                  className="button button-quiet button-sm"
-                                  onClick={() => openComposerFor('user', u.id)}
-                                  title={t('Envoyer un e-mail et un message interne')}
-                                >
-                                  <Mail size={15} aria-hidden="true" />{' '}{t('Contacter')}
-                                </button>
-                                {u.role === 'etudiant' && (
-                                  <button
-                                    type="button"
-                                    className="button button-quiet button-sm"
-                                    onClick={() => setNiveauModal(u)}
-                                    title={t('Modifier le niveau étudiant')}
-                                  >
-                                    <GraduationCap size={15} aria-hidden="true" />{' '}{t('Niveau')}
-                                  </button>
-                                )}
-                                {!u.email_verified && (
-                                  <button
-                                    type="button"
-                                    className="button button-outline button-sm"
-                                    onClick={() => handleVerifyEmail(u)}
-                                  >
-                                    <CheckCircle2 size={15} aria-hidden="true" />{' '}{t('Vérifier')}
-                                  </button>
-                                )}
-                                {!u.is_demo && (
-                                  <button
-                                    type="button"
-                                    className="button button-quiet button-sm"
-                                    onClick={() => handleForceReset(u)}
-                                    title={t('Envoyer un lien de réinitialisation (15 min)')}
-                                  >
-                                    <KeyRound size={15} aria-hidden="true" />{' '}{t('MDP')}
-                                  </button>
-                                )}
-                                {u.role !== 'administration' && (
-                                  <button
-                                    type="button"
-                                    className="button button-danger-outline button-sm"
-                                    onClick={() => setSanctionModal({ kind: 'user', target: u })}
-                                  >
-                                    <Ban size={15} aria-hidden="true" />{' '}{t('Sanctionner')}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+                <AccountRegister
+                  users={users}
+                  roleLabels={ROLE_LABELS}
+                  filters={{
+                    query: userQuery,
+                    setQuery: setUserQuery,
+                    role: roleFilter,
+                    setRole: setRoleFilter,
+                    status: statusFilter,
+                    setStatus: setStatusFilter,
+                  }}
+                  onContact={(user) => openComposerFor('user', user.id)}
+                  onNiveau={setNiveauModal}
+                  onVerify={handleVerifyEmail}
+                  onReset={handleForceReset}
+                  onSanction={(target) => setSanctionModal({ kind: 'user', target })}
+                  onRevoke={handleRevokeUserSanction}
+                />
               )}
 
               {activeTab === 'clubs' && (
-                <section className="panel" aria-label={t('Gouvernance des clubs')}>
-                  <header className="panel-header panel-header-row">
-                    <div>
-                      <h2>{t('Clubs et mesures de gouvernance')}</h2>
-                      <p>{t('Seule l’administration crée les clubs, affecte les marraines/parrains et attribue les rôles du bureau. Suspendez ou restreignez un club si nécessaire.')}</p>
-                    </div>
-                    <button type="button" className="button button-primary button-sm" onClick={() => setCreatingClub(true)}>
-                      <Plus size={16} aria-hidden="true" />{' '}{t('Créer un club')}
-                    </button>
-                  </header>
-                  <div className="admin-table-wrap">
-                    <table className="admin-table">
-                      <thead>
-                        <tr>
-                          <th>{t('Club')}</th>
-                          <th>{t('Parrain & activité')}</th>
-                          <th>{t('Statut & mesures')}</th>
-                          <th className="num">{t('Actions')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {clubs.length === 0 ? (
-                          <tr><td colSpan="4" className="chart-empty">{t('Aucun club enregistré.')}</td></tr>
-                        ) : clubs.map((club) => (
-                          <tr key={club.id}>
-                            <td>
-                              <p className="admin-cell-title">{club.nom}</p>
-                              <p className="admin-cell-sub">{t(club.categorie ?? 'Club')} {club.email_club ? `· ${club.email_club}` : ''}</p>
-                            </td>
-                            <td>
-                              <p className="admin-cell-title">{club.parrain ?? t('Sans parrain')}</p>
-                              <p className="admin-cell-sub">{tn(club.membres, '{count} membre', '{count} membres')} · {tn(club.activites, '{count} activité', '{count} activités')}</p>
-                            </td>
-                            <td>
-                              {club.sanctions.length === 0 ? (
-                                <span className="badge badge-success">{t('Actif')}</span>
-                              ) : (
-                                <div className="sanction-chips">
-                                  {club.sanctions.map((s) => (
-                                    <div key={s.id} className="sanction-pill">
-                                      <span className={`badge ${s.type === 'suspension' ? 'badge-error' : 'badge-warn'}`}>
-                                        {t(s.type === 'suspension' ? 'Club suspendu' : 'Club restreint')}{' '}
-                                        {s.permanent ? t('(permanent)') : t('jusqu’au {date}', { date: formatDateTime(s.expires_at) })}
-                                      </span>
-                                      <small>{s.reason}</small>
-                                      {s.capabilities.length > 0 && (
-                                        <small className="sanction-caps">{t('Restrictions : {v2}', { v2: s.capabilities.join(', ') })}</small>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="link-button"
-                                        onClick={() => handleRevokeClubSanction(s.id)}
-                                      >
-                                        <RotateCcw size={13} aria-hidden="true" />{' '}{t('Lever la mesure')}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                            <td className="num">
-                              <div className="row-actions">
-                                <Link to={`/clubs/${club.id}`} className="button button-outline button-sm">
-                                  {t('Gérer')}
-                                </Link>
-                                <button
-                                  type="button"
-                                  className="button button-quiet button-sm"
-                                  onClick={() => openComposerFor('club', club.id)}
-                                >
-                                  <Mail size={15} aria-hidden="true" />{' '}{t('Contacter')}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button-danger-outline button-sm"
-                                  onClick={() => setSanctionModal({ kind: 'club', target: club })}
-                                >
-                                  <ShieldAlert size={15} aria-hidden="true" />{' '}{t('Sanctionner')}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
+                <ClubRegister
+                  clubs={clubs}
+                  onCreate={() => setCreatingClub(true)}
+                  onContact={(club) => openComposerFor('club', club.id)}
+                  onSanction={(target) => setSanctionModal({ kind: 'club', target })}
+                  onRevoke={handleRevokeClubSanction}
+                />
               )}
 
               {activeTab === 'messages' && (
@@ -712,49 +479,22 @@ export default function Admin() {
                 </div>
               )}
 
-              {activeTab === 'audit' && (
-                <div className="admin-two-col">
-                  <AnnouncementPanel
-                    current={overview?.announcement}
-                    onUpdated={async (msg) => {
-                      notify(msg, 'success')
-                      await Promise.all([refreshOverview(), refreshLogs()])
-                    }}
-                  />
-
-                  <section className="panel" aria-label={t('Journal d’audit administratif')}>
-                    <header className="panel-header">
-                      <h2>{t('Journal d’audit')}</h2>
-                      <p>{t('Historique immuable des décisions et actions de l’administration.')}</p>
-                    </header>
-                    {logs.length === 0 ? (
-                      <p className="chart-empty">{t('Aucune entrée enregistrée pour le moment.')}</p>
-                    ) : (
-                      <ul className="item-list">
-                        {logs.map((log) => (
-                          <li key={log.id} className="item">
-                            <div className="item-body">
-                              <div className="details-row-head">
-                                <p className="item-title">{t(ACTION_LABELS[log.action] ?? log.action)}</p>
-                                {log.target_label && <span className="badge badge-neutral">{log.target_label}</span>}
-                              </div>
-                              <p className="item-meta">
-                                <span>{t('Par {actor}', { actor: log.actor })}</span>
-                                <span>{formatDateTime(log.created_at)}</span>
-                                {log.ip_address && <span>{t('IP {ip_address}', { ip_address: log.ip_address })}</span>}
-                              </p>
-                              {log.metadata?.reason && <p className="item-comment">{t('Motif : {reason}', { reason: log.metadata.reason })}</p>}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                </div>
+              {activeTab === 'announcement' && (
+                <AnnouncementPanel
+                  current={overview?.announcement}
+                  onUpdated={async (msg) => {
+                    notify(msg, 'success')
+                    await Promise.all([refreshOverview(), refreshIfLoaded('logs', refreshLogs)])
+                  }}
+                />
               )}
+
+              {activeTab === 'audit' && <AuditJournal logs={logs} labels={ACTION_LABELS} />}
 
               {activeTab === 'roster' && (
                 <RosterPanel
+                  filiere={filiere}
+                  onClearFiliere={() => setFiliere(null)}
                   onChanged={async () => {
                     await Promise.all([
                       refreshOverview(),
@@ -762,6 +502,17 @@ export default function Admin() {
                       refreshIfLoaded('logs', refreshLogs),
                     ])
                   }}
+                />
+              )}
+
+              {activeTab === 'archives' && (
+                <ArchivesPanel
+                  onChanged={() => Promise.all([
+                    refreshOverview(),
+                    refreshIfLoaded('users', refreshUsers),
+                    refreshIfLoaded('clubs', refreshClubs),
+                    refreshIfLoaded('logs', refreshLogs),
+                  ])}
                 />
               )}
 
@@ -807,8 +558,8 @@ export default function Admin() {
               )}
             </div>
           )}
-        </main>
-      </div>
+        </div>
+      </main>
 
       {selectedReport && (
         <Modal
@@ -953,322 +704,6 @@ function NiveauModal({ user, onClose, onSaved }) {
         />
         <div className="modal-actions">
           <button type="submit" className="button button-primary button-wide" disabled={pending || !niveau}>
-            {pending ? t('Enregistrement…') : t('Enregistrer')}
-          </button>
-          <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-function RosterPanel({ onChanged }) {
-  const { notify } = useToast()
-  const [rows, setRows] = useState([])
-  const [summary, setSummary] = useState(null)
-  const [query, setQuery] = useState('')
-  const [status, setStatus] = useState('all')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-
-  const [file, setFile] = useState(null)
-  const [replaceUnregistered, setReplaceUnregistered] = useState(false)
-  const [importing, setImporting] = useState(false)
-  const [importResult, setImportResult] = useState(null)
-  const [warnings, setWarnings] = useState([])
-  const fileRef = useRef(null)
-
-  const [entryModal, setEntryModal] = useState(false)
-
-  const load = useCallback(async () => {
-    const params = new URLSearchParams()
-    if (query.trim()) params.set('q', query.trim())
-    if (status !== 'all') params.set('status', status)
-    const res = await api.get(`/admin/roster${params.toString() ? `?${params}` : ''}`)
-    setRows(res.data)
-    setSummary(res.summary)
-    setError(null)
-  }, [query, status])
-
-  useEffect(() => {
-    let ignore = false
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams()
-      if (query.trim()) params.set('q', query.trim())
-      if (status !== 'all') params.set('status', status)
-      api.get(`/admin/roster${params.toString() ? `?${params}` : ''}`)
-        .then((res) => {
-          if (!ignore) {
-            setRows(res.data)
-            setSummary(res.summary)
-            setError(null)
-          }
-        })
-        .catch((failure) => {
-          if (!ignore) setError(failure.message)
-        })
-        .finally(() => {
-          if (!ignore) setLoading(false)
-        })
-    }, query ? 250 : 0)
-
-    return () => {
-      ignore = true
-      clearTimeout(timer)
-    }
-  }, [query, status])
-
-  const handleImport = async (event) => {
-    event.preventDefault()
-    if (!file || importing) return
-    setImporting(true)
-    setError(null)
-    setImportResult(null)
-    setWarnings([])
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      formData.append('replace_unregistered', replaceUnregistered ? '1' : '0')
-      const res = await api.post('/admin/roster/import', formData)
-      setImportResult(res.message)
-      setWarnings(res.warnings ?? [])
-      setFile(null)
-      if (fileRef.current) fileRef.current.value = ''
-      notify(res.message, 'success')
-      await Promise.all([load(), onChanged()])
-    } catch (failure) {
-      setError(failure.message)
-    } finally {
-      setImporting(false)
-    }
-  }
-
-  const handleDelete = async (row) => {
-    try {
-      const res = await api.delete(`/admin/roster/${row.id}`)
-      notify(res.message, 'info')
-      await Promise.all([load(), onChanged()])
-    } catch (failure) {
-      notify(failure.message, 'error')
-    }
-  }
-
-  return (
-    <div className="stack">
-      <section className="panel" aria-label={t('Importer la liste officielle de la scolarité')}>
-        <header className="panel-header panel-header-row">
-          <div>
-            <h2>{t('Liste officielle de la scolarité')}</h2>
-            <p>{t('Importez la liste annuelle des étudiants inscrits (CSV ou .xlsx : colonnes email, apogee, niveau). À l’inscription, les étudiants ne saisissent ni leur Apogée ni leur niveau : ils sont attribués automatiquement.')}</p>
-          </div>
-          <div className="row-actions">
-            <a href="/api/admin/roster/template" download className="button button-outline button-sm">
-              <Download size={15} aria-hidden="true" />{' '}{t('Modèle CSV')}
-            </a>
-            <button type="button" className="button button-primary button-sm" onClick={() => setEntryModal(true)}>
-              <Plus size={15} aria-hidden="true" />{' '}{t('Ajouter un étudiant')}
-            </button>
-          </div>
-        </header>
-
-        {summary && (
-          <div className="modal-pill-row">
-            <span className="badge badge-neutral">{t('{count} inscrits sur la liste', { count: summary.total })}</span>
-            <span className="badge badge-success">{t('{count} comptes créés', { count: summary.registered })}</span>
-            <span className="badge badge-warn">{t('{count} en attente d’inscription', { count: summary.pending })}</span>
-          </div>
-        )}
-
-        <form className="modal-form" onSubmit={handleImport} noValidate>
-          <Alert>{error}</Alert>
-          {importResult && <Alert tone="success">{importResult}</Alert>}
-          {warnings.length > 0 && (
-            <Alert>
-              {t('Attention : les étudiants suivants ont été passés en dernière année alors qu’ils siègent dans un bureau actif — retirez-les du bureau :')}{' '}
-              {warnings.map((w) => `${w.name} (${w.niveau} · ${w.bureaux.join(', ')})`).join(' ; ')}
-            </Alert>
-          )}
-          <div className="cr-file-drop">
-            <div className="cr-file-head">
-              <span className="cr-file-title">
-                <FileSpreadsheet size={16} aria-hidden="true" />
-                {t('Fichier de la scolarité (CSV ou .xlsx, 2 Mo max)')}
-              </span>
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.xlsx"
-              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              disabled={importing}
-              aria-label={t('Fichier CSV ou Excel de la scolarité')}
-            />
-          </div>
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={replaceUnregistered}
-              onChange={(event) => setReplaceUnregistered(event.target.checked)}
-              disabled={importing}
-            />
-            <span>{t('Retirer les entrées non inscrites absentes du nouveau fichier')}</span>
-          </label>
-          <div className="form-actions">
-            <button type="submit" className="button button-primary" disabled={!file || importing}>
-              <Upload size={16} aria-hidden="true" />{' '}
-              {importing ? t('Import en cours…') : t('Importer la liste')}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="panel" aria-label={t('Étudiants de la liste officielle')}>
-        <div className="admin-filter-bar">
-          <div className="dash-search">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('Rechercher par e-mail ou Apogée…')}
-              aria-label={t('Rechercher dans la liste officielle')}
-            />
-          </div>
-          <select
-            className="admin-select"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            aria-label={t('Filtrer par statut d’inscription')}
-          >
-            <option value="all">{t('Tous les statuts')}</option>
-            <option value="registered">{t('Compte créé')}</option>
-            <option value="pending">{t('En attente')}</option>
-          </select>
-        </div>
-
-        <div className="admin-table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>{t('Étudiant')}</th>
-                <th>{t('Apogée')}</th>
-                <th>{t('Niveau')}</th>
-                <th>{t('Statut')}</th>
-                <th className="num">{t('Actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr><td colSpan="5" className="chart-empty">{t('Chargement…')}</td></tr>
-              ) : rows.length === 0 ? (
-                <tr><td colSpan="5" className="chart-empty">{t('Aucune entrée trouvée dans la liste officielle.')}</td></tr>
-              ) : rows.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <p className="admin-cell-title">{row.prenom && row.nom ? `${row.prenom} ${row.nom}` : row.email}</p>
-                    <p className="admin-cell-sub">{row.email}</p>
-                  </td>
-                  <td>{row.apogee}</td>
-                  <td><span className="badge badge-neutral">{row.niveau}</span></td>
-                  <td>
-                    <span className={`badge ${row.registered ? 'badge-success' : 'badge-warn'}`}>
-                      {row.registered ? t('Compte créé') : t('En attente')}
-                    </span>
-                  </td>
-                  <td className="num">
-                    <button
-                      type="button"
-                      className="button button-quiet button-sm"
-                      onClick={() => handleDelete(row)}
-                      aria-label={t('Supprimer {email}', { email: row.email })}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />{' '}{t('Supprimer')}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {entryModal && (
-        <RosterEntryModal
-          onClose={() => setEntryModal(false)}
-          onSaved={async (res) => {
-            setEntryModal(false)
-            notify(res.message, 'success')
-            setWarnings(res.warnings ?? [])
-            await Promise.all([load(), onChanged()])
-          }}
-        />
-      )}
-    </div>
-  )
-}
-
-function RosterEntryModal({ onClose, onSaved }) {
-  const [email, setEmail] = useState('')
-  const [apogee, setApogee] = useState('')
-  const [niveau, setNiveau] = useState('')
-  const [error, setError] = useState(null)
-  const [pending, setPending] = useState(false)
-
-  const submit = async (event) => {
-    event.preventDefault()
-    setPending(true)
-    setError(null)
-    try {
-      const res = await api.post('/admin/roster', { email: email.trim(), apogee: apogee.trim(), niveau })
-      await onSaved(res)
-    } catch (failure) {
-      setError(failure.message)
-    } finally {
-      setPending(false)
-    }
-  }
-
-  return (
-    <Modal
-      title={t('Ajouter ou mettre à jour un étudiant')}
-      description={t('L’étudiant pourra ensuite s’inscrire avec cette adresse e-mail ; son Apogée et son niveau seront remplis automatiquement.')}
-      onClose={onClose}
-    >
-      <form className="modal-form" onSubmit={submit} noValidate>
-        <Alert>{error}</Alert>
-        <div className="field">
-          <label htmlFor="roster-email">{t('Adresse e-mail étudiante')}</label>
-          <input
-            id="roster-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="prenom.nom-etu@etu.univh2c.ma"
-            maxLength={150}
-            required
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="roster-apogee">{t('Numéro Apogée')}</label>
-          <input
-            id="roster-apogee"
-            type="text"
-            inputMode="numeric"
-            value={apogee}
-            onChange={(e) => setApogee(e.target.value)}
-            maxLength={10}
-            required
-          />
-        </div>
-        <SelectField
-          label={t('Niveau')}
-          placeholder={t('Choisir')}
-          groups={NIVEAUX_GROUPS}
-          value={niveau}
-          onChange={(e) => setNiveau(e.target.value)}
-        />
-        <div className="modal-actions">
-          <button type="submit" className="button button-primary button-wide" disabled={pending || !email.trim() || !apogee.trim() || !niveau}>
             {pending ? t('Enregistrement…') : t('Enregistrer')}
           </button>
           <button type="button" className="button button-quiet" onClick={onClose}>{t('Annuler')}</button>

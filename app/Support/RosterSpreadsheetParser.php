@@ -22,41 +22,19 @@ final class RosterSpreadsheetParser
     private const HEADER_ALIASES = [
         'email' => ['email', 'mail', 'adresseemail', 'emailetudiant', 'courriel'],
         'apogee' => ['apogee', 'numeroapogee', 'numapogee', 'codeapogee'],
+        'prenom' => ['prenom', 'firstname'],
+        'nom' => ['nom', 'nomdefamille', 'lastname'],
         'niveau' => ['niveau', 'filiere', 'filiereniveau', 'classe', 'niveaufiliere'],
     ];
 
     /**
      * Parses and validates an uploaded CSV or XLSX official ENSET roster file.
      *
-     * @return list<array{email: string, apogee: string, niveau: string}>
+     * @return list<array{email: string, prenom: ?string, nom: ?string, apogee: string, niveau: string}>
      */
     public static function parse(UploadedFile $file): array
     {
-        $extension = strtolower($file->getClientOriginalExtension());
-        if (! in_array($extension, ['csv', 'xlsx'], true)) {
-            throw ValidationException::withMessages([
-                'file' => __('Format non pris en charge. Importez un fichier CSV ou Excel (.xlsx).'),
-            ]);
-        }
-
-        $path = $file->getRealPath();
-        $bytes = $path !== false ? @file_get_contents($path) : false;
-
-        if ($bytes === false || $bytes === '' || strlen($bytes) > self::MAX_FILE_BYTES) {
-            throw ValidationException::withMessages([
-                'file' => __('Le fichier doit être valide, non vide et ne pas dépasser 2 Mo.'),
-            ]);
-        }
-
-        $rawRows = $extension === 'csv'
-            ? self::parseCsv($bytes)
-            : self::parseXlsx($path, $bytes);
-
-        if ($rawRows === []) {
-            throw ValidationException::withMessages([
-                'file' => __('Le fichier est vide ou ne contient aucune ligne d’en-tête.'),
-            ]);
-        }
+        $rawRows = self::rows($file);
 
         $headerRow = array_shift($rawRows);
         $columns = self::resolveColumns($headerRow);
@@ -87,6 +65,8 @@ final class RosterSpreadsheetParser
             $email = Str::lower(trim($emailRaw));
             $apogee = self::normalizeApogee($apogeeRaw);
             $niveau = Str::upper(trim($niveauRaw));
+            $prenom = self::nameCell($row, $columns['prenom']);
+            $nom = self::nameCell($row, $columns['nom']);
 
             $rowFailed = false;
 
@@ -94,13 +74,14 @@ final class RosterSpreadsheetParser
                 $errors[] = __('Ligne :ligne : adresse e-mail invalide « :valeur ».', ['ligne' => $line, 'valeur' => trim($emailRaw)]);
                 $rowFailed = true;
             } else {
-                $names = StudentIdentity::deriveNamesFromEmail($email);
+                $derived = StudentIdentity::deriveNamesFromEmail($email);
+                $names = $derived === null ? null : ['prenom' => $prenom ?? $derived['prenom'], 'nom' => $nom ?? $derived['nom']];
                 if (
                     $names === null
                     || StudentIdentity::validatePersonName($names['prenom']) !== null
                     || StudentIdentity::validatePersonName($names['nom']) !== null
                 ) {
-                    $errors[] = __('Ligne :ligne : l’adresse « :valeur » ne produit pas un nom valide.', ['ligne' => $line, 'valeur' => $email]);
+                    $errors[] = __('Ligne :ligne : le nom ou le prénom de « :valeur » n’est pas valide.', ['ligne' => $line, 'valeur' => $email]);
                     $rowFailed = true;
                 }
             }
@@ -139,6 +120,8 @@ final class RosterSpreadsheetParser
             if (! $rowFailed) {
                 $validated[] = [
                     'email' => $email,
+                    'prenom' => $prenom,
+                    'nom' => $nom,
                     'apogee' => $apogee,
                     'niveau' => $niveau,
                 ];
@@ -163,6 +146,40 @@ final class RosterSpreadsheetParser
         }
 
         return $validated;
+    }
+
+    /**
+     * @return list<list<string>>
+     */
+    public static function rows(UploadedFile $file): array
+    {
+        $extension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($extension, ['csv', 'xlsx'], true)) {
+            throw ValidationException::withMessages([
+                'file' => __('Format non pris en charge. Importez un fichier CSV ou Excel (.xlsx).'),
+            ]);
+        }
+
+        $path = $file->getRealPath();
+        $bytes = $path !== false ? @file_get_contents($path) : false;
+
+        if ($bytes === false || $bytes === '' || strlen($bytes) > self::MAX_FILE_BYTES) {
+            throw ValidationException::withMessages([
+                'file' => __('Le fichier doit être valide, non vide et ne pas dépasser 2 Mo.'),
+            ]);
+        }
+
+        $rawRows = $extension === 'csv'
+            ? self::parseCsv($bytes)
+            : self::parseXlsx($path, $bytes);
+
+        if ($rawRows === []) {
+            throw ValidationException::withMessages([
+                'file' => __('Le fichier est vide ou ne contient aucune ligne d’en-tête.'),
+            ]);
+        }
+
+        return $rawRows;
     }
 
     /**
@@ -399,7 +416,7 @@ final class RosterSpreadsheetParser
 
     /**
      * @param  list<string>  $headerRow
-     * @return array{email: int, apogee: int, niveau: int}
+     * @return array{email: int, prenom: ?int, nom: ?int, apogee: int, niveau: int}
      */
     private static function resolveColumns(array $headerRow): array
     {
@@ -424,9 +441,18 @@ final class RosterSpreadsheetParser
 
         return [
             'email' => $mapping['email'],
+            'prenom' => $mapping['prenom'] ?? null,
+            'nom' => $mapping['nom'] ?? null,
             'apogee' => $mapping['apogee'],
             'niveau' => $mapping['niveau'],
         ];
+    }
+
+    private static function nameCell(array $row, ?int $column): ?string
+    {
+        $name = $column === null ? '' : StudentIdentity::formatName((string) ($row[$column] ?? ''));
+
+        return $name === '' ? null : $name;
     }
 
     private static function normalizeApogee(string $raw): string

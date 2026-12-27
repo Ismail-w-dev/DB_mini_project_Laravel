@@ -20,3 +20,19 @@
 .back-link { display: inline-flex; align-items: center; gap: 0.375rem; margin-bottom: 1rem; color: var(--grey-text); font-size: 0.9rem; text-decoration: none; }
 .back-link:hover { color: var(--blue); }
 @media (max-width: 760px) { .club-grid { grid-template-columns: 1fr; } }
+.club-card-top { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.club-news { display: grid; }
+.club-news li { padding-block: 0.875rem; border-bottom: 1px solid var(--line-soft); }
+.club-news li:last-child { border-bottom: 0; }
+.club-news h3 { font-size: 1rem; font-weight: 680; }
+.club-news p { margin-top: 0.25rem; white-space: pre-line; overflow-wrap: anywhere; }
+.club-news small { display: block; margin-top: 0.35rem; color: var(--grey-text); font-size: 0.875rem; }
+.club-waiting { margin-top: 0.75rem; color: var(--grey-text); }
+.club-import { display: grid; gap: 1rem; }
+.import-group { border-top: 1px solid var(--line-soft); padding-top: 0.75rem; }
+.import-group summary { font-weight: 600; cursor: pointer; }
+.import-group.is-introuvable summary, .import-group.is-homonyme summary, .import-group.is-bloque summary { color: var(--warn); }
+.import-group.is-ajoute summary { color: var(--success); }
+.import-group ul { max-height: 220px; margin-top: 0.5rem; overflow-y: auto; }
+.import-group li { display: grid; padding-block: 0.4rem; }
+.import-group small { color: var(--grey-text); font-size: 0.875rem; }

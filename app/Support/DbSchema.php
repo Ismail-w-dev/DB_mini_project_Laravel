@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -14,6 +15,11 @@ use Illuminate\Support\Facades\Schema;
 final class DbSchema
 {
     private const TTL_SECONDS = 86400;
+
+    private const MISS_SECONDS = 60;
+
+    /** @var array<string, bool> */
+    private static array $misses = [];
 
     /**
      * @var array<string, array{tables: array<string, true>, columns: array<string, true>, genkeys: array<string, true>}>
@@ -29,7 +35,8 @@ final class DbSchema
             return Schema::hasTable($table);
         }
 
-        return isset(self::snapshot()['tables'][$table]);
+        return isset(self::snapshot()['tables'][$table])
+            || self::recheck("table:{$table}", static fn (): bool => Schema::hasTable($table));
     }
 
     public static function hasColumn(string $table, string $column): bool
@@ -38,7 +45,8 @@ final class DbSchema
             return Schema::hasColumn($table, $column);
         }
 
-        return isset(self::snapshot()['columns']["{$table}.{$column}"]);
+        return isset(self::snapshot()['columns']["{$table}.{$column}"])
+            || self::recheck("column:{$table}.{$column}", static fn (): bool => Schema::hasColumn($table, $column));
     }
 
     public static function hasGeneratedKey(string $table, string $key): bool
@@ -92,8 +100,14 @@ final class DbSchema
         return $accepte ? $userId : null;
     }
 
+    private static function recheck(string $key, Closure $live): bool
+    {
+        return self::$misses[$key] ??= Cache::store('file')->remember('db-schema:'.DB::getDefaultConnection().":miss:{$key}", self::MISS_SECONDS, $live);
+    }
+
     public static function clearMemo(): void
     {
+        self::$misses = [];
         self::$snapshots = [];
         self::$foreignKeys = [];
     }
@@ -109,7 +123,7 @@ final class DbSchema
             return self::$snapshots[$connection];
         }
 
-        $cacheKey = "db-schema:{$connection}:snapshot:v1";
+        $cacheKey = "db-schema:{$connection}:snapshot:v2";
 
         $snapshot = Cache::store('file')->remember($cacheKey, self::TTL_SECONDS, static function (): array {
             $rows = DB::select(<<<'SQL'

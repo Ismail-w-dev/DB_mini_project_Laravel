@@ -34,7 +34,8 @@ function AccountForm({ form, submitLabel, onCancel, children }) {
 export function ProfileForm({ onDone, onCancel }) {
   const { user, setUser } = useAuth()
   const nameLockedUntil = user.name_change_available_at ? new Date(user.name_change_available_at) : null
-  const nameLocked = Boolean(nameLockedUntil && nameLockedUntil > new Date())
+  const isStudent = user.role === 'etudiant'
+  const nameLocked = isStudent || Boolean(nameLockedUntil && nameLockedUntil > new Date())
 
   const form = useForm({
     initial: { prenom: user.prenom, nom: user.nom, tel: user.tel ?? '', current_password: '' },
@@ -59,7 +60,7 @@ export function ProfileForm({ onDone, onCancel }) {
         <div className="info-banner" role="status">
           <Clock size={16} aria-hidden="true" />
           <span>
-            {rich('Le prénom et le nom ne peuvent être modifiés qu’une fois toutes les 48 h (prochaine modification possible le {date}). Vous pouvez toujours modifier votre téléphone.', {
+            {isStudent ? t('Votre nom est géré par l’administration. Contactez-la pour le corriger.') : rich('Le prénom et le nom ne peuvent être modifiés qu’une fois toutes les 48 h (prochaine modification possible le {date}). Vous pouvez toujours modifier votre téléphone.', {
               date: <strong>{formatDateTime(user.name_change_available_at)}</strong>,
             })}
           </span>
