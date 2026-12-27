@@ -129,6 +129,7 @@ export default function Account() {
   }
 
   const handleThemeChange = (nextTheme) => {
+    if (nextTheme === theme) return
     setThemePreference(nextTheme)
     const label = THEMES.find((t) => t.id === nextTheme)?.label ?? nextTheme
     notify(t('Thème « {theme} » activé.', { theme: t(label) }), 'info')
