@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Administration\AuditService;
 use App\Services\Clubs\ClubAccess;
+use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
 use App\Support\Niveaux;
@@ -72,7 +73,7 @@ class AdeController extends Controller
                 'bureau' => $this->trier($bureaux->get($club->id_club, collect()), $photos),
                 'membres_visibles' => in_array((int) $club->id_club, $visibles, true),
             ]),
-            'peut_gerer' => $this->clubs->isStaff($user),
+            'peut_gerer' => AdminRoles::canManageAde($user),
         ]);
     }
 
@@ -222,7 +223,7 @@ class AdeController extends Controller
 
     private function exigerStaff(Request $request): void
     {
-        abort_unless($this->clubs->isStaff($request->user()), 403, __('Seules l’administration et la vie estudiantine gèrent l’ADE.'));
+        abort_unless(AdminRoles::canManageAde($request->user()), 403, __('Seules l’administration et la vie estudiantine gèrent l’ADE.'));
     }
 
     private function email(Request $request): string

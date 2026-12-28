@@ -127,4 +127,9 @@ final class AdminRoles
     {
         return $user->isAdministration() && self::can($user, 'clubs');
     }
+
+    public static function canManageAde(User $user): bool
+    {
+        return self::canManageClubs($user) || $user->role === User::ROLE_RESPONSABLE;
+    }
 }

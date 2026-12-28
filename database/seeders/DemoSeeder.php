@@ -22,8 +22,9 @@ use Illuminate\Support\Str;
  *
  *   php artisan db:seed --class=DemoSeeder
  *
- * Demo accounts (password Enset2026!): responsable@, administration@, parrain@, president@
- * and etudiant@demo.enset.test. The .test domain cannot receive mail.
+ * Demo accounts (password Enset2026!): directeur@, vie.etudiante@ (Pr. Nezha Benmousa),
+ * formation@, secretaire.generale@, service.financier@, partenariat@, recherche@,
+ * administration@, parrain@, president@ and etudiant@demo.enset.test. The .test domain cannot receive mail.
  */
 class DemoSeeder extends Seeder
 {
@@ -108,11 +109,10 @@ class DemoSeeder extends Seeder
             $current = AnneeUniversitaire::current($this->today);
             $years = [new AnneeUniversitaire($current->debut - 1), $current];
 
-            $responsable = $this->user('responsable', 'Nadia', 'Bensaid', User::ROLE_RESPONSABLE);
-            DB::table('responsable_vie_estudiantine')->insert(['id_utilisateur' => $responsable]);
             $administration = $this->user('administration', 'Karim', 'Ouahbi', User::ROLE_ADMINISTRATION, AdminRoles::DIRECTEUR);
             DB::table('administration')->insert(['id_utilisateur' => $administration]);
 
+            $responsable = null;
             foreach (AdminRoles::OFFICIAL_ACCOUNTS as $official) {
                 $officialId = $this->user(
                     $official['email_local'],
@@ -122,7 +122,14 @@ class DemoSeeder extends Seeder
                     $official['admin_role'],
                 );
                 DB::table('administration')->insert(['id_utilisateur' => $officialId]);
+
+                // Pr. Nezha Benmousa (adjoint_vie_etudiante) is the official Responsable Vie Estudiantine.
+                if ($official['admin_role'] === AdminRoles::ADJOINT_VIE_ETUDIANTE) {
+                    $responsable = $officialId;
+                    DB::table('responsable_vie_estudiantine')->insert(['id_utilisateur' => $officialId]);
+                }
             }
+            $responsable ??= $administration;
 
             $parrains = [
                 $this->parrain('parrain', 'Samira', 'El Idrissi', 'Génie informatique'),
