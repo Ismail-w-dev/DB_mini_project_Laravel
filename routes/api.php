@@ -16,7 +16,9 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\Clubs\ClubAnnouncementController;
+use App\Http\Controllers\Clubs\ClubBureauRequestController;
 use App\Http\Controllers\Clubs\ClubController;
+use App\Http\Controllers\Clubs\ClubCreationRequestController;
 use App\Http\Controllers\Clubs\ClubMandateController;
 use App\Http\Controllers\Clubs\ClubMemberController;
 use App\Http\Controllers\DashboardController;
@@ -110,13 +112,29 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         });
     });
 
+    // Club creation requests (2nd-year engineering student -> Administration).
+    Route::middleware('verified')->prefix('club-requests')->whereNumber('clubRequest')->group(function () {
+        Route::middleware('throttle:120,1,club-requests-read')->group(function () {
+            Route::get('/candidates', [ClubCreationRequestController::class, 'candidates']);
+            Route::get('/mine', [ClubCreationRequestController::class, 'mine']);
+            Route::get('/{clubRequest}/demande-pdf', [ClubCreationRequestController::class, 'demandePdf']);
+            Route::get('/{clubRequest}/approval-pdf', [ClubCreationRequestController::class, 'approvalPdf']);
+            Route::get('/{clubRequest}/trombinoscope-pdf', [ClubCreationRequestController::class, 'trombinoscopePdf']);
+        });
+        Route::middleware('throttle:20,1,club-requests-write')->group(function () {
+            Route::post('/', [ClubCreationRequestController::class, 'store']);
+        });
+    });
+
     // Clubs: no club account. Sponsors, members and staff act from their own (see ClubAccess).
-    Route::middleware('verified')->prefix('clubs')->whereNumber(['club', 'bureau'])->group(function () {
+    Route::middleware('verified')->prefix('clubs')->whereNumber(['club', 'bureau', 'bureauRequest'])->group(function () {
         Route::middleware('throttle:240,1,clubs-read')->group(function () {
             Route::get('/', [ClubController::class, 'index']);
             Route::get('/{club}', [ClubController::class, 'show']);
             Route::get('/{club}/membres/modele', [ClubMemberController::class, 'template']);
             Route::get('/{club}/candidats', [ClubMemberController::class, 'candidates']);
+            Route::get('/{club}/bureau-requests/candidates', [ClubBureauRequestController::class, 'candidates']);
+            Route::get('/{club}/bureau-requests/{bureauRequest}/trombinoscope-pdf', [ClubBureauRequestController::class, 'trombinoscopePdf']);
         });
 
         Route::middleware('throttle:60,1,clubs-write')->group(function () {
@@ -130,6 +148,10 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/{club}/membres/import', [ClubMemberController::class, 'import']);
             Route::post('/{club}/membres', [ClubMemberController::class, 'store']);
             Route::delete('/{club}/membres/{member}', [ClubMemberController::class, 'destroy']);
+
+            Route::post('/{club}/bureau-requests', [ClubBureauRequestController::class, 'store']);
+            Route::post('/{club}/bureau-requests/{bureauRequest}/approve', [ClubBureauRequestController::class, 'approve']);
+            Route::post('/{club}/bureau-requests/{bureauRequest}/refuse', [ClubBureauRequestController::class, 'refuse']);
 
             Route::post('/{club}/mandats', [ClubMandateController::class, 'store']);
             Route::post('/{club}/mandats/{bureau}/cloture', [ClubMandateController::class, 'close']);
@@ -191,6 +213,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/users', [AdminController::class, 'users']);
             Route::get('/users/directory', [AdminController::class, 'userDirectory']);
             Route::get('/clubs', [AdminController::class, 'clubs']);
+            Route::get('/club-requests', [ClubCreationRequestController::class, 'adminIndex']);
             Route::get('/messages', [AdminController::class, 'messages']);
             Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
             Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex']);
@@ -215,6 +238,10 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
 
             Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
             Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);
+
+            Route::post('/club-requests/{clubRequest}/approve', [ClubCreationRequestController::class, 'approve'])->whereNumber('clubRequest');
+            Route::post('/club-requests/{clubRequest}/refuse', [ClubCreationRequestController::class, 'refuse'])->whereNumber('clubRequest');
+            Route::post('/club-requests/{clubRequest}/send-approval', [ClubCreationRequestController::class, 'sendApproval'])->whereNumber('clubRequest')->middleware('throttle:15,1,admin-message');
 
             Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware('throttle:15,1,admin-message');
 

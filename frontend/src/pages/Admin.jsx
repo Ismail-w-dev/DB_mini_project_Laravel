@@ -15,6 +15,7 @@ import ArchivesPanel from '../components/admin/ArchivesPanel.jsx'
 import AuditJournal from '../components/admin/AuditJournal.jsx'
 import Briefing from '../components/admin/Briefing.jsx'
 import ClubRegister from '../components/admin/ClubRegister.jsx'
+import ClubRequestsPanel from '../components/admin/ClubRequestsPanel.jsx'
 import RosterPanel from '../components/admin/RosterPanel.jsx'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
@@ -44,6 +45,7 @@ const SECTIONS = [
     { id: 'roster', label: 'Liste de la scolarité' },
     { id: 'users', label: 'Comptes' },
     { id: 'clubs', label: 'Clubs' },
+    { id: 'club_requests', label: 'Demandes de clubs' },
   ] },
   { label: 'Communiquer', tabs: [
     { id: 'messages', label: 'Messages' },
@@ -86,6 +88,13 @@ const ACTION_LABELS = {
   'club.members_imported': 'Import des inscriptions d’un club',
   'club.announcement_published': 'Annonce de club publiée',
   'club.announcement_removed': 'Annonce de club supprimée',
+  'club_request.submitted': 'Demande de création de club',
+  'club_request.approved': 'Création de club approuvée',
+  'club_request.refused': 'Création de club refusée',
+  'club_request.approval_sent': 'Attestation de création envoyée',
+  'club.bureau_change_requested': 'Proposition de changement de bureau',
+  'club.bureau_change_approved': 'Changement de bureau accepté',
+  'club.bureau_change_refused': 'Changement de bureau refusé',
   'roster.entry_saved': 'Entrée scolarité ajoutée ou modifiée',
   'roster.entry_deleted': 'Entrée scolarité supprimée',
   'club.suspended': 'Suspension de club',
@@ -430,6 +439,17 @@ export default function Admin() {
                   onContact={(club) => openComposerFor('club', club.id)}
                   onSanction={(target) => setSanctionModal({ kind: 'club', target })}
                   onRevoke={handleRevokeClubSanction}
+                />
+              )}
+
+              {activeTab === 'club_requests' && (
+                <ClubRequestsPanel
+                  onChanged={() => Promise.all([
+                    refreshOverview(),
+                    refreshIfLoaded('clubs', refreshClubs),
+                    refreshIfLoaded('messages', refreshMessages),
+                    refreshIfLoaded('logs', refreshLogs),
+                  ])}
                 />
               )}
 

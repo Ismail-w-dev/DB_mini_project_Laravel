@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
+import BureauChangePanel from '../components/clubs/BureauChangePanel.jsx'
 import ClubNews, { AnnouncementDialog } from '../components/clubs/ClubNews.jsx'
 import MemberImportDialog from '../components/clubs/MemberImportDialog.jsx'
 import Modal from '../components/Modal.jsx'
@@ -146,6 +147,14 @@ export default function Club() {
               )}
             </section>
           </div>
+
+          <BureauChangePanel
+            club={club}
+            activeMandat={active}
+            requests={data.bureau_requests}
+            abilities={abilities}
+            onChanged={load}
+          />
 
           <ClubNews
             inside={inside}
