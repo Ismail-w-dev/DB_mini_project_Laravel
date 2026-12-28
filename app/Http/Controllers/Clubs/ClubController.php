@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Clubs;
 
 use App\Enums\StatutActivite;
+use App\Models\ClubBureauRequest;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Clubs\TrombinoscopeValidator;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\Niveaux;
+use App\Support\Photos;
 use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -41,6 +44,15 @@ class ClubController extends ClubBaseController
                 ->selectRaw('id_club, count(*) as total')
                 ->pluck('total', 'id_club');
 
+        $pendingBureauByClub = $clubIds === [] || ! DbSchema::hasTable('club_bureau_requests')
+            ? collect()
+            : DB::table('club_bureau_requests')
+                ->whereIn('club_id', $clubIds)
+                ->where('statut', ClubBureauRequest::STATUS_PENDING)
+                ->groupBy('club_id')
+                ->selectRaw('club_id, count(*) as total')
+                ->pluck('total', 'club_id');
+
         $clubs = $clubRows->map(fn ($club) => [
             'id' => (int) $club->id,
             'nom' => $club->nom,
@@ -48,6 +60,7 @@ class ClubController extends ClubBaseController
             'parrain' => trim(($club->prenom ?? '').' '.($club->parrain_nom ?? '')) ?: null,
             'membres' => (int) ($membresByClub->get((int) $club->id) ?? 0),
             'est_membre' => $mine->has($club->id),
+            'pending_bureau_requests' => (int) ($pendingBureauByClub->get((int) $club->id) ?? 0),
         ]);
 
         return response()->json([
@@ -154,7 +167,9 @@ class ClubController extends ClubBaseController
                 ->get(['ap.id_bureau', 'ap.fonction', 'u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.niveau'])
                 ->groupBy('id_bureau');
 
-        $mandats = $bureaux->map(function ($bureau) use ($postes, $current) {
+        $bureauPhotos = Photos::urls($postes->flatten(1)->pluck('id'));
+
+        $mandats = $bureaux->map(function ($bureau) use ($postes, $bureauPhotos, $current) {
             $annee = AnneeUniversitaire::current(CarbonImmutable::parse($bureau->date_debut_mandat));
 
             return [
@@ -165,10 +180,22 @@ class ClubController extends ClubBaseController
                 'actif' => $bureau->statut_mandat === 'actif' && $annee->debut === $current->debut,
                 'membres' => $postes->get($bureau->id_bureau, collect())
                     ->sortBy(fn ($poste) => $this->rank($poste->fonction))
-                    ->map(fn ($poste) => ['id' => $poste->id, 'prenom' => $poste->prenom, 'nom' => $poste->nom, 'fonction' => $poste->fonction, 'niveau' => $poste->niveau])
+                    ->map(fn ($poste) => [
+                        'id' => $poste->id,
+                        'prenom' => $poste->prenom,
+                        'nom' => $poste->nom,
+                        'fonction' => $poste->fonction,
+                        'niveau' => $poste->niveau,
+                        'photo' => $bureauPhotos[$poste->id] ?? null,
+                    ])
                     ->values(),
             ];
         });
+
+        $canSeeBureauRequests = $abilities['propose_bureau_change'] || $abilities['review_bureau_change'] || $this->access->isStaff($user);
+        $bureauRequests = $canSeeBureauRequests && DbSchema::hasTable('club_bureau_requests')
+            ? $this->bureauRequests($club)
+            : [];
 
         return response()->json([
             'club' => [
@@ -188,6 +215,7 @@ class ClubController extends ClubBaseController
             'annonces' => $inside ? $this->announcements($club) : [],
             'activites' => $this->upcoming($club),
             'mandats' => $mandats,
+            'bureau_requests' => $bureauRequests,
             'annee_courante' => $current->label(),
             'abilities' => $abilities,
             'sanctions' => $this->access->sanctions($club)->map(fn (ClubSanction $s) => [
@@ -256,7 +284,7 @@ class ClubController extends ClubBaseController
             DB::table('appartenir')->whereIn('id_bureau', DB::table('bureau')->where('id_club', $id)->select('id_bureau'))->delete();
             DB::table('bureau')->where('id_club', $id)->delete();
             DB::table('adherer')->where('id_club', $id)->delete();
-            foreach (['club_pending_members', 'club_announcements'] as $table) {
+            foreach (['club_pending_members', 'club_announcements', 'club_bureau_requests'] as $table) {
                 if (DbSchema::hasTable($table)) {
                     DB::table($table)->where('club_id', $id)->delete();
                 }
@@ -347,6 +375,45 @@ class ClubController extends ClubBaseController
             ->orderBy('a.date_activite')->orderBy('a.heure_debut')
             ->limit(10)
             ->get(['a.id_activite as id', 'a.nom', 'a.date_activite as date', 'a.heure_debut', 'a.heure_fin', 'a.lieu']);
+    }
+
+    private function bureauRequests(int $club): array
+    {
+        $validator = app(TrombinoscopeValidator::class);
+
+        return ClubBureauRequest::query()
+            ->with(['requester', 'decider'])
+            ->where('club_id', $club)
+            ->orderByRaw("case when statut = 'en_attente' then 0 else 1 end")
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(function (ClubBureauRequest $req) use ($club, $validator): array {
+                $hydrated = $validator->hydrate($req->trombinoscope ?? []);
+
+                return [
+                    'id' => (int) $req->id,
+                    'statut' => $req->statut,
+                    'note' => $req->note,
+                    'decision_motif' => $req->decision_motif,
+                    'decided_at' => $req->decided_at?->toIso8601String(),
+                    'decided_by' => $req->decider ? trim($req->decider->prenom.' '.$req->decider->nom) : null,
+                    'requested_by' => $req->requester ? trim($req->requester->prenom.' '.$req->requester->nom) : null,
+                    'created_at' => $req->created_at?->toIso8601String(),
+                    'trombinoscope_pdf_url' => "/api/clubs/{$club}/bureau-requests/{$req->id}/trombinoscope-pdf",
+                    'trombinoscope' => array_map(static fn (array $m): array => [
+                        'user_id' => $m['user_id'],
+                        'prenom' => $m['prenom'],
+                        'nom' => $m['nom'],
+                        'niveau' => $m['niveau'],
+                        'apogee' => $m['apogee'],
+                        'fonction' => $m['fonction'],
+                        'photo' => $m['photo'],
+                    ], $hydrated),
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     private function sponsors(): mixed

@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
+import ClubCreationDialog from '../components/clubs/ClubCreationDialog.jsx'
+import MyClubRequests from '../components/clubs/MyClubRequests.jsx'
+import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
@@ -17,12 +20,21 @@ const INTRO = {
 export default function Clubs() {
   usePageTitle(t('Clubs'))
   const { user } = useAuth()
+  const { notify } = useToast()
   const navigate = useNavigate()
   const [data, setData] = useState(null)
+  const [myRequests, setMyRequests] = useState(null)
   const [error, setError] = useState(null)
   const [creating, setCreating] = useState(false)
+  const [requesting, setRequesting] = useState(false)
 
-  const load = useCallback(() => api.get('/clubs').then(setData).catch((failure) => setError(failure.message)), [])
+  const load = useCallback(() => {
+    const tasks = [api.get('/clubs').then(setData)]
+    if (user.role === 'etudiant') {
+      tasks.push(api.get('/club-requests/mine').then(setMyRequests).catch(() => {}))
+    }
+    return Promise.all(tasks).catch((failure) => setError(failure.message))
+  }, [user.role])
   useEffect(() => { load() }, [load])
 
   return (
@@ -34,12 +46,21 @@ export default function Clubs() {
               <h1>{t('Clubs')}</h1>
               <p className="dash-scope">{t(INTRO[user.role] ?? 'Tous les clubs de l’ENSET.')}</p>
             </div>
-            {data?.can_create && (
-              <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
-                <Plus size={18} aria-hidden="true" />{' '}{t('Créer un club')}
-              </button>
-            )}
+            <div className="row-actions">
+              {user.role === 'etudiant' && myRequests?.can_submit && (
+                <button type="button" className="button button-primary" onClick={() => setRequesting(true)}>
+                  <Plus size={18} aria-hidden="true" />{' '}{t('Demander la création d’un club')}
+                </button>
+              )}
+              {data?.can_create && (
+                <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
+                  <Plus size={18} aria-hidden="true" />{' '}{t('Créer un club')}
+                </button>
+              )}
+            </div>
           </div>
+
+          {user.role === 'etudiant' && <MyClubRequests requests={myRequests?.data} />}
 
           <div className="dash-section">
             <Alert>{error}</Alert>
@@ -63,6 +84,9 @@ export default function Clubs() {
                     <span className="club-card-top">
                       <span className="badge badge-neutral">{t(club.categorie)}</span>
                       {user.role === 'etudiant' && club.est_membre && <span className="badge badge-success">{t('Vous êtes membre')}</span>}
+                      {club.pending_bureau_requests > 0 && user.role !== 'etudiant' && (
+                        <span className="badge badge-warn">{t('Bureau en attente')}</span>
+                      )}
                     </span>
                     <strong>{club.nom}</strong>
                     <span className="club-card-meta">
@@ -81,6 +105,17 @@ export default function Clubs() {
           sponsors={data.sponsors}
           onClose={() => setCreating(false)}
           onSaved={({ id }) => navigate(`/clubs/${id}`)}
+        />
+      )}
+
+      {requesting && (
+        <ClubCreationDialog
+          onClose={() => setRequesting(false)}
+          onCreated={async (res) => {
+            setRequesting(false)
+            notify(res.message, 'success')
+            await load()
+          }}
         />
       )}
     </>

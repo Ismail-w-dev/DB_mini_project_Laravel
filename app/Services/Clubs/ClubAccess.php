@@ -46,6 +46,20 @@ class ClubAccess
         return $user->role === User::ROLE_MARRAIN_PARRAIN && $club->id_utilisateur === $user->id_utilisateur;
     }
 
+    public function isPresident(User $user, object $club): bool
+    {
+        if ($user->role !== User::ROLE_ETUDIANT) {
+            return false;
+        }
+
+        return $this->currentBureau(DB::table('bureau as b'))
+            ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
+            ->where('b.id_club', $club->id_club)
+            ->where('ap.id_utilisateur', $user->id_utilisateur)
+            ->pluck('ap.fonction')
+            ->contains(fn (?string $fonction): bool => \App\Support\Fonctions::estPresident($fonction));
+    }
+
     /** Restricts a query on "club as c" to the clubs the user may open. */
     public function visibleTo(Builder $query, User $user): Builder
     {
@@ -112,6 +126,7 @@ class ClubAccess
 
         $admin = $user->isAdministration();
         $manageMembers = ($staff || $sponsor || $officer) && ! $suspended;
+        $president = ! $staff && ! $sponsor && $this->isPresident($user, $club);
 
         return [
             'edit' => $admin,
@@ -120,6 +135,8 @@ class ClubAccess
             'manage_members' => $manageMembers,
             'add_members' => $manageMembers && ! $blocked(SanctionCapability::RecruitMembers),
             'manage_bureau' => $admin,
+            'propose_bureau_change' => $president && ! $suspended,
+            'review_bureau_change' => $sponsor || ($admin && $club->id_utilisateur === null),
         ];
     }
 

@@ -149,3 +149,29 @@
 @media (max-width: 620px) {
   .import-mode { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Administration — Club Creation Requests review (Demande PDF + Trombinoscope side by side) */
+.club-req-admin-layout { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.club-req-sidebar { display: grid; gap: 0.5rem; }
+.club-req-list-btn { display: grid; gap: 0.25rem; width: 100%; padding: 0.75rem 0.9rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--canvas); text-align: start; cursor: pointer; }
+.club-req-list-btn:hover { border-color: var(--blue); }
+.club-req-list-btn.is-active { border-color: var(--blue); box-shadow: inset 4px 0 0 var(--blue); background: var(--paper); }
+.club-req-list-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.club-req-list-btn small { color: var(--grey-text); font-size: 0.8125rem; }
+.club-req-detail { display: grid; gap: 1.25rem; padding: 1.25rem; border: 1px solid var(--line-soft); border-radius: var(--radius-card); background: var(--paper); }
+.club-req-detail-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.5rem 1rem; }
+.club-req-detail-head h3 { font-size: 1.35rem; font-weight: 700; }
+.club-req-description { white-space: pre-line; padding: 0.75rem 1rem; border-inline-start: 4px solid var(--blue); background: var(--canvas); font-size: 0.9375rem; }
+.club-req-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.club-req-pane { display: grid; gap: 0.75rem; padding: 0.9rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--canvas); }
+.club-req-pane-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.club-req-pane-head h4 { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.98rem; font-weight: 680; }
+.trombi-review-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.75rem; }
+.club-req-decision-box, .club-req-signed-box { display: grid; gap: 0.9rem; padding: 1rem 1.15rem; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--canvas); }
+.club-req-decision-box h4, .club-req-signed-box h4 { font-size: 1rem; font-weight: 680; }
+.sig-preview-thumb { margin-top: 0.4rem; max-width: 180px; max-height: 70px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: #fff; padding: 4px; }
+
+@media (max-width: 1080px) {
+  .club-req-admin-layout { grid-template-columns: minmax(0, 1fr); }
+  .club-req-pair { grid-template-columns: minmax(0, 1fr); }
+}

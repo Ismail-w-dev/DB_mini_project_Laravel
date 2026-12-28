@@ -73,6 +73,10 @@ class AdminController extends Controller
             ->selectSub(DB::table('admin_messages')->selectRaw('count(*)'), 'messages_sent')
             ->first();
 
+        $clubRequestsPending = DbSchema::hasTable('club_creation_requests')
+            ? DB::table('club_creation_requests')->where('statut', 'en_attente')->count()
+            : 0;
+
         return response()->json([
             'kpis' => [
                 'users_total' => (int) ($kpiRow->users_total ?? 0),
@@ -81,6 +85,7 @@ class AdminController extends Controller
                 'users_restricted' => (int) ($kpiRow->users_restricted ?? 0),
                 'clubs_sanctioned' => (int) ($kpiRow->clubs_sanctioned ?? 0),
                 'messages_sent' => (int) ($kpiRow->messages_sent ?? 0),
+                'club_requests_pending' => $clubRequestsPending,
             ],
             'promotions' => $this->promotions(),
             'sender_presets' => AdminMessage::SENDER_PRESETS,

@@ -16,8 +16,13 @@ export default function Briefing({ overview, showArches, filiere, onFiliere, onO
     <header className={showArches ? 'gc-top' : 'gc-top is-short'}>
       <div className="container">
         <h1>{title}</h1>
-        {(measures > 0 || kpis?.clubs_sanctioned > 0) && (
+        {(measures > 0 || kpis?.clubs_sanctioned > 0 || kpis?.club_requests_pending > 0) && (
           <p className="gc-brief">
+            {kpis?.club_requests_pending > 0 && (
+              <button type="button" onClick={() => onOpen('club_requests')}>
+                {tn(kpis.club_requests_pending, '{count} demande de club en attente', '{count} demandes de clubs en attente')}
+              </button>
+            )}
             {measures > 0 && (
               <button type="button" onClick={() => onOpen('users', kpis.users_suspended > 0 ? 'suspended' : 'restricted')}>
                 {tn(measures, '{count} compte sous mesure', '{count} comptes sous mesure')}
