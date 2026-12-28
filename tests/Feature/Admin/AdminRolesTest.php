@@ -72,6 +72,9 @@ class AdminRolesTest extends TestCase
         $this->actingAs($nezha)->getJson('/api/admin/activity-reports')->assertOk();
         $this->actingAs($nezha)->getJson('/api/admin/messages')->assertOk();
         $this->actingAs($nezha)->getJson('/api/admin/audit-logs')->assertOk();
+        $this->actingAs($nezha)->getJson('/api/trombinoscopes')
+            ->assertOk()
+            ->assertJsonPath('peut_gerer', true);
 
         // Scoped out of scolarité roster, user management, archives, and site-wide announcements.
         $this->actingAs($nezha)->getJson('/api/admin/roster')->assertForbidden();
@@ -100,6 +103,10 @@ class AdminRolesTest extends TestCase
             'nom' => 'Club Interdit',
             'categorie' => 'Scientifique',
         ])->assertForbidden();
+        $this->actingAs($khalifa)->getJson('/api/trombinoscopes')
+            ->assertOk()
+            ->assertJsonPath('peut_gerer', false);
+        $this->actingAs($khalifa)->postJson('/api/ade', ['email' => 'ade@enset-media.ac.ma'])->assertForbidden();
     }
 
     public function test_secretaire_general_can_publish_announcements_and_manage_users_but_not_club_requests(): void
