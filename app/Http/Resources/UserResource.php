@@ -6,6 +6,7 @@ use App\Enums\SanctionCapability;
 use App\Models\User;
 use App\Models\UserSanction;
 use App\Services\Chat\ChatAccess;
+use App\Support\AdminRoles;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
 use App\Support\NameChangeCooldown;
@@ -62,6 +63,10 @@ class UserResource extends JsonResource
             'email_verified' => $this->hasVerifiedEmail(),
             'tel' => $this->tel,
             'role' => $this->role,
+            'admin_role' => AdminRoles::effectiveRole($this->resource),
+            'admin_role_label' => AdminRoles::label($this->resource),
+            'admin_permissions' => AdminRoles::permissions($this->resource),
+            'can_review_club_requests' => AdminRoles::canDecideClubRequests($this->resource),
             'locale' => $this->locale,
             'photo' => Photos::urls([$this->id_utilisateur])[$this->id_utilisateur] ?? null,
             'is_administration' => $this->isAdministration(),

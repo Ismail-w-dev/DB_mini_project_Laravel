@@ -5,6 +5,7 @@ namespace App\Services\Clubs;
 use App\Enums\SanctionCapability;
 use App\Models\ClubSanction;
 use App\Models\User;
+use App\Support\AdminRoles;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,7 @@ class ClubAccess
 
     public function canCreate(User $user): bool
     {
-        return $user->isAdministration();
+        return AdminRoles::canManageClubs($user);
     }
 
     public function isSponsor(User $user, object $club): bool
@@ -124,19 +125,19 @@ class ClubAccess
         );
         $suspended = ! $staff && $sanctions->contains('type', ClubSanction::TYPE_SUSPENSION);
 
-        $admin = $user->isAdministration();
+        $clubAdmin = AdminRoles::canManageClubs($user);
         $manageMembers = ($staff || $sponsor || $officer) && ! $suspended;
         $president = ! $staff && ! $sponsor && $this->isPresident($user, $club);
 
         return [
-            'edit' => $admin,
-            'assign_sponsor' => $admin,
-            'delete' => $admin,
+            'edit' => $clubAdmin,
+            'assign_sponsor' => $clubAdmin,
+            'delete' => $clubAdmin,
             'manage_members' => $manageMembers,
             'add_members' => $manageMembers && ! $blocked(SanctionCapability::RecruitMembers),
-            'manage_bureau' => $admin,
+            'manage_bureau' => $clubAdmin,
             'propose_bureau_change' => $president && ! $suspended,
-            'review_bureau_change' => $sponsor || ($admin && $club->id_utilisateur === null),
+            'review_bureau_change' => $sponsor || ($clubAdmin && $club->id_utilisateur === null),
         ];
     }
 

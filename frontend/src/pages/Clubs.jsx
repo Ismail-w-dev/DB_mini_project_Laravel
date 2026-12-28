@@ -4,8 +4,10 @@ import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import ClubForm from '../components/ClubForm.jsx'
+import ClubRequestsPanel from '../components/admin/ClubRequestsPanel.jsx'
 import ClubCreationDialog from '../components/clubs/ClubCreationDialog.jsx'
 import MyClubRequests from '../components/clubs/MyClubRequests.jsx'
+import SponsorClubRequests from '../components/clubs/SponsorClubRequests.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
@@ -24,6 +26,7 @@ export default function Clubs() {
   const navigate = useNavigate()
   const [data, setData] = useState(null)
   const [myRequests, setMyRequests] = useState(null)
+  const [sponsorRequests, setSponsorRequests] = useState(null)
   const [error, setError] = useState(null)
   const [creating, setCreating] = useState(false)
   const [requesting, setRequesting] = useState(false)
@@ -32,6 +35,9 @@ export default function Clubs() {
     const tasks = [api.get('/clubs').then(setData)]
     if (user.role === 'etudiant') {
       tasks.push(api.get('/club-requests/mine').then(setMyRequests).catch(() => {}))
+    }
+    if (user.role === 'marrain_parrain') {
+      tasks.push(api.get('/club-requests/sponsor').then((res) => setSponsorRequests(res.data ?? [])).catch(() => {}))
     }
     return Promise.all(tasks).catch((failure) => setError(failure.message))
   }, [user.role])
@@ -61,6 +67,16 @@ export default function Clubs() {
           </div>
 
           {user.role === 'etudiant' && <MyClubRequests requests={myRequests?.data} />}
+          {user.role === 'marrain_parrain' && <SponsorClubRequests requests={sponsorRequests} onChanged={load} />}
+          {user.role === 'responsable_vie_estudiantine' && (
+            <div className="panel dash-section">
+              <ClubRequestsPanel
+                apiPrefix="/club-requests"
+                listEndpoint="/club-requests/review"
+                onChanged={load}
+              />
+            </div>
+          )}
 
           <div className="dash-section">
             <Alert>{error}</Alert>
@@ -110,6 +126,7 @@ export default function Clubs() {
 
       {requesting && (
         <ClubCreationDialog
+          sponsors={myRequests?.sponsors ?? []}
           onClose={() => setRequesting(false)}
           onCreated={async (res) => {
             setRequesting(false)

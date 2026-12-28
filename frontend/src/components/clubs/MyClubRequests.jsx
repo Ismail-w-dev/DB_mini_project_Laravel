@@ -7,8 +7,10 @@ import Avatar from '../Avatar.jsx'
 import Modal from '../Modal.jsx'
 
 const STATUS_META = {
-  en_attente: { label: 'En attente de décision', tone: 'badge-warn', icon: Clock },
+  en_attente_parrain: { label: 'En attente de l’accord du parrain', tone: 'badge-warn', icon: Clock },
+  en_attente: { label: 'En attente de la Vie étudiante', tone: 'badge-warn', icon: Clock },
   acceptee: { label: 'Acceptée', tone: 'badge-success', icon: CheckCircle2 },
+  refusee_parrain: { label: 'Parrainage refusé', tone: 'badge-error', icon: XCircle },
   refusee: { label: 'Refusée', tone: 'badge-error', icon: XCircle },
 }
 
@@ -21,7 +23,7 @@ export default function MyClubRequests({ requests }) {
     <section className="panel dash-section" aria-label={t('Mes demandes de création de club')}>
       <header className="panel-header">
         <h2>{t('Mes demandes de création de club')}</h2>
-        <p>{t('Suivi des dossiers transmis à l’administration et téléchargement de l’attestation signée.')}</p>
+        <p>{t('Suivi de vos demandes (accord du parrain puis décision de la Vie étudiante) et téléchargement de l’attestation signée.')}</p>
       </header>
 
       <ul className="club-requests-list">
@@ -44,17 +46,27 @@ export default function MyClubRequests({ requests }) {
                 </span>
               </div>
 
-              {req.decision_motif && (
+              {req.sponsor_decision_motif && req.statut === 'refusee_parrain' && (
                 <p className="item-comment">
-                  <strong>{t('Motif de l’administration :')}</strong> {req.decision_motif}
+                  <strong>{t('Motif du parrain :')}</strong> {req.sponsor_decision_motif}
                 </p>
               )}
 
-              {req.sponsor && (
+              {req.decision_motif && (
+                <p className="item-comment">
+                  <strong>{t('Motif de la décision :')}</strong> {req.decision_motif}
+                </p>
+              )}
+
+              {req.sponsor ? (
                 <p className="item-meta">
                   <strong>{t('Marraine / Parrain affecté(e) :')}</strong> {req.sponsor.prenom} {req.sponsor.nom}
                 </p>
-              )}
+              ) : req.proposed_sponsor ? (
+                <p className="item-meta">
+                  <strong>{t('Marraine / Parrain proposé(e) :')}</strong> {req.proposed_sponsor.prenom} {req.proposed_sponsor.nom}
+                </p>
+              ) : null}
 
               <ul className="trombi-mini-grid">
                 {req.trombinoscope.map((m) => (

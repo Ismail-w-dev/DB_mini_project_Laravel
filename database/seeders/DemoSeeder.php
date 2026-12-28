@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
 use App\Models\User;
+use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\Niveaux;
@@ -109,8 +110,19 @@ class DemoSeeder extends Seeder
 
             $responsable = $this->user('responsable', 'Nadia', 'Bensaid', User::ROLE_RESPONSABLE);
             DB::table('responsable_vie_estudiantine')->insert(['id_utilisateur' => $responsable]);
-            $administration = $this->user('administration', 'Karim', 'Ouahbi', User::ROLE_ADMINISTRATION);
+            $administration = $this->user('administration', 'Karim', 'Ouahbi', User::ROLE_ADMINISTRATION, AdminRoles::DIRECTEUR);
             DB::table('administration')->insert(['id_utilisateur' => $administration]);
+
+            foreach (AdminRoles::OFFICIAL_ACCOUNTS as $official) {
+                $officialId = $this->user(
+                    $official['email_local'],
+                    $official['prenom'],
+                    $official['nom'],
+                    User::ROLE_ADMINISTRATION,
+                    $official['admin_role'],
+                );
+                DB::table('administration')->insert(['id_utilisateur' => $officialId]);
+            }
 
             $parrains = [
                 $this->parrain('parrain', 'Samira', 'El Idrissi', 'Génie informatique'),
@@ -484,10 +496,10 @@ class DemoSeeder extends Seeder
         return $id;
     }
 
-    private function user(string $login, string $prenom, string $nom, string $role): string
+    private function user(string $login, string $prenom, string $nom, string $role, ?string $adminRole = null): string
     {
         $id = (string) Str::uuid();
-        DB::table('users')->insert([
+        $row = [
             'id_utilisateur' => $id,
             'nom' => $nom,
             'prenom' => $prenom,
@@ -498,7 +510,13 @@ class DemoSeeder extends Seeder
             'password' => $this->password,
             'created_at' => now(),
             'updated_at' => now(),
-        ]);
+        ];
+
+        if ($adminRole !== null && DbSchema::hasColumn('users', 'admin_role')) {
+            $row['admin_role'] = $adminRole;
+        }
+
+        DB::table('users')->insert($row);
 
         return $id;
     }

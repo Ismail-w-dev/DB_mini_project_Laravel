@@ -112,17 +112,24 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         });
     });
 
-    // Club creation requests (2nd-year engineering student -> Administration).
+    // Club creation requests: 2nd-year engineering student -> Proposed sponsor (professor) -> Student Life (Pr. Nezha Benmousa / Responsable Vie Estudiantine / Directeur).
     Route::middleware('verified')->prefix('club-requests')->whereNumber('clubRequest')->group(function () {
         Route::middleware('throttle:120,1,club-requests-read')->group(function () {
             Route::get('/candidates', [ClubCreationRequestController::class, 'candidates']);
             Route::get('/mine', [ClubCreationRequestController::class, 'mine']);
+            Route::get('/sponsor', [ClubCreationRequestController::class, 'sponsorIndex']);
+            Route::get('/review', [ClubCreationRequestController::class, 'adminIndex'])->middleware('admin-can:club_requests');
             Route::get('/{clubRequest}/demande-pdf', [ClubCreationRequestController::class, 'demandePdf']);
             Route::get('/{clubRequest}/approval-pdf', [ClubCreationRequestController::class, 'approvalPdf']);
             Route::get('/{clubRequest}/trombinoscope-pdf', [ClubCreationRequestController::class, 'trombinoscopePdf']);
         });
         Route::middleware('throttle:20,1,club-requests-write')->group(function () {
             Route::post('/', [ClubCreationRequestController::class, 'store']);
+            Route::post('/{clubRequest}/sponsor-accept', [ClubCreationRequestController::class, 'sponsorAccept']);
+            Route::post('/{clubRequest}/sponsor-refuse', [ClubCreationRequestController::class, 'sponsorRefuse']);
+            Route::post('/{clubRequest}/approve', [ClubCreationRequestController::class, 'approve'])->middleware('admin-can:club_requests');
+            Route::post('/{clubRequest}/refuse', [ClubCreationRequestController::class, 'refuse'])->middleware('admin-can:club_requests');
+            Route::post('/{clubRequest}/send-approval', [ClubCreationRequestController::class, 'sendApproval'])->middleware(['admin-can:club_requests', 'throttle:15,1,admin-message']);
         });
     });
 
@@ -205,48 +212,61 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         Route::put('/email', [EmailVerificationController::class, 'updateEmail']);
     });
 
-    // Institutional Administration Control Center.
+    // Institutional Administration Control Center (scoped by official ENSET admin sub-roles).
     // Reads and writes are counted apart: the page reloads several lists after each action.
     Route::middleware(['verified', 'admin'])->prefix('admin')->group(function () {
         Route::middleware('throttle:240,1,admin-read')->group(function () {
             Route::get('/overview', [AdminController::class, 'overview']);
-            Route::get('/users', [AdminController::class, 'users']);
-            Route::get('/users/directory', [AdminController::class, 'userDirectory']);
-            Route::get('/clubs', [AdminController::class, 'clubs']);
-            Route::get('/club-requests', [ClubCreationRequestController::class, 'adminIndex']);
-            Route::get('/messages', [AdminController::class, 'messages']);
-            Route::get('/audit-logs', [AdminController::class, 'auditLogs']);
-            Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex']);
-            Route::get('/roster', [StudentRosterController::class, 'index']);
-            Route::get('/archives', [ArchiveController::class, 'index']);
-            Route::get('/archives/sauvegardes/{id}', [ArchiveController::class, 'download'])->whereNumber('id');
-            Route::get('/roster/template', [StudentRosterController::class, 'template']);
+            Route::get('/users', [AdminController::class, 'users'])->middleware('admin-can:users');
+            Route::get('/users/directory', [AdminController::class, 'userDirectory'])->middleware('admin-can:messages');
+            Route::get('/clubs', [AdminController::class, 'clubs'])->middleware('admin-can:clubs');
+            Route::get('/club-requests', [ClubCreationRequestController::class, 'adminIndex'])->middleware('admin-can:club_requests');
+            Route::get('/messages', [AdminController::class, 'messages'])->middleware('admin-can:messages');
+            Route::get('/audit-logs', [AdminController::class, 'auditLogs'])->middleware('admin-can:audit');
+            Route::get('/activity-reports', [CompteRenduController::class, 'adminIndex'])->middleware('admin-can:reports');
+            Route::get('/roster', [StudentRosterController::class, 'index'])->middleware('admin-can:roster');
+            Route::get('/archives', [ArchiveController::class, 'index'])->middleware('admin-can:archives');
+            Route::get('/archives/sauvegardes/{id}', [ArchiveController::class, 'download'])->whereNumber('id')->middleware('admin-can:archives');
+            Route::get('/roster/template', [StudentRosterController::class, 'template'])->middleware('admin-can:roster');
         });
 
         Route::middleware('throttle:60,1,admin-write')->group(function () {
-            Route::post('/users/{id}/sanctions', [AdminController::class, 'sanctionUser']);
-            Route::post('/users/{id}/verify-email', [AdminController::class, 'verifyUserEmail']);
-            Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
-            Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
-            Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
+            Route::middleware('admin-can:users')->group(function () {
+                Route::post('/users/{id}/sanctions', [AdminController::class, 'sanctionUser']);
+                Route::post('/users/{id}/verify-email', [AdminController::class, 'verifyUserEmail']);
+                Route::post('/users/{id}/force-password-reset', [AdminController::class, 'forceUserPasswordReset']);
+                Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
+                Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
+            });
 
-            Route::post('/archives/sauvegardes/{id}/annulation', [ArchiveController::class, 'restore'])->whereNumber('id');
-            Route::post('/archives/etudiants/{id}/retour', [ArchiveController::class, 'restoreStudent'])->whereUuid('id');
-            Route::post('/roster/import', [StudentRosterController::class, 'import']);
-            Route::post('/roster', [StudentRosterController::class, 'store']);
-            Route::delete('/roster/{entry}', [StudentRosterController::class, 'destroy'])->whereNumber('entry');
+            Route::middleware('admin-can:archives')->group(function () {
+                Route::post('/archives/sauvegardes/{id}/annulation', [ArchiveController::class, 'restore'])->whereNumber('id');
+                Route::post('/archives/etudiants/{id}/retour', [ArchiveController::class, 'restoreStudent'])->whereUuid('id');
+            });
 
-            Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
-            Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);
+            Route::middleware('admin-can:roster')->group(function () {
+                Route::post('/roster/import', [StudentRosterController::class, 'import']);
+                Route::post('/roster', [StudentRosterController::class, 'store']);
+                Route::delete('/roster/{entry}', [StudentRosterController::class, 'destroy'])->whereNumber('entry');
+            });
 
-            Route::post('/club-requests/{clubRequest}/approve', [ClubCreationRequestController::class, 'approve'])->whereNumber('clubRequest');
-            Route::post('/club-requests/{clubRequest}/refuse', [ClubCreationRequestController::class, 'refuse'])->whereNumber('clubRequest');
-            Route::post('/club-requests/{clubRequest}/send-approval', [ClubCreationRequestController::class, 'sendApproval'])->whereNumber('clubRequest')->middleware('throttle:15,1,admin-message');
+            Route::middleware('admin-can:clubs')->group(function () {
+                Route::post('/clubs/{clubId}/sanctions', [AdminController::class, 'sanctionClub'])->whereNumber('clubId');
+                Route::delete('/club-sanctions/{sanction}', [AdminController::class, 'revokeClubSanction']);
+            });
 
-            Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware('throttle:15,1,admin-message');
+            Route::middleware('admin-can:club_requests')->group(function () {
+                Route::post('/club-requests/{clubRequest}/approve', [ClubCreationRequestController::class, 'approve'])->whereNumber('clubRequest');
+                Route::post('/club-requests/{clubRequest}/refuse', [ClubCreationRequestController::class, 'refuse'])->whereNumber('clubRequest');
+                Route::post('/club-requests/{clubRequest}/send-approval', [ClubCreationRequestController::class, 'sendApproval'])->whereNumber('clubRequest')->middleware('throttle:15,1,admin-message');
+            });
 
-            Route::post('/announcement', [AdminController::class, 'publishAnnouncement']);
-            Route::delete('/announcement', [AdminController::class, 'clearAnnouncement']);
+            Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware(['admin-can:messages', 'throttle:15,1,admin-message']);
+
+            Route::middleware('admin-can:announcement')->group(function () {
+                Route::post('/announcement', [AdminController::class, 'publishAnnouncement']);
+                Route::delete('/announcement', [AdminController::class, 'clearAnnouncement']);
+            });
         });
     });
 });

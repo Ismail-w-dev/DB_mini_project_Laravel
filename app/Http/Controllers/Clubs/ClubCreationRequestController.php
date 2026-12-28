@@ -9,6 +9,7 @@ use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubApprovalPdfService;
 use App\Services\Clubs\TrombinoscopeValidator;
+use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\Niveaux;
@@ -37,7 +38,7 @@ class ClubCreationRequestController extends Controller
     public function candidates(Request $request): JsonResponse
     {
         $user = $request->user();
-        abort_unless($user->role === User::ROLE_ETUDIANT || $user->isAdministration(), 403);
+        abort_unless($user->role === User::ROLE_ETUDIANT || AdminRoles::canDecideClubRequests($user), 403);
 
         return response()->json([
             'data' => $this->trombinoscope->searchCandidates((string) $request->query('q', '')),
@@ -53,6 +54,7 @@ class ClubCreationRequestController extends Controller
             return response()->json([
                 'can_submit' => false,
                 'reason' => __('Le service de demande de création de club n’est pas encore activé.'),
+                'sponsors' => [],
                 'data' => [],
             ]);
         }
@@ -60,19 +62,45 @@ class ClubCreationRequestController extends Controller
         [$canSubmit, $reason] = $this->applicantEligibility($user);
 
         $requests = ClubCreationRequest::query()
-            ->with(['applicant', 'decider', 'sponsor'])
+            ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor'])
             ->where('applicant_id', $user->id_utilisateur)
             ->orderByDesc('id')
             ->limit(20)
             ->get()
-            ->map(fn (ClubCreationRequest $item): array => $this->serialize($item, forAdmin: false))
+            ->map(fn (ClubCreationRequest $item): array => $this->serialize($item, forReviewer: false))
             ->values();
 
         return response()->json([
             'can_submit' => $canSubmit,
             'reason' => $reason,
+            'sponsors' => $this->sponsors(),
             'data' => $requests,
         ]);
+    }
+
+    /**
+     * Requests where the logged-in professor (marrain_parrain) is proposed as sponsor.
+     */
+    public function sponsorIndex(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($user->role === User::ROLE_MARRAIN_PARRAIN, 403);
+
+        if (! DbSchema::hasTable('club_creation_requests') || ! DbSchema::hasColumn('club_creation_requests', 'proposed_sponsor_id')) {
+            return response()->json(['data' => []]);
+        }
+
+        $items = ClubCreationRequest::query()
+            ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor'])
+            ->where('proposed_sponsor_id', $user->id_utilisateur)
+            ->orderByRaw("case when statut = 'en_attente_parrain' then 0 else 1 end")
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (ClubCreationRequest $item): array => $this->serialize($item, forReviewer: false))
+            ->values();
+
+        return response()->json(['data' => $items]);
     }
 
     public function store(Request $request): JsonResponse
@@ -92,9 +120,21 @@ class ClubCreationRequestController extends Controller
             'categorie' => ['required', 'string', 'max:60'],
             'email_club' => ['nullable', 'string', 'email', 'max:150'],
             'description' => ['required', 'string', 'min:20', 'max:3000'],
+            'proposed_sponsor_id' => ['required', 'uuid'],
             'demande_pdf' => ['required', 'file', 'max:2048'],
             'trombinoscope' => ['required'],
         ]);
+
+        $proposedSponsor = DB::table('marrain_parrain as m')
+            ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
+            ->where('m.id_utilisateur', $data['proposed_sponsor_id'])
+            ->first(['u.id_utilisateur', 'u.prenom', 'u.nom', 'u.email']);
+
+        if ($proposedSponsor === null) {
+            throw ValidationException::withMessages([
+                'proposed_sponsor_id' => __('Sélectionnez une marraine ou un parrain valide.'),
+            ]);
+        }
 
         $pdfFile = $request->file('demande_pdf');
         $pdfBytes = $pdfFile?->getRealPath() ? @file_get_contents($pdfFile->getRealPath()) : false;
@@ -125,10 +165,10 @@ class ClubCreationRequestController extends Controller
             requirePhotos: true,
         );
 
-        $created = DB::transaction(function () use ($user, $nom, $data, $pdfFile, $pdfBytes, $entries) {
+        $created = DB::transaction(function () use ($user, $nom, $data, $proposedSponsor, $pdfFile, $pdfBytes, $entries) {
             $stillPending = ClubCreationRequest::query()
                 ->where('applicant_id', $user->id_utilisateur)
-                ->where('statut', ClubCreationRequest::STATUS_PENDING)
+                ->whereIn('statut', [ClubCreationRequest::STATUS_PENDING_SPONSOR, ClubCreationRequest::STATUS_PENDING])
                 ->lockForUpdate()
                 ->exists();
             if ($stillPending) {
@@ -154,11 +194,12 @@ class ClubCreationRequestController extends Controller
                     ? Str::lower(trim((string) $data['email_club']))
                     : null,
                 'description' => trim($data['description']),
+                'proposed_sponsor_id' => $proposedSponsor->id_utilisateur,
                 'demande_pdf_name' => $originalName,
                 'demande_pdf_size' => strlen($pdfBytes),
                 'demande_pdf_content' => base64_encode($pdfBytes),
                 'trombinoscope' => $entries,
-                'statut' => ClubCreationRequest::STATUS_PENDING,
+                'statut' => ClubCreationRequest::STATUS_PENDING_SPONSOR,
             ]);
         });
 
@@ -168,31 +209,184 @@ class ClubCreationRequestController extends Controller
             targetType: 'club_request',
             targetId: (string) $created->id,
             targetLabel: $created->nom,
-            metadata: ['categorie' => $created->categorie, 'members_count' => count($entries)],
+            metadata: [
+                'categorie' => $created->categorie,
+                'proposed_sponsor_id' => $proposedSponsor->id_utilisateur,
+                'members_count' => count($entries),
+            ],
             request: $request,
         );
 
-        $this->notifyAdminsOfNewRequest($user, $created);
+        $this->notifyProposedSponsor($user, $proposedSponsor->id_utilisateur, $created);
 
         return response()->json([
-            'message' => __('Votre demande de création et le trombinoscope ont été transmis à l’administration.'),
-            'data' => $this->serialize($created->load(['applicant', 'decider', 'sponsor']), forAdmin: false),
+            'message' => __('Votre demande a été transmise à :parrain pour accord de parrainage.', [
+                'parrain' => trim($proposedSponsor->prenom.' '.$proposedSponsor->nom),
+            ]),
+            'data' => $this->serialize($created->load(['applicant', 'decider', 'sponsor', 'proposedSponsor']), forReviewer: false),
         ], 201);
     }
 
+    /**
+     * Step 2a: Proposed professor accepts to sponsor the club -> forwards request to Student Life (Pr. Nezha Benmousa / Responsable Vie Estudiantine).
+     */
+    public function sponsorAccept(Request $request, ClubCreationRequest $clubRequest): JsonResponse
+    {
+        abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
+        $user = $request->user();
+        abort_unless(
+            $user->role === User::ROLE_MARRAIN_PARRAIN && $clubRequest->proposed_sponsor_id === $user->id_utilisateur,
+            403,
+            __('Seul le professeur proposé comme parrain peut accepter ce parrainage.'),
+        );
+
+        $data = $request->validate([
+            'motif' => ['nullable', 'string', 'max:1000'],
+        ]);
+        $note = isset($data['motif']) && trim((string) $data['motif']) !== '' ? trim((string) $data['motif']) : null;
+
+        $updated = DB::transaction(function () use ($clubRequest, $user, $note) {
+            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            abort_if(
+                $locked->statut !== ClubCreationRequest::STATUS_PENDING_SPONSOR,
+                409,
+                __('Cette demande de parrainage a déjà été traitée.'),
+            );
+
+            $locked->forceFill([
+                'statut' => ClubCreationRequest::STATUS_PENDING,
+                'sponsor_id' => $user->id_utilisateur,
+                'sponsor_accepted_at' => now(),
+                'sponsor_decision_motif' => $note,
+            ])->save();
+
+            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+        });
+
+        $this->audit->record(
+            actor: $user,
+            action: 'club_request.sponsor_accepted',
+            targetType: 'club_request',
+            targetId: (string) $updated->id,
+            targetLabel: $updated->nom,
+            metadata: ['reason' => $note],
+            request: $request,
+        );
+
+        $this->notifyStudentLifeReviewers($user, $updated);
+
+        if ($updated->applicant !== null) {
+            $this->communications->notifyUsers(
+                sender: $user,
+                recipients: collect([$updated->applicant]),
+                audienceType: 'user',
+                audienceTarget: $updated->applicant->id_utilisateur,
+                audienceLabel: trim($updated->applicant->prenom.' '.$updated->applicant->nom),
+                category: 'officiel',
+                subject: fn () => __('Accord de parrainage obtenu — :nom', ['nom' => $updated->nom]),
+                body: fn () => __("Bonjour :prenom,\n\n:parrain a accepté de parrainer votre projet de club « :nom ». Votre dossier est maintenant transmis à la Vie Étudiante pour décision finale.", [
+                    'prenom' => $updated->applicant->prenom,
+                    'parrain' => trim($user->prenom.' '.$user->nom),
+                    'nom' => $updated->nom,
+                ]),
+                senderName: trim($user->prenom.' '.$user->nom),
+            );
+        }
+
+        return response()->json([
+            'message' => __('Parrainage accepté. Le dossier a été transmis à la Vie Étudiante pour décision finale.'),
+            'data' => $this->serialize($updated, forReviewer: false),
+        ]);
+    }
+
+    /**
+     * Step 2b: Proposed professor declines sponsorship with a reason.
+     */
+    public function sponsorRefuse(Request $request, ClubCreationRequest $clubRequest): JsonResponse
+    {
+        abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
+        $user = $request->user();
+        abort_unless(
+            $user->role === User::ROLE_MARRAIN_PARRAIN && $clubRequest->proposed_sponsor_id === $user->id_utilisateur,
+            403,
+            __('Seul le professeur proposé comme parrain peut répondre à cette demande.'),
+        );
+
+        $data = $request->validate([
+            'motif' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+        $motif = trim($data['motif']);
+
+        $updated = DB::transaction(function () use ($clubRequest, $motif) {
+            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            abort_if(
+                $locked->statut !== ClubCreationRequest::STATUS_PENDING_SPONSOR,
+                409,
+                __('Cette demande de parrainage a déjà été traitée.'),
+            );
+
+            $locked->forceFill([
+                'statut' => ClubCreationRequest::STATUS_REJECTED_SPONSOR,
+                'sponsor_decision_motif' => $motif,
+                'decided_at' => now(),
+            ])->save();
+
+            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+        });
+
+        $this->audit->record(
+            actor: $user,
+            action: 'club_request.sponsor_refused',
+            targetType: 'club_request',
+            targetId: (string) $updated->id,
+            targetLabel: $updated->nom,
+            metadata: ['reason' => $motif],
+            request: $request,
+        );
+
+        if ($updated->applicant !== null) {
+            $this->communications->notifyUsers(
+                sender: $user,
+                recipients: collect([$updated->applicant]),
+                audienceType: 'user',
+                audienceTarget: $updated->applicant->id_utilisateur,
+                audienceLabel: trim($updated->applicant->prenom.' '.$updated->applicant->nom),
+                category: 'officiel',
+                subject: fn () => __('Parrainage décliné — :nom', ['nom' => $updated->nom]),
+                body: fn () => __("Bonjour :prenom,\n\n:parrain n’a pas pu accepter le parrainage du club « :nom ».\n\nMotif : :motif\n\nVous pouvez soumettre une nouvelle demande en proposant une autre marraine ou un autre parrain.", [
+                    'prenom' => $updated->applicant->prenom,
+                    'parrain' => trim($user->prenom.' '.$user->nom),
+                    'nom' => $updated->nom,
+                    'motif' => $motif,
+                ]),
+                senderName: trim($user->prenom.' '.$user->nom),
+            );
+        }
+
+        return response()->json([
+            'message' => __('Parrainage refusé et motif transmis à l’étudiant.'),
+            'data' => $this->serialize($updated, forReviewer: false),
+        ]);
+    }
+
+    /**
+     * Step 3: Student Life reviewers (Directrice Adjointe Vie Étudiante — Pr. Nezha Benmousa, Responsable Vie Estudiantine, Directeur) list requests.
+     */
     public function adminIndex(Request $request): JsonResponse
     {
+        abort_unless(AdminRoles::canDecideClubRequests($request->user()), 403);
+
         if (! DbSchema::hasTable('club_creation_requests')) {
             return response()->json(['data' => [], 'sponsors' => $this->sponsors()]);
         }
 
         $items = ClubCreationRequest::query()
-            ->with(['applicant', 'decider', 'sponsor', 'sender'])
-            ->orderByRaw("case when statut = 'en_attente' then 0 else 1 end")
+            ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender'])
+            ->orderByRaw("case statut when 'en_attente' then 0 when 'en_attente_parrain' then 1 else 2 end")
             ->orderByDesc('id')
             ->limit(100)
             ->get()
-            ->map(fn (ClubCreationRequest $item): array => $this->serialize($item, forAdmin: true))
+            ->map(fn (ClubCreationRequest $item): array => $this->serialize($item, forReviewer: true))
             ->values();
 
         return response()->json([
@@ -204,35 +398,44 @@ class ClubCreationRequestController extends Controller
     public function approve(Request $request, ClubCreationRequest $clubRequest): JsonResponse
     {
         abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
+        abort_unless(AdminRoles::canDecideClubRequests($request->user()), 403);
 
         $data = $request->validate([
             'motif' => ['required', 'string', 'min:5', 'max:1000'],
-            'sponsor_id' => ['required', 'uuid'],
+            'sponsor_id' => ['nullable', 'uuid'],
             'signature' => ['nullable', 'string'],
         ]);
-
-        $sponsor = DB::table('marrain_parrain as m')
-            ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
-            ->where('m.id_utilisateur', $data['sponsor_id'])
-            ->first(['u.id_utilisateur', 'u.prenom', 'u.nom', 'm.departement']);
-
-        if ($sponsor === null) {
-            throw ValidationException::withMessages([
-                'sponsor_id' => __('Sélectionnez une marraine ou un parrain valide.'),
-            ]);
-        }
 
         $signatureBase64 = $this->decodeSignature($data['signature'] ?? null);
         $actor = $request->user();
         $motif = trim($data['motif']);
 
-        $updated = DB::transaction(function () use ($clubRequest, $sponsor, $signatureBase64, $actor, $motif) {
+        $updated = DB::transaction(function () use ($clubRequest, $data, $signatureBase64, $actor, $motif) {
             $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->statut === ClubCreationRequest::STATUS_PENDING_SPONSOR) {
+                abort(409, __('Le professeur proposé comme parrain doit d’abord accepter le parrainage.'));
+            }
             abort_if($locked->statut !== ClubCreationRequest::STATUS_PENDING, 409, __('Cette demande a déjà été traitée.'));
+
+            $resolvedSponsorId = ! empty($data['sponsor_id'])
+                ? (string) $data['sponsor_id']
+                : ($locked->sponsor_id ?? $locked->proposed_sponsor_id);
+
+            $sponsor = $resolvedSponsorId
+                ? DB::table('marrain_parrain as m')
+                    ->join('users as u', 'u.id_utilisateur', '=', 'm.id_utilisateur')
+                    ->where('m.id_utilisateur', $resolvedSponsorId)
+                    ->first(['u.id_utilisateur', 'u.prenom', 'u.nom', 'm.departement'])
+                : null;
+
+            if ($sponsor === null) {
+                throw ValidationException::withMessages([
+                    'sponsor_id' => __('Sélectionnez une marraine ou un parrain valide.'),
+                ]);
+            }
 
             $this->assertClubNameAvailable($locked->nom, ignoreRequestId: $locked->id);
 
-            // Re-validate every bureau member against current DB state before creating the club.
             $entries = $this->trombinoscope->validate(
                 entries: $locked->trombinoscope ?? [],
                 requiredPresidentId: $locked->applicant_id,
@@ -285,6 +488,7 @@ class ClubCreationRequestController extends Controller
             $hydrated = $this->trombinoscope->hydrate($entries, includeInlineBase64: true);
             $presidentRow = collect($hydrated)->firstWhere('user_id', $locked->applicant_id) ?? $hydrated[0];
             $reference = sprintf('ENSET-CLUB-%s-%04d', $now->format('Y'), $locked->id);
+            $authorityTitle = AdminRoles::label($actor) ?? __('Responsable Vie Estudiantine — ENSET Mohammedia');
 
             $pdfBinary = $this->pdfs->generateApprovalPdf([
                 'reference' => $reference,
@@ -299,6 +503,7 @@ class ClubCreationRequestController extends Controller
                 'sponsor_name' => trim($sponsor->prenom.' '.$sponsor->nom),
                 'sponsor_department' => $sponsor->departement,
                 'admin_name' => trim($actor->prenom.' '.$actor->nom),
+                'admin_title' => $authorityTitle,
                 'motif' => $motif,
                 'signature_base64' => $signatureBase64,
                 'members' => $hydrated,
@@ -317,7 +522,7 @@ class ClubCreationRequestController extends Controller
                 'approval_signature_base64' => $signatureBase64,
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'sender']);
+            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
         });
 
         $this->audit->record(
@@ -337,13 +542,14 @@ class ClubCreationRequestController extends Controller
 
         return response()->json([
             'message' => __('Club créé, marraine/parrain affecté et attestation signée générée. Vous pouvez maintenant la consulter et l’envoyer au président.'),
-            'data' => $this->serialize($updated, forAdmin: true),
+            'data' => $this->serialize($updated, forReviewer: true),
         ]);
     }
 
     public function refuse(Request $request, ClubCreationRequest $clubRequest): JsonResponse
     {
         abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
+        abort_unless(AdminRoles::canDecideClubRequests($request->user()), 403);
 
         $data = $request->validate([
             'motif' => ['required', 'string', 'min:5', 'max:1000'],
@@ -353,6 +559,9 @@ class ClubCreationRequestController extends Controller
 
         $updated = DB::transaction(function () use ($clubRequest, $actor, $motif) {
             $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            if ($locked->statut === ClubCreationRequest::STATUS_PENDING_SPONSOR) {
+                abort(409, __('Le professeur proposé comme parrain doit d’abord se prononcer.'));
+            }
             abort_if($locked->statut !== ClubCreationRequest::STATUS_PENDING, 409, __('Cette demande a déjà été traitée.'));
 
             $locked->forceFill([
@@ -362,7 +571,7 @@ class ClubCreationRequestController extends Controller
                 'decided_at' => now(),
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'sender']);
+            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
         });
 
         $this->audit->record(
@@ -389,25 +598,27 @@ class ClubCreationRequestController extends Controller
                     'nom' => $updated->nom,
                     'motif' => $motif,
                 ]),
+                senderName: AdminRoles::label($actor) ?? __('Vie Estudiantine — ENSET Mohammedia'),
             );
         }
 
         return response()->json([
             'message' => __('Demande refusée et motif transmis à l’étudiant.'),
-            'data' => $this->serialize($updated, forAdmin: true),
+            'data' => $this->serialize($updated, forReviewer: true),
         ]);
     }
 
     public function sendApproval(Request $request, ClubCreationRequest $clubRequest): JsonResponse
     {
         abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
+        abort_unless(AdminRoles::canDecideClubRequests($request->user()), 403);
         abort_if(
             $clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || $clubRequest->approval_pdf_content === null,
             409,
             __('Seule une demande acceptée dispose d’un document d’approbation signé.'),
         );
 
-        $clubRequest->load(['applicant', 'sponsor', 'decider']);
+        $clubRequest->load(['applicant', 'sponsor', 'proposedSponsor', 'decider']);
         $president = $clubRequest->applicant;
         abort_if($president === null, 404);
 
@@ -427,7 +638,7 @@ class ClubCreationRequestController extends Controller
 
         $this->communications->send(
             sender: $request->user(),
-            senderName: __('Administration — ENSET Mohammedia'),
+            senderName: AdminRoles::label($request->user()) ?? __('Vie Estudiantine — ENSET Mohammedia'),
             audienceType: 'user',
             audienceTarget: $president->id_utilisateur,
             category: 'officiel',
@@ -459,14 +670,13 @@ class ClubCreationRequestController extends Controller
 
         return response()->json([
             'message' => __('Document signé envoyé par e-mail et dans la messagerie interne au président du club.'),
-            'data' => $this->serialize($clubRequest->fresh(['applicant', 'decider', 'sponsor', 'sender']), forAdmin: true),
+            'data' => $this->serialize($clubRequest->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']), forReviewer: true),
         ]);
     }
 
     public function demandePdf(Request $request, ClubCreationRequest $clubRequest): Response
     {
-        $user = $request->user();
-        abort_unless($user->isAdministration() || $clubRequest->applicant_id === $user->id_utilisateur, 403);
+        $this->authorizeDocumentAccess($request->user(), $clubRequest);
 
         $bytes = base64_decode((string) $clubRequest->demande_pdf_content, true);
         abort_if($bytes === false || $bytes === '', 404);
@@ -476,8 +686,7 @@ class ClubCreationRequestController extends Controller
 
     public function approvalPdf(Request $request, ClubCreationRequest $clubRequest): Response
     {
-        $user = $request->user();
-        abort_unless($user->isAdministration() || $clubRequest->applicant_id === $user->id_utilisateur, 403);
+        $this->authorizeDocumentAccess($request->user(), $clubRequest);
         abort_if($clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || ! $clubRequest->approval_pdf_content, 404);
 
         $bytes = base64_decode((string) $clubRequest->approval_pdf_content, true);
@@ -490,8 +699,7 @@ class ClubCreationRequestController extends Controller
 
     public function trombinoscopePdf(Request $request, ClubCreationRequest $clubRequest): Response
     {
-        $user = $request->user();
-        abort_unless($user->isAdministration() || $clubRequest->applicant_id === $user->id_utilisateur, 403);
+        $this->authorizeDocumentAccess($request->user(), $clubRequest);
 
         $members = $this->trombinoscope->hydrate($clubRequest->trombinoscope ?? [], includeInlineBase64: true);
         $bytes = $this->pdfs->generateTrombinoscopePdf(
@@ -502,6 +710,15 @@ class ClubCreationRequestController extends Controller
         );
 
         return $this->pdfResponse($bytes, 'trombinoscope-'.Str::slug($clubRequest->nom).'.pdf', $request->boolean('download'));
+    }
+
+    private function authorizeDocumentAccess(User $user, ClubCreationRequest $clubRequest): void
+    {
+        $allowed = AdminRoles::canDecideClubRequests($user)
+            || $clubRequest->applicant_id === $user->id_utilisateur
+            || $clubRequest->proposed_sponsor_id === $user->id_utilisateur
+            || $clubRequest->sponsor_id === $user->id_utilisateur;
+        abort_unless($allowed, 403);
     }
 
     /**
@@ -528,7 +745,7 @@ class ClubCreationRequestController extends Controller
 
         $hasPending = ClubCreationRequest::query()
             ->where('applicant_id', $user->id_utilisateur)
-            ->where('statut', ClubCreationRequest::STATUS_PENDING)
+            ->whereIn('statut', [ClubCreationRequest::STATUS_PENDING_SPONSOR, ClubCreationRequest::STATUS_PENDING])
             ->exists();
         if ($hasPending) {
             return [false, __('Vous avez déjà une demande de création de club en cours d’examen.')];
@@ -547,7 +764,7 @@ class ClubCreationRequestController extends Controller
         }
 
         $existsPending = ClubCreationRequest::query()
-            ->where('statut', ClubCreationRequest::STATUS_PENDING)
+            ->whereIn('statut', [ClubCreationRequest::STATUS_PENDING_SPONSOR, ClubCreationRequest::STATUS_PENDING])
             ->when($ignoreRequestId !== null, fn ($q) => $q->where('id', '!=', $ignoreRequestId))
             ->whereRaw('lower(nom) = ?', [Str::lower($nom)])
             ->exists();
@@ -604,26 +821,23 @@ class ClubCreationRequestController extends Controller
         ];
     }
 
-    private function notifyAdminsOfNewRequest(User $applicant, ClubCreationRequest $created): void
+    private function notifyProposedSponsor(User $applicant, string $sponsorId, ClubCreationRequest $created): void
     {
-        $admins = User::query()
-            ->where('role', User::ROLE_ADMINISTRATION)
-            ->whereNotNull('email_verified_at')
-            ->get();
-
-        if ($admins->isEmpty()) {
+        $sponsor = User::query()->whereKey($sponsorId)->whereNotNull('email_verified_at')->first();
+        if ($sponsor === null) {
             return;
         }
 
         $this->communications->notifyUsers(
             sender: $applicant,
-            recipients: $admins,
-            audienceType: 'role',
-            audienceTarget: User::ROLE_ADMINISTRATION,
-            audienceLabel: fn () => __('Administration'),
+            recipients: collect([$sponsor]),
+            audienceType: 'user',
+            audienceTarget: $sponsor->id_utilisateur,
+            audienceLabel: trim($sponsor->prenom.' '.$sponsor->nom),
             category: 'officiel',
-            subject: fn () => __('Nouvelle demande de création de club — :nom', ['nom' => $created->nom]),
-            body: fn () => __("L’étudiant(e) :nom_etu a soumis une demande de création pour le club « :club » (:categorie), accompagnée du PDF de demande et du trombinoscope du bureau fondateur.\n\nConsultez l’onglet « Demandes de clubs » dans le centre d’administration pour l’examiner.", [
+            subject: fn () => __('Demande de parrainage pour le club « :nom »', ['nom' => $created->nom]),
+            body: fn () => __("Bonjour :prenom,\n\nL’étudiant(e) :nom_etu vous propose comme marraine / parrain pour la création du club « :club » (:categorie).\n\nOuvrez la page Clubs pour consulter la demande PDF et le trombinoscope, puis accepter ou refuser le parrainage.", [
+                'prenom' => $sponsor->prenom,
                 'nom_etu' => trim($applicant->prenom.' '.$applicant->nom),
                 'club' => $created->nom,
                 'categorie' => $created->categorie,
@@ -632,9 +846,48 @@ class ClubCreationRequestController extends Controller
         );
     }
 
-    private function serialize(ClubCreationRequest $item, bool $forAdmin): array
+    private function notifyStudentLifeReviewers(User $sponsor, ClubCreationRequest $requestModel): void
+    {
+        $reviewers = User::query()
+            ->whereNotNull('email_verified_at')
+            ->where(function ($q) {
+                $q->where('role', User::ROLE_RESPONSABLE)
+                    ->orWhere(function ($admin) {
+                        $admin->where('role', User::ROLE_ADMINISTRATION)
+                            ->where(function ($sub) {
+                                $sub->whereNull('admin_role')
+                                    ->orWhereIn('admin_role', [AdminRoles::DIRECTEUR, AdminRoles::ADJOINT_VIE_ETUDIANTE]);
+                            });
+                    });
+            })
+            ->get();
+
+        if ($reviewers->isEmpty()) {
+            return;
+        }
+
+        $this->communications->notifyUsers(
+            sender: $sponsor,
+            recipients: $reviewers,
+            audienceType: 'role',
+            audienceTarget: User::ROLE_RESPONSABLE,
+            audienceLabel: fn () => __('Vie Étudiante — ENSET Mohammedia'),
+            category: 'officiel',
+            subject: fn () => __('Demande de club prête pour décision — :nom', ['nom' => $requestModel->nom]),
+            body: fn () => __(":parrain a accepté de parrainer le projet de club « :club » (:categorie) porté par :demandeur.\n\nLe dossier complet (PDF + trombinoscope) est prêt pour décision finale.", [
+                'parrain' => trim($sponsor->prenom.' '.$sponsor->nom),
+                'club' => $requestModel->nom,
+                'categorie' => $requestModel->categorie,
+                'demandeur' => $requestModel->applicant ? trim($requestModel->applicant->prenom.' '.$requestModel->applicant->nom) : '—',
+            ]),
+            senderName: trim($sponsor->prenom.' '.$sponsor->nom),
+        );
+    }
+
+    private function serialize(ClubCreationRequest $item, bool $forReviewer): array
     {
         $hydrated = $this->trombinoscope->hydrate($item->trombinoscope ?? []);
+        $proposed = $item->proposedSponsor;
         $out = [
             'id' => (int) $item->id,
             'nom' => $item->nom,
@@ -645,6 +898,8 @@ class ClubCreationRequestController extends Controller
             'decision_motif' => $item->decision_motif,
             'decided_at' => $item->decided_at?->toIso8601String(),
             'decided_by' => $item->decider ? trim($item->decider->prenom.' '.$item->decider->nom) : null,
+            'sponsor_accepted_at' => $item->sponsor_accepted_at?->toIso8601String(),
+            'sponsor_decision_motif' => $item->sponsor_decision_motif,
             'created_club_id' => $item->created_club_id,
             'approval_reference' => $item->approval_reference,
             'approval_sent_at' => $item->approval_sent_at?->toIso8601String(),
@@ -654,6 +909,11 @@ class ClubCreationRequestController extends Controller
                 'prenom' => $item->applicant->prenom,
                 'nom' => $item->applicant->nom,
                 'email' => $item->applicant->email,
+            ] : null,
+            'proposed_sponsor' => $proposed ? [
+                'id' => $proposed->id_utilisateur,
+                'prenom' => $proposed->prenom,
+                'nom' => $proposed->nom,
             ] : null,
             'sponsor' => $item->sponsor ? [
                 'id' => $item->sponsor->id_utilisateur,
@@ -684,7 +944,7 @@ class ClubCreationRequestController extends Controller
             ], $hydrated),
         ];
 
-        if ($forAdmin && $item->statut === ClubCreationRequest::STATUS_APPROVED) {
+        if ($forReviewer && $item->statut === ClubCreationRequest::STATUS_APPROVED) {
             $out['default_email'] = $this->defaultApprovalEmail($item);
         }
 
@@ -702,7 +962,6 @@ class ClubCreationRequestController extends Controller
         ];
 
         if (! $download) {
-            // Allow same-origin inline <iframe> preview inside the SPA while blocking third-party framing.
             $headers['X-Frame-Options'] = 'SAMEORIGIN';
             $headers['Content-Security-Policy'] = "default-src 'none'; frame-ancestors 'self'";
         }

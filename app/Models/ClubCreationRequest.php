@@ -21,6 +21,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'decided_by',
     'decided_at',
     'sponsor_id',
+    'proposed_sponsor_id',
+    'sponsor_accepted_at',
+    'sponsor_decision_motif',
     'created_club_id',
     'approval_reference',
     'approval_pdf_content',
@@ -31,6 +34,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class ClubCreationRequest extends Model
 {
+    public const STATUS_PENDING_SPONSOR = 'en_attente_parrain';
+
+    public const STATUS_REJECTED_SPONSOR = 'refusee_parrain';
+
     public const STATUS_PENDING = 'en_attente';
 
     public const STATUS_APPROVED = 'acceptee';
@@ -46,9 +53,15 @@ class ClubCreationRequest extends Model
             'demande_pdf_size' => 'integer',
             'approval_pdf_size' => 'integer',
             'created_club_id' => 'integer',
+            'sponsor_accepted_at' => 'datetime',
             'decided_at' => 'datetime',
             'approval_sent_at' => 'datetime',
         ];
+    }
+
+    public function proposedSponsor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'proposed_sponsor_id', 'id_utilisateur')->withoutGlobalScope(User::ACTIVE_SCOPE);
     }
 
     public function applicant(): BelongsTo

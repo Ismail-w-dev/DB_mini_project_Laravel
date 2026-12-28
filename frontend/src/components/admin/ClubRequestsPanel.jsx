@@ -11,12 +11,15 @@ import Modal from '../Modal.jsx'
 import { useToast } from '../useToast.js'
 
 const STATUS_META = {
+  en_attente_parrain: { label: 'Attente parrain', tone: 'badge-neutral', icon: Clock },
   en_attente: { label: 'En attente', tone: 'badge-warn', icon: Clock },
   acceptee: { label: 'Acceptée', tone: 'badge-success', icon: CheckCircle2 },
+  refusee_parrain: { label: 'Refusée (parrain)', tone: 'badge-error', icon: XCircle },
   refusee: { label: 'Refusée', tone: 'badge-error', icon: XCircle },
 }
 
-export default function ClubRequestsPanel({ onChanged }) {
+export default function ClubRequestsPanel({ onChanged, apiPrefix = '/admin/club-requests', listEndpoint }) {
+  const endpoint = listEndpoint ?? apiPrefix
   const { notify } = useToast()
   const [items, setItems] = useState([])
   const [sponsors, setSponsors] = useState([])
@@ -27,7 +30,7 @@ export default function ClubRequestsPanel({ onChanged }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await api.get('/admin/club-requests')
+      const res = await api.get(endpoint)
       setItems(res.data ?? [])
       setSponsors(res.sponsors ?? [])
       setError(null)
@@ -36,11 +39,11 @@ export default function ClubRequestsPanel({ onChanged }) {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [endpoint])
 
   useEffect(() => {
     let ignore = false
-    api.get('/admin/club-requests')
+    api.get(endpoint)
       .then((res) => {
         if (ignore) return
         setItems(res.data ?? [])
@@ -56,7 +59,7 @@ export default function ClubRequestsPanel({ onChanged }) {
     return () => {
       ignore = true
     }
-  }, [])
+  }, [endpoint])
 
   const selected = items.find((item) => item.id === selectedId) ?? items[0] ?? null
 
@@ -64,7 +67,7 @@ export default function ClubRequestsPanel({ onChanged }) {
     notify(message, 'success')
     setItems((prev) => prev.map((it) => (it.id === updatedItem.id ? updatedItem : it)))
     setSelectedId(updatedItem.id)
-    await onChanged()
+    await onChanged?.()
   }
 
   return (
@@ -116,6 +119,7 @@ export default function ClubRequestsPanel({ onChanged }) {
               key={selected.id}
               item={selected}
               sponsors={sponsors}
+              apiPrefix={apiPrefix}
               onUpdated={handleUpdated}
               onOpenSend={() => setSendModal(selected)}
             />
@@ -126,6 +130,7 @@ export default function ClubRequestsPanel({ onChanged }) {
       {sendModal && (
         <SendApprovalModal
           item={sendModal}
+          apiPrefix={apiPrefix}
           onClose={() => setSendModal(null)}
           onSent={async (message, updatedItem) => {
             setSendModal(null)
@@ -137,9 +142,9 @@ export default function ClubRequestsPanel({ onChanged }) {
   )
 }
 
-function ClubRequestReview({ item, sponsors, onUpdated, onOpenSend }) {
+function ClubRequestReview({ item, sponsors, apiPrefix, onUpdated, onOpenSend }) {
   const [motif, setMotif] = useState('')
-  const [sponsorId, setSponsorId] = useState('')
+  const [sponsorId, setSponsorId] = useState(item.sponsor?.id ?? item.proposed_sponsor?.id ?? '')
   const [signature, setSignature] = useState(null)
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
@@ -173,7 +178,7 @@ function ClubRequestReview({ item, sponsors, onUpdated, onOpenSend }) {
     setPending(true)
     setError(null)
     try {
-      const res = await api.post(`/admin/club-requests/${item.id}/approve`, {
+      const res = await api.post(`${apiPrefix}/${item.id}/approve`, {
         motif: motif.trim(),
         sponsor_id: sponsorId,
         signature: signature ?? undefined,
@@ -194,7 +199,7 @@ function ClubRequestReview({ item, sponsors, onUpdated, onOpenSend }) {
     setPending(true)
     setError(null)
     try {
-      const res = await api.post(`/admin/club-requests/${item.id}/refuse`, { motif: motif.trim() })
+      const res = await api.post(`${apiPrefix}/${item.id}/refuse`, { motif: motif.trim() })
       await onUpdated(res.message, res.data)
     } catch (failure) {
       setError(failure.message)
@@ -255,10 +260,38 @@ function ClubRequestReview({ item, sponsors, onUpdated, onOpenSend }) {
         </section>
       </div>
 
+      {/* Waiting for proposed sponsor */}
+      {item.statut === 'en_attente_parrain' && (
+        <div className="club-req-decision-box">
+          <p className="item-comment">
+            {t('Cette demande attend encore l’accord de la marraine / du parrain proposé(e) ({name}) avant de pouvoir être décidée.', {
+              name: item.proposed_sponsor ? `${item.proposed_sponsor.prenom} ${item.proposed_sponsor.nom}` : '—',
+            })}
+          </p>
+        </div>
+      )}
+
+      {item.statut === 'refusee_parrain' && (
+        <div className="club-req-decision-box">
+          <p className="item-comment">
+            <strong>{t('Parrainage refusé par {name} :', { name: item.proposed_sponsor ? `${item.proposed_sponsor.prenom} ${item.proposed_sponsor.nom}` : '—' })}</strong>{' '}
+            {item.sponsor_decision_motif}
+          </p>
+        </div>
+      )}
+
       {/* Decision form when pending */}
       {item.statut === 'en_attente' && (
         <form className="club-req-decision-box" onSubmit={approve} noValidate>
-          <h4>{t('Décision de l’administration')}</h4>
+          <h4>{t('Décision de la Vie étudiante')}</h4>
+          {item.sponsor && item.sponsor_accepted_at && (
+            <p className="item-meta">
+              {t('Parrainage accepté par {name} le {date}.', {
+                name: `${item.sponsor.prenom} ${item.sponsor.nom}`,
+                date: formatDateTime(item.sponsor_accepted_at),
+              })}
+            </p>
+          )}
           <Alert>{error}</Alert>
 
           <div className="form-grid">
@@ -375,7 +408,7 @@ function ClubRequestReview({ item, sponsors, onUpdated, onOpenSend }) {
   )
 }
 
-function SendApprovalModal({ item, onClose, onSent }) {
+function SendApprovalModal({ item, apiPrefix, onClose, onSent }) {
   const [subject, setSubject] = useState(item.default_email?.subject ?? '')
   const [body, setBody] = useState(item.default_email?.body ?? '')
   const [error, setError] = useState(null)
@@ -387,7 +420,7 @@ function SendApprovalModal({ item, onClose, onSent }) {
     setPending(true)
     setError(null)
     try {
-      const res = await api.post(`/admin/club-requests/${item.id}/send-approval`, {
+      const res = await api.post(`${apiPrefix}/${item.id}/send-approval`, {
         subject: subject.trim(),
         body: body.trim(),
       })

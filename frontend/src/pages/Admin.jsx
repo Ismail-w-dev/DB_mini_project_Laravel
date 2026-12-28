@@ -8,8 +8,9 @@ import {
   Send,
   ShieldCheck,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../auth/useAuth.js'
 import AccountRegister from '../components/admin/AccountRegister.jsx'
 import ArchivesPanel from '../components/admin/ArchivesPanel.jsx'
 import AuditJournal from '../components/admin/AuditJournal.jsx'
@@ -89,6 +90,8 @@ const ACTION_LABELS = {
   'club.announcement_published': 'Annonce de club publiée',
   'club.announcement_removed': 'Annonce de club supprimée',
   'club_request.submitted': 'Demande de création de club',
+  'club_request.sponsor_accepted': 'Parrainage de club accepté',
+  'club_request.sponsor_refused': 'Parrainage de club refusé',
   'club_request.approved': 'Création de club approuvée',
   'club_request.refused': 'Création de club refusée',
   'club_request.approval_sent': 'Attestation de création envoyée',
@@ -130,16 +133,35 @@ const ACTION_LABELS = {
 
 export default function Admin() {
   usePageTitle(t('Administration'))
+  const { user: currentUser } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { notify } = useToast()
 
-  const activeTab = TAB_IDS.includes(searchParams.get('tab')) ? searchParams.get('tab') : 'roster'
+  const [overview, setOverview] = useState(null)
+  const permissions = useMemo(
+    () => overview?.admin_permissions ?? currentUser?.admin_permissions ?? TAB_IDS,
+    [overview?.admin_permissions, currentUser?.admin_permissions],
+  )
+  const visibleSections = useMemo(
+    () => SECTIONS
+      .map((section) => ({
+        ...section,
+        tabs: section.tabs.filter((tab) => permissions.includes(tab.id)),
+      }))
+      .filter((section) => section.tabs.length > 0),
+    [permissions],
+  )
+  const allowedTabIds = useMemo(
+    () => visibleSections.flatMap((section) => section.tabs.map((tab) => tab.id)),
+    [visibleSections],
+  )
+  const requestedTab = searchParams.get('tab')
+  const activeTab = allowedTabIds.includes(requestedTab) ? requestedTab : (allowedTabIds[0] ?? 'messages')
   const filiere = activeTab === 'roster' ? searchParams.get('filiere') : null
   const setTab = (tab) => setSearchParams({ tab }, { replace: true })
   const setFiliere = (code) => setSearchParams(code ? { tab: 'roster', filiere: code } : { tab: 'roster' }, { replace: true })
 
-  const [overview, setOverview] = useState(null)
   const [users, setUsers] = useState([])
   // Unfiltered list of every account, for the message composer's recipient picker.
   const [directory, setDirectory] = useState([])
@@ -175,7 +197,7 @@ export default function Admin() {
   const [composeDraft, setComposeDraft] = useState({
     audience_type: 'all',
     audience_target: '',
-    sender_name: t('Administration — ENSET Mohammedia'),
+    sender_name: currentUser?.admin_role_label || t('Administration — ENSET Mohammedia'),
     category: 'officiel',
     subject: '',
     body: '',
@@ -204,6 +226,12 @@ export default function Admin() {
     setClubs(res.data)
     setSponsors(res.sponsors ?? [])
     loadedRef.current.add('clubs')
+  }, [])
+
+  const refreshPublicClubs = useCallback(async () => {
+    const res = await api.get('/clubs')
+    setClubs(res.data ?? [])
+    loadedRef.current.add('clubs_public')
   }, [])
 
   const refreshReports = useCallback(async () => {
@@ -266,17 +294,22 @@ export default function Admin() {
     let ignore = false
     const tasks = []
 
-    if ((activeTab === 'clubs' || activeTab === 'messages') && !loadedRef.current.has('clubs')) {
+    if (activeTab === 'clubs' && permissions.includes('clubs') && !loadedRef.current.has('clubs')) {
       tasks.push(refreshClubs())
     }
-    if (activeTab === 'reports' && !loadedRef.current.has('reports')) {
-      tasks.push(refreshReports())
-    }
-    if (activeTab === 'messages') {
+    if (activeTab === 'messages' && permissions.includes('messages')) {
+      if (permissions.includes('clubs') && !loadedRef.current.has('clubs')) {
+        tasks.push(refreshClubs())
+      } else if (!permissions.includes('clubs') && !loadedRef.current.has('clubs_public')) {
+        tasks.push(refreshPublicClubs())
+      }
       if (!loadedRef.current.has('messages')) tasks.push(refreshMessages())
       if (!loadedRef.current.has('directory')) tasks.push(refreshDirectory())
     }
-    if (activeTab === 'audit' && !loadedRef.current.has('logs')) {
+    if (activeTab === 'reports' && permissions.includes('reports') && !loadedRef.current.has('reports')) {
+      tasks.push(refreshReports())
+    }
+    if (activeTab === 'audit' && permissions.includes('audit') && !loadedRef.current.has('logs')) {
       tasks.push(refreshLogs())
     }
 
@@ -289,10 +322,11 @@ export default function Admin() {
     return () => {
       ignore = true
     }
-  }, [activeTab, refreshClubs, refreshDirectory, refreshLogs, refreshMessages, refreshReports])
+  }, [activeTab, permissions, refreshClubs, refreshDirectory, refreshLogs, refreshMessages, refreshPublicClubs, refreshReports])
 
   // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
   useEffect(() => {
+    if (!permissions.includes('users')) return undefined
     if (activeTab !== 'users' && !loadedRef.current.has('users')) return undefined
 
     let ignore = false
@@ -318,7 +352,7 @@ export default function Admin() {
       ignore = true
       clearTimeout(timer)
     }
-  }, [activeTab, userQuery, roleFilter, statusFilter])
+  }, [activeTab, permissions, userQuery, roleFilter, statusFilter])
 
   const openComposerFor = (audienceType, targetId = '') => {
     setComposeDraft((prev) => ({
@@ -384,7 +418,9 @@ export default function Admin() {
       <main className="gc">
         <Briefing
           overview={overview}
-          showArches={activeTab === 'roster'}
+          roleLabel={overview?.admin_role_label ?? currentUser?.admin_role_label}
+          permissions={permissions}
+          showArches={activeTab === 'roster' && permissions.includes('roster')}
           filiere={filiere}
           onFiliere={setFiliere}
           onOpen={(tab, status) => {
@@ -394,7 +430,7 @@ export default function Admin() {
         />
         <div className="container gc-body">
           <nav ref={indexRef} className="gc-index" aria-label={t('Sections d’administration')}>
-            {SECTIONS.map((section) => (
+            {visibleSections.map((section) => (
               <div key={section.label}>
                 <p>{t(section.label)}</p>
                 {section.tabs.map(({ id, label }) => (

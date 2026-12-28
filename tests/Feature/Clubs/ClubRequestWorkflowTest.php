@@ -6,6 +6,7 @@ use App\Models\ClubBureauRequest;
 use App\Models\ClubCreationRequest;
 use App\Models\User;
 use App\Notifications\AdminCommunicationMail;
+use App\Support\AdminRoles;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -19,7 +20,11 @@ class ClubRequestWorkflowTest extends TestCase
 {
     use CreeTablesMetier, RefreshDatabase;
 
-    private User $admin;
+    private User $directeur;
+
+    private User $adjointVieEtudiante;
+
+    private User $responsableVie;
 
     private User $sponsor;
 
@@ -39,7 +44,23 @@ class ClubRequestWorkflowTest extends TestCase
         $this->creerTablesMetier();
 
         $this->withHeader('Origin', 'http://localhost:5173');
-        $this->admin = User::factory()->create(['role' => User::ROLE_ADMINISTRATION, 'prenom' => 'Karim', 'nom' => 'Ouahbi']);
+        $this->directeur = User::factory()->create([
+            'role' => User::ROLE_ADMINISTRATION,
+            'admin_role' => AdminRoles::DIRECTEUR,
+            'prenom' => 'Omar',
+            'nom' => 'Bouattane',
+        ]);
+        $this->adjointVieEtudiante = User::factory()->create([
+            'role' => User::ROLE_ADMINISTRATION,
+            'admin_role' => AdminRoles::ADJOINT_VIE_ETUDIANTE,
+            'prenom' => 'Nezha',
+            'nom' => 'Benmousa',
+        ]);
+        $this->responsableVie = User::factory()->create([
+            'role' => User::ROLE_RESPONSABLE,
+            'prenom' => 'Nadia',
+            'nom' => 'Bensaid',
+        ]);
         $this->sponsor = User::factory()->create(['role' => User::ROLE_MARRAIN_PARRAIN, 'prenom' => 'Samira', 'nom' => 'El Idrissi']);
         $this->otherSponsor = User::factory()->create(['role' => User::ROLE_MARRAIN_PARRAIN, 'prenom' => 'Hassan', 'nom' => 'Kabbaj']);
         DB::table('marrain_parrain')->insert([
@@ -72,6 +93,7 @@ class ClubRequestWorkflowTest extends TestCase
             $this->actingAs($student)->post('/api/club-requests', [
                 'nom' => 'Club Robotique',
                 'categorie' => 'Scientifique',
+                'proposed_sponsor_id' => $this->sponsor->id_utilisateur,
                 'description' => 'Un club dédié à la robotique et aux systèmes embarqués à ENSET.',
                 'demande_pdf' => $this->fakePdf(),
                 'trombinoscope' => json_encode([
@@ -81,7 +103,7 @@ class ClubRequestWorkflowTest extends TestCase
         }
     }
 
-    public function test_full_club_creation_approval_signed_pdf_and_one_click_send_workflow(): void
+    public function test_two_step_club_creation_sponsor_accept_then_student_life_approval_workflow(): void
     {
         Notification::fake();
 
@@ -91,13 +113,15 @@ class ClubRequestWorkflowTest extends TestCase
 
         $this->actingAs($founder)->getJson('/api/club-requests/mine')
             ->assertOk()
-            ->assertJsonPath('can_submit', true);
+            ->assertJsonPath('can_submit', true)
+            ->assertJsonCount(2, 'sponsors');
 
-        // 1. Founder submits PDF demande + interactive trombinoscope at once.
+        // 1. Founder submits request proposing a professor as sponsor + Demande PDF + Trombinoscope.
         $submit = $this->actingAs($founder)->post('/api/club-requests', [
             'nom' => 'Club IA & Cloud',
             'categorie' => 'Scientifique',
             'email_club' => 'ia.cloud@enset-media.ac.ma',
+            'proposed_sponsor_id' => $this->sponsor->id_utilisateur,
             'description' => 'Former les étudiants aux architectures cloud et à l’intelligence artificielle appliquée.',
             'demande_pdf' => $this->fakePdf(),
             'trombinoscope' => json_encode([
@@ -108,33 +132,51 @@ class ClubRequestWorkflowTest extends TestCase
         ], ['Accept' => 'application/json'])->assertCreated();
 
         $reqId = (int) $submit->json('data.id');
-        $this->assertDatabaseHas('club_creation_requests', ['id' => $reqId, 'statut' => ClubCreationRequest::STATUS_PENDING]);
+        $this->assertDatabaseHas('club_creation_requests', [
+            'id' => $reqId,
+            'statut' => ClubCreationRequest::STATUS_PENDING_SPONSOR,
+            'proposed_sponsor_id' => $this->sponsor->id_utilisateur,
+        ]);
         $this->assertDatabaseMissing('club', ['nom' => 'Club IA & Cloud']);
+        Notification::assertSentTo($this->sponsor, AdminCommunicationMail::class);
 
-        // 2. Admin receives demande + trombinoscope together and can preview inline PDF.
-        $this->actingAs($this->admin)->getJson('/api/admin/club-requests')
+        // Student Life cannot approve before the proposed professor accepts sponsorship!
+        $this->actingAs($this->adjointVieEtudiante)->postJson("/api/admin/club-requests/{$reqId}/approve", [
+            'motif' => 'Tentative prématurée avant accord du parrain.',
+        ])->assertConflict();
+
+        // Another professor cannot accept sponsorship on behalf of the proposed professor.
+        $this->actingAs($this->otherSponsor)->postJson("/api/club-requests/{$reqId}/sponsor-accept")
+            ->assertForbidden();
+
+        // 2. Proposed professor sees request, inspects PDF, and accepts sponsorship -> forwards to Student Life.
+        $this->actingAs($this->sponsor)->getJson('/api/club-requests/sponsor')
             ->assertOk()
-            ->assertJsonPath('data.0.id', $reqId)
-            ->assertJsonCount(3, 'data.0.trombinoscope');
+            ->assertJsonPath('data.0.id', $reqId);
 
-        $this->actingAs($this->admin)->get("/api/club-requests/{$reqId}/demande-pdf")
+        $this->actingAs($this->sponsor)->get("/api/club-requests/{$reqId}/demande-pdf")
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
 
-        $this->actingAs($this->admin)->get("/api/club-requests/{$reqId}/trombinoscope-pdf?download=1")
+        $this->actingAs($this->sponsor)->postJson("/api/club-requests/{$reqId}/sponsor-accept")
+            ->assertOk()
+            ->assertJsonPath('data.statut', ClubCreationRequest::STATUS_PENDING)
+            ->assertJsonPath('data.sponsor.id', $this->sponsor->id_utilisateur);
+
+        // 3. Deputy Director for Student Life (Pr. Nezha Benmousa) receives demande + trombinoscope and approves.
+        $this->actingAs($this->adjointVieEtudiante)->getJson('/api/admin/club-requests')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $reqId)
+            ->assertJsonCount(3, 'data.0.trombinoscope');
+
+        $this->actingAs($this->adjointVieEtudiante)->get("/api/club-requests/{$reqId}/trombinoscope-pdf?download=1")
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf');
 
-        // 3. Approval requires both motif and mandatory Marraine/Parrain.
-        $this->actingAs($this->admin)->postJson("/api/admin/club-requests/{$reqId}/approve", [
-            'motif' => 'Projet solide et conforme au règlement.',
-        ])->assertUnprocessable()->assertJsonValidationErrors('sponsor_id');
-
-        // 4. Admin approves with motif + sponsor + optional signature image -> creates club, bureau, photos, and signed PDF.
-        $approve = $this->actingAs($this->admin)->postJson("/api/admin/club-requests/{$reqId}/approve", [
-            'motif' => 'Projet structuré, équipe motivée et conforme au règlement intérieur.',
-            'sponsor_id' => $this->sponsor->id_utilisateur,
+        // Approval automatically uses the accepted sponsor (no need to re-pass sponsor_id).
+        $approve = $this->actingAs($this->adjointVieEtudiante)->postJson("/api/admin/club-requests/{$reqId}/approve", [
+            'motif' => 'Projet structuré, équipe motivée et parrainage validé.',
             'signature' => $this->jpegDataUrl(),
         ])->assertOk()
             ->assertJsonPath('data.statut', ClubCreationRequest::STATUS_APPROVED)
@@ -143,6 +185,7 @@ class ClubRequestWorkflowTest extends TestCase
         $clubId = (int) $approve->json('data.created_club_id');
         $this->assertGreaterThan(0, $clubId);
         $this->assertDatabaseHas('club', ['id_club' => $clubId, 'nom' => 'Club IA & Cloud', 'id_utilisateur' => $this->sponsor->id_utilisateur]);
+        $this->assertDatabaseHas('adherer', ['id_club' => $clubId, 'id_utilisateur' => $founder->id_utilisateur]);
         $this->assertDatabaseCount('user_photos', 3);
 
         // Public /api/trombinoscopes now includes the newly approved club & its 3 bureau members!
@@ -152,14 +195,14 @@ class ClubRequestWorkflowTest extends TestCase
         $this->assertCount(3, $createdClubEntry['bureau']);
 
         // Signed approval PDF is generated, viewable inline in-app, and downloadable.
-        $pdfRes = $this->actingAs($this->admin)->get("/api/club-requests/{$reqId}/approval-pdf")
+        $pdfRes = $this->actingAs($this->adjointVieEtudiante)->get("/api/club-requests/{$reqId}/approval-pdf")
             ->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $this->assertStringStartsWith('%PDF-', (string) $pdfRes->getContent());
 
-        // 5. Admin clicks one-click Send -> sends email with PDF attachment + in-app message.
-        $this->actingAs($this->admin)->postJson("/api/admin/club-requests/{$reqId}/send-approval")
+        // 4. One-click Send delivers email with PDF attachment + in-app message.
+        $this->actingAs($this->adjointVieEtudiante)->postJson("/api/admin/club-requests/{$reqId}/send-approval")
             ->assertOk()
             ->assertJsonPath('data.statut', ClubCreationRequest::STATUS_APPROVED);
 
@@ -168,27 +211,52 @@ class ClubRequestWorkflowTest extends TestCase
         Notification::assertSentTo($founder, AdminCommunicationMail::class);
     }
 
-    public function test_admin_can_refuse_club_creation_request_with_motif(): void
+    public function test_sponsor_can_refuse_sponsorship_and_responsable_vie_estudiantine_can_decide_after_sponsor_accepts(): void
     {
         Notification::fake();
 
-        $founder = $this->etudiant('GLSID2');
-        $reqId = (int) $this->actingAs($founder)->post('/api/club-requests', [
-            'nom' => 'Club Test Refus',
+        $founderA = $this->etudiant('GLSID2');
+        $reqRefused = (int) $this->actingAs($founderA)->post('/api/club-requests', [
+            'nom' => 'Club Refus Parrain',
             'categorie' => 'Culturel',
-            'description' => 'Proposition de club culturel pour tester le refus motivé.',
+            'proposed_sponsor_id' => $this->sponsor->id_utilisateur,
+            'description' => 'Proposition de club culturel pour tester le refus du parrain proposé.',
             'demande_pdf' => $this->fakePdf(),
             'trombinoscope' => json_encode([
-                ['user_id' => $founder->id_utilisateur, 'fonction' => 'Président', 'photo' => $this->jpegDataUrl()],
+                ['user_id' => $founderA->id_utilisateur, 'fonction' => 'Président', 'photo' => $this->jpegDataUrl()],
             ]),
         ], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
 
-        $this->actingAs($this->admin)->postJson("/api/admin/club-requests/{$reqId}/refuse", [
+        $this->actingAs($this->sponsor)->postJson("/api/club-requests/{$reqRefused}/sponsor-refuse", [
+            'motif' => 'Je parraine déjà deux clubs cette année universitaire.',
+        ])->assertOk()->assertJsonPath('data.statut', ClubCreationRequest::STATUS_REJECTED_SPONSOR);
+        $this->assertDatabaseMissing('club', ['nom' => 'Club Refus Parrain']);
+
+        // Second request: sponsor accepts, then Responsable Vie Estudiantine refuses with reason via /api/club-requests/...
+        $founderB = $this->etudiant('CCN2');
+        $reqB = (int) $this->actingAs($founderB)->post('/api/club-requests', [
+            'nom' => 'Club Refus Vie Etudiante',
+            'categorie' => 'Culturel',
+            'proposed_sponsor_id' => $this->sponsor->id_utilisateur,
+            'description' => 'Proposition de club culturel pour tester le refus par la Vie étudiante.',
+            'demande_pdf' => $this->fakePdf(),
+            'trombinoscope' => json_encode([
+                ['user_id' => $founderB->id_utilisateur, 'fonction' => 'Président', 'photo' => $this->jpegDataUrl()],
+            ]),
+        ], ['Accept' => 'application/json'])->assertCreated()->json('data.id');
+
+        $this->actingAs($this->sponsor)->postJson("/api/club-requests/{$reqB}/sponsor-accept")->assertOk();
+
+        $this->actingAs($this->responsableVie)->getJson('/api/club-requests/review')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $reqB);
+
+        $this->actingAs($this->responsableVie)->postJson("/api/club-requests/{$reqB}/refuse", [
             'motif' => 'Un club similaire couvre déjà cette thématique.',
         ])->assertOk()->assertJsonPath('data.statut', ClubCreationRequest::STATUS_REJECTED);
 
-        $this->assertDatabaseMissing('club', ['nom' => 'Club Test Refus']);
-        Notification::assertSentTo($founder, AdminCommunicationMail::class);
+        $this->assertDatabaseMissing('club', ['nom' => 'Club Refus Vie Etudiante']);
+        Notification::assertSentTo($founderB, AdminCommunicationMail::class);
     }
 
     public function test_president_proposes_bureau_change_and_sponsor_approval_updates_public_bureau(): void
@@ -213,12 +281,16 @@ class ClubRequestWorkflowTest extends TestCase
             'fonction' => 'Trésorier',
         ]);
 
-        // Direct manual bureau editing remains strictly Admin-only (forbidden for President & Sponsor).
+        // Direct manual bureau editing remains strictly Admin-only (forbidden for President, Sponsor & Responsable Vie).
         $this->actingAs($president)->putJson("/api/clubs/1/mandats/{$bureauId}/membres", [
             'id_utilisateur' => $ordinaryMember->id_utilisateur,
             'fonction' => 'Secrétaire général',
         ])->assertForbidden();
         $this->actingAs($this->sponsor)->putJson("/api/clubs/1/mandats/{$bureauId}/membres", [
+            'id_utilisateur' => $ordinaryMember->id_utilisateur,
+            'fonction' => 'Secrétaire général',
+        ])->assertForbidden();
+        $this->actingAs($this->responsableVie)->putJson("/api/clubs/1/mandats/{$bureauId}/membres", [
             'id_utilisateur' => $ordinaryMember->id_utilisateur,
             'fonction' => 'Secrétaire général',
         ])->assertForbidden();

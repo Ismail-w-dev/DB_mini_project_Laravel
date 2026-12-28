@@ -11,10 +11,11 @@ import TrombinoscopeBuilder from './TrombinoscopeBuilder.jsx'
 const CATEGORIES = ['Scientifique', 'Culturel', 'Sportif', 'Social', 'Artistique', 'Entrepreneuriat']
 const MAX_PDF_BYTES = 2 * 1024 * 1024
 
-export default function ClubCreationDialog({ onClose, onCreated }) {
+export default function ClubCreationDialog({ sponsors = [], onClose, onCreated }) {
   const { user } = useAuth()
   const [nom, setNom] = useState('')
   const [categorie, setCategorie] = useState(CATEGORIES[0])
+  const [proposedSponsorId, setProposedSponsorId] = useState('')
   const [emailClub, setEmailClub] = useState('')
   const [description, setDescription] = useState('')
   const [pdfFile, setPdfFile] = useState(null)
@@ -54,6 +55,10 @@ export default function ClubCreationDialog({ onClose, onCreated }) {
   const submit = async (event) => {
     event.preventDefault()
     if (pending) return
+    if (!proposedSponsorId) {
+      setError(t('Choisissez la marraine ou le parrain que vous proposez pour ce club.'))
+      return
+    }
     if (!pdfFile) {
       setError(t('Joignez la demande officielle au format PDF.'))
       return
@@ -66,6 +71,7 @@ export default function ClubCreationDialog({ onClose, onCreated }) {
     const form = new FormData()
     form.append('nom', nom.trim())
     form.append('categorie', categorie)
+    form.append('proposed_sponsor_id', proposedSponsorId)
     if (emailClub.trim()) form.append('email_club', emailClub.trim())
     form.append('description', description.trim())
     form.append('demande_pdf', pdfFile)
@@ -89,7 +95,7 @@ export default function ClubCreationDialog({ onClose, onCreated }) {
   return (
     <Modal
       title={t('Demander la création d’un club')}
-      description={t('Déposez votre demande officielle (PDF) accompagnée du trombinoscope complet du bureau fondateur. L’administration examinera votre dossier.')}
+      description={t('Proposez une marraine ou un parrain, joignez votre demande officielle (PDF) et le trombinoscope du bureau fondateur. Après l’accord du parrain, la Vie étudiante statue sur votre dossier.')}
       onClose={onClose}
     >
       <form className="modal-form club-request-form" onSubmit={submit} noValidate>
@@ -108,9 +114,28 @@ export default function ClubCreationDialog({ onClose, onCreated }) {
           </div>
         </div>
 
-        <div className="field">
-          <label htmlFor="req-club-email">{t('Adresse e-mail du club')} <span className="optional">{t('(facultatif)')}</span></label>
-          <input id="req-club-email" type="email" maxLength={150} value={emailClub} onChange={(e) => setEmailClub(e.target.value)} placeholder="club@enset-media.ac.ma" />
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor="req-club-sponsor">{t('Marraine / Parrain proposé(e)')} *</label>
+            <select
+              id="req-club-sponsor"
+              value={proposedSponsorId}
+              onChange={(e) => setProposedSponsorId(e.target.value)}
+              disabled={pending}
+              required
+            >
+              <option value="">{t('Choisir un professeur encadrant…')}</option>
+              {sponsors.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.prenom} {s.nom}{s.departement ? ` (${s.departement})` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="req-club-email">{t('Adresse e-mail du club')} <span className="optional">{t('(facultatif)')}</span></label>
+            <input id="req-club-email" type="email" maxLength={150} value={emailClub} onChange={(e) => setEmailClub(e.target.value)} placeholder="club@enset-media.ac.ma" />
+          </div>
         </div>
 
         <div className="field">
@@ -148,9 +173,9 @@ export default function ClubCreationDialog({ onClose, onCreated }) {
           <button
             type="submit"
             className="button button-primary button-wide"
-            disabled={pending || nom.trim().length < 3 || description.trim().length < 20 || !pdfFile}
+            disabled={pending || nom.trim().length < 3 || description.trim().length < 20 || !proposedSponsorId || !pdfFile}
           >
-            {pending ? t('Envoi en cours…') : t('Envoyer la demande à l’administration')}
+            {pending ? t('Envoi en cours…') : t('Envoyer au parrain proposé')}
           </button>
           <button type="button" className="button button-quiet" onClick={onClose} disabled={pending}>{t('Annuler')}</button>
         </div>
