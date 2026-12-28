@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAdministration;
+use App\Http\Middleware\EnsureAdminPermission;
 use App\Http\Middleware\EnsureNotSuspended;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: SetLocale::class);
         $middleware->alias([
             'admin' => EnsureAdministration::class,
+            'admin-can' => EnsureAdminPermission::class,
             'not-suspended' => EnsureNotSuspended::class,
         ]);
 

@@ -14,6 +14,7 @@ use App\Models\UserSanction;
 use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
+use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use App\Support\Fonctions;
@@ -39,8 +40,9 @@ class AdminController extends Controller
         private AuditService $audit,
     ) {}
 
-    public function overview(): JsonResponse
+    public function overview(Request $request): JsonResponse
     {
+        $actor = $request->user();
         $announcement = SiteAnnouncement::query()->current()->latest('id')->first();
         $now = now();
 
@@ -87,8 +89,14 @@ class AdminController extends Controller
                 'messages_sent' => (int) ($kpiRow->messages_sent ?? 0),
                 'club_requests_pending' => $clubRequestsPending,
             ],
-            'promotions' => $this->promotions(),
-            'sender_presets' => AdminMessage::SENDER_PRESETS,
+            'promotions' => AdminRoles::can($actor, 'roster') ? $this->promotions() : [],
+            'admin_role' => AdminRoles::effectiveRole($actor),
+            'admin_role_label' => AdminRoles::label($actor),
+            'admin_permissions' => AdminRoles::permissions($actor),
+            'sender_presets' => array_values(array_unique([
+                ...(AdminRoles::label($actor) ? [AdminRoles::label($actor)] : []),
+                ...AdminMessage::SENDER_PRESETS,
+            ])),
             'user_capabilities' => SanctionCapability::catalog(SanctionCapability::forUsers()),
             'club_capabilities' => SanctionCapability::catalog(SanctionCapability::forClubs()),
             'announcement' => $announcement ? [
@@ -166,6 +174,8 @@ class AdminController extends Controller
                 'masked_email' => EmailMask::format($user->email),
                 'tel' => $user->tel,
                 'role' => $user->role,
+                'admin_role' => AdminRoles::effectiveRole($user),
+                'admin_role_label' => AdminRoles::label($user),
                 'email_verified' => $user->hasVerifiedEmail(),
                 'is_demo' => $user->isDemo(),
                 'apogee' => $user->role === User::ROLE_ETUDIANT ? $user->etudiant?->apogee : null,

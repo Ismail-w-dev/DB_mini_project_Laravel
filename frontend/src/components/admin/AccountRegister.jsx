@@ -39,7 +39,7 @@ export default function AccountRegister({ users, roleLabels, filters, onContact,
         empty={t('Aucun utilisateur ne correspond à ces critères.')}
         sortName={(user) => user.nom}
         renderName={(user) => <><strong>{user.nom}</strong> {user.prenom}</>}
-        renderFacts={(user) => user.niveau ?? t(roleLabels[user.role] ?? user.role)}
+        renderFacts={(user) => user.niveau ?? user.admin_role_label ?? t(roleLabels[user.role] ?? user.role)}
         renderNote={(user) => (
           <>
             <MeasureNote status={user.status} />
@@ -52,7 +52,7 @@ export default function AccountRegister({ users, roleLabels, filters, onContact,
               <div><dt>{t('Adresse e-mail')}</dt><dd>{user.email}</dd></div>
               {user.apogee && <div><dt>{t('Apogée')}</dt><dd>{user.apogee}</dd></div>}
               <div><dt>{t('Téléphone')}</dt><dd>{user.tel || t('Non renseigné')}</dd></div>
-              <div><dt>{t('Rôle')}</dt><dd>{t(roleLabels[user.role] ?? user.role)}</dd></div>
+              <div><dt>{t('Rôle')}</dt><dd>{user.admin_role_label ?? t(roleLabels[user.role] ?? user.role)}</dd></div>
             </dl>
             <Measures sanctions={user.sanctions} onRevoke={onRevoke} />
             <div className="reg-actions">

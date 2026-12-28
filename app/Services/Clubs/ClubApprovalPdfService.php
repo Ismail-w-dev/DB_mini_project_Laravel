@@ -25,6 +25,7 @@ class ClubApprovalPdfService
      *     sponsor_name: string,
      *     sponsor_department: ?string,
      *     admin_name: string,
+     *     admin_title?: ?string,
      *     motif: string,
      *     signature_base64: ?string,
      *     members: list<array{prenom: string, nom: string, niveau: ?string, apogee: ?string, fonction: string, photo_base64: ?string}>
@@ -59,6 +60,7 @@ class ClubApprovalPdfService
         $sponsorDept = $data['sponsor_department'] ? ' — '.$e($data['sponsor_department']) : '';
         $presApogee = $data['president_apogee'] ? ' (Apogée : '.$e($data['president_apogee']).')' : '';
         $presNiveau = $data['president_niveau'] ? ', étudiant(e) en '.$e($data['president_niveau']) : '';
+        $adminTitle = $e($data['admin_title'] ?? 'Pour l\'Administration de l\'ENSET Mohammedia');
 
         $html = <<<HTML
 <!DOCTYPE html>
@@ -165,7 +167,7 @@ class ClubApprovalPdfService
       </td>
       <td>
         <div class="sig-box">
-          <div class="sig-title">Pour l'Administration de l'ENSET Mohammedia</div>
+          <div class="sig-title">{$adminTitle}</div>
           <div class="sig-name">{$e($data['admin_name'])}</div>
           {$signatureBlock}
           <div class="sig-date">Signé le {$e($dateFormatted)} · Réf. {$e($data['reference'])}</div>

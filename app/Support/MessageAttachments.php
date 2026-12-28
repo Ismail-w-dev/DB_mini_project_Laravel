@@ -12,9 +12,9 @@ final class MessageAttachments
 {
     public const MAX_FILES = 3;
 
-    public const MAX_FILE_KB = 2048;
+    public const MAX_FILE_KB = 3072;
 
-    public const MAX_FILE_BYTES = 2 * 1024 * 1024;
+    public const MAX_FILE_BYTES = 3 * 1024 * 1024;
 
     public const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
 
@@ -154,7 +154,7 @@ final class MessageAttachments
         $size = strlen($bytes);
         if ($size > self::MAX_FILE_BYTES) {
             throw ValidationException::withMessages([
-                $field => __('Chaque pièce jointe ne doit pas dépasser 2 Mo.'),
+                $field => __('Chaque pièce jointe ne doit pas dépasser 3 Mo.'),
             ]);
         }
 
@@ -163,7 +163,7 @@ final class MessageAttachments
             $info = @getimagesizefromstring($bytes);
             if ($info === false || $info[2] !== $meta['type']) {
                 throw ValidationException::withMessages([
-                    $field => __('Image invalide. Formats acceptés : JPG, PNG, WebP ou GIF (2 Mo maximum).'),
+                    $field => __('Image invalide. Formats acceptés : JPG, PNG, WebP ou GIF (3 Mo maximum).'),
                 ]);
             }
 
@@ -190,7 +190,7 @@ final class MessageAttachments
             $meta = self::OFFICE_ZIP_TYPES[$extension];
             if (! str_starts_with($bytes, "PK\x03\x04") || ! self::isValidOfficeZip($path, $meta['prefix'])) {
                 throw ValidationException::withMessages([
-                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 2 Mo max).'),
+                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).'),
                 ]);
             }
 
@@ -200,7 +200,7 @@ final class MessageAttachments
         if (isset(self::OFFICE_OLE_TYPES[$extension])) {
             if (! str_starts_with($bytes, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1")) {
                 throw ValidationException::withMessages([
-                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 2 Mo max).'),
+                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).'),
                 ]);
             }
 
@@ -210,7 +210,7 @@ final class MessageAttachments
         if (isset(self::TEXT_TYPES[$extension])) {
             if (str_contains($bytes, "\0") || ! mb_check_encoding($bytes, 'UTF-8')) {
                 throw ValidationException::withMessages([
-                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 2 Mo max).'),
+                    $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).'),
                 ]);
             }
 
@@ -218,7 +218,7 @@ final class MessageAttachments
         }
 
         throw ValidationException::withMessages([
-            $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 2 Mo max).'),
+            $field => __('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).'),
         ]);
     }
 
