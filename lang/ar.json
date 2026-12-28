@@ -436,5 +436,14 @@
     "Secrétaire générale — Affaires administratives et logistique": "الكاتبة العامة — الشؤون الإدارية واللوجستيك",
     "Cheffe du service financier": "رئيسة المصلحة المالية",
     "Directeur adjoint — Formation tout au long de la vie et partenariat": "المدير المساعد — التكوين المستمر والشراكة",
-    "Directeur adjoint — Recherche et coopération": "المدير المساعد — البحث والتعاون"
+    "Directeur adjoint — Recherche et coopération": "المدير المساعد — البحث والتعاون",
+    "Trop d’envois de fichiers PDF. Veuillez patienter avant de réessayer.": "عدد كبير جداً من ملفات PDF المرفوعة. يرجى الانتظار قبل المحاولة مجدداً.",
+    "Le fichier PDF dépasse la taille maximale de 3 Mo.": "يتجاوز ملف PDF الحد الأقصى البالغ 3 ميغابايت.",
+    "La demande doit être un fichier PDF valide de 3 Mo maximum.": "يجب أن يكون الطلب ملف PDF صالحًا بحجم أقصاه 3 ميغابايت.",
+    "Le compte rendu doit être un fichier PDF valide (3 Mo maximum).": "يجب أن يكون التقرير ملف PDF صالحًا (الحد الأقصى 3 ميغابايت).",
+    "Le fichier PDF du compte rendu ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز ملف PDF للتقرير 3 ميغابايت.",
+    "Joignez le compte rendu au format PDF (3 Mo maximum).": "أرفق التقرير بصيغة PDF (الحد الأقصى 3 ميغابايت).",
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت.",
+    "Image invalide. Formats acceptés : JPG, PNG, WebP ou GIF (3 Mo maximum).": "صورة غير صالحة. الصيغ المقبولة: JPG أو PNG أو WebP أو GIF (الحد الأقصى 3 ميغابايت).",
+    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت)."
 }

@@ -1088,7 +1088,7 @@ function MessageComposer({ draft, setDraft, presets, users, clubs, onSent }) {
             >
               <Paperclip size={15} aria-hidden="true" />{' '}{t('Joindre des fichiers')}
             </button>
-            <small className="field-hint">{t('Images, PDF, Office, CSV ou TXT — max 3 fichiers, 2 Mo chacun.')}</small>
+            <small className="field-hint">{t('Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.')}</small>
           </div>
           <AttachmentDraftStrip entries={attachments} onRemove={handleRemoveAttachment} disabled={pending} />
         </div>

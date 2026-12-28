@@ -21,11 +21,11 @@ use ZipArchive;
 
 class CompteRenduController extends Controller
 {
-    public const MAX_PDF_KB = 2048;
+    public const MAX_PDF_KB = 3072;
 
     public const MAX_EXCEL_KB = 1024;
 
-    public const MAX_PDF_BYTES = 2 * 1024 * 1024;
+    public const MAX_PDF_BYTES = 3 * 1024 * 1024;
 
     public const MAX_EXCEL_BYTES = 1024 * 1024;
 
@@ -128,8 +128,8 @@ class CompteRenduController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
             'actual_cost' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
         ], [
-            'compte_rendu_pdf.file' => __('Le compte rendu doit être un fichier PDF valide (2 Mo maximum).'),
-            'compte_rendu_pdf.max' => __('Le fichier PDF du compte rendu ne doit pas dépasser 2 Mo.'),
+            'compte_rendu_pdf.file' => __('Le compte rendu doit être un fichier PDF valide (3 Mo maximum).'),
+            'compte_rendu_pdf.max' => __('Le fichier PDF du compte rendu ne doit pas dépasser 3 Mo.'),
             'presence_excel.file' => __('La liste des présents doit être un fichier Excel valide (.xlsx, .xls ou .csv, 1 Mo maximum).'),
             'presence_excel.max' => __('Le fichier Excel de présence ne doit pas dépasser 1 Mo.'),
         ]);
@@ -156,7 +156,7 @@ class CompteRenduController extends Controller
             if ($created) {
                 $missing = [];
                 if ($pdfFile === null) {
-                    $missing['compte_rendu_pdf'] = __('Joignez le compte rendu au format PDF (2 Mo maximum).');
+                    $missing['compte_rendu_pdf'] = __('Joignez le compte rendu au format PDF (3 Mo maximum).');
                 }
                 if ($excelFile === null) {
                     $missing['presence_excel'] = __('Joignez la liste des présents au format Excel (.xlsx, .xls ou .csv, 1 Mo maximum).');
@@ -353,7 +353,7 @@ class CompteRenduController extends Controller
             || ! str_starts_with($bytes, '%PDF-')
         ) {
             throw ValidationException::withMessages([
-                'compte_rendu_pdf' => __('Le compte rendu doit être un fichier PDF valide (2 Mo maximum).'),
+                'compte_rendu_pdf' => __('Le compte rendu doit être un fichier PDF valide (3 Mo maximum).'),
             ]);
         }
 

@@ -1332,5 +1332,17 @@
     "Attente parrain": "بانتظار المشرف",
     "Refusée (parrain)": "مرفوض (المشرف)",
     "Parrainage de club accepté": "قبول الإشراف على نادي",
-    "Parrainage de club refusé": "رفض الإشراف على نادي"
+    "Parrainage de club refusé": "رفض الإشراف على نادي",
+    "La demande doit être un fichier PDF valide de 3 Mo maximum.": "يجب أن يكون الطلب ملف PDF صالحًا بحجم أقصاه 3 ميغابايت.",
+    "Le fichier PDF dépasse la taille maximale de 3 Mo.": "يتجاوز ملف PDF الحد الأقصى البالغ 3 ميغابايت.",
+    "Document PDF complet (présentation, idée, bureau, fonction) — 3 Mo maximum.": "ملف PDF كامل (التقديم، الفكرة، المكتب، المهام) — بحد أقصى 3 ميغابايت.",
+    "Le compte rendu doit être un fichier PDF valide (3 Mo maximum).": "يجب أن يكون التقرير ملف PDF صالحًا (الحد الأقصى 3 ميغابايت).",
+    "Le fichier PDF du compte rendu ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز ملف PDF للتقرير 3 ميغابايت.",
+    "Joignez le compte rendu au format PDF (3 Mo maximum).": "أرفق التقرير بصيغة PDF (الحد الأقصى 3 ميغابايت).",
+    "PDF · max 3 Mo": "PDF · بحد أقصى 3 ميغابايت",
+    "Format PDF uniquement, taille maximale 3 Mo.": "صيغة PDF فقط، الحجم الأقصى 3 ميغابايت.",
+    "Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.": "صور، PDF، Office، CSV أو TXT — بحد أقصى 3 ملفات، 3 ميغابايت لكل ملف.",
+    "Joindre des images ou fichiers (max 3, 3 Mo chacun)": "إرفاق صور أو ملفات (الحد الأقصى 3، 3 ميغابايت لكل ملف)",
+    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت).",
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت."
 }

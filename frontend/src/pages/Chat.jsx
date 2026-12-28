@@ -450,7 +450,7 @@ export default function Chat() {
                         className="button button-outline chat-attach-btn"
                         disabled={sending || attachments.length >= MAX_ATTACHMENTS}
                         onClick={() => fileInputRef.current?.click()}
-                        title={t('Joindre des images ou fichiers (max 3, 2 Mo chacun)')}
+                        title={t('Joindre des images ou fichiers (max 3, 3 Mo chacun)')}
                         aria-label={t('Joindre des images ou fichiers')}
                       >
                         <Paperclip size={17} aria-hidden="true" />

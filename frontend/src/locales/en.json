@@ -1134,5 +1134,17 @@
     "Attente parrain": "Awaiting sponsor",
     "Refusée (parrain)": "Declined (sponsor)",
     "Parrainage de club accepté": "Club sponsorship accepted",
-    "Parrainage de club refusé": "Club sponsorship declined"
+    "Parrainage de club refusé": "Club sponsorship declined",
+    "La demande doit être un fichier PDF valide de 3 Mo maximum.": "The request must be a valid PDF file (max 3 MB).",
+    "Le fichier PDF dépasse la taille maximale de 3 Mo.": "The PDF file exceeds the 3 MB maximum size.",
+    "Document PDF complet (présentation, idée, bureau, fonction) — 3 Mo maximum.": "Complete PDF document (overview, idea, board, purpose) — 3 MB max.",
+    "Le compte rendu doit être un fichier PDF valide (3 Mo maximum).": "The activity report must be a valid PDF file (3 MB maximum).",
+    "Le fichier PDF du compte rendu ne doit pas dépasser 3 Mo.": "The activity report PDF file must not exceed 3 MB.",
+    "Joignez le compte rendu au format PDF (3 Mo maximum).": "Attach the activity report in PDF format (3 MB maximum).",
+    "PDF · max 3 Mo": "PDF · max 3 MB",
+    "Format PDF uniquement, taille maximale 3 Mo.": "PDF format only, maximum size 3 MB.",
+    "Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.": "Images, PDF, Office, CSV or TXT — max 3 files, 3 MB each.",
+    "Joindre des images ou fichiers (max 3, 3 Mo chacun)": "Attach images or files (max 3, 3 MB each)",
+    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "Unsupported or invalid file format (images, PDF, Office, CSV or TXT, 3 MB max).",
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "Each attachment must not exceed 3 MB."
 }

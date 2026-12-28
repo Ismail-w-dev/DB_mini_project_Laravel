@@ -7,7 +7,7 @@ import Alert from './Alert.jsx'
 import { TextField } from './Field.jsx'
 import { useToast } from './useToast.js'
 
-const DEFAULT_PDF_MAX = 2 * 1024 * 1024
+const DEFAULT_PDF_MAX = 3 * 1024 * 1024
 const DEFAULT_EXCEL_MAX = 1024 * 1024
 const EXCEL_EXTENSIONS = new Set(['xlsx', 'xls', 'csv'])
 
@@ -101,13 +101,13 @@ export default function CompteRenduDialog({ activite, onDone }) {
     if (fileExtension(file) !== 'pdf') {
       setPdfFile(null)
       event.target.value = ''
-      setError(t('Le compte rendu doit être un fichier PDF valide (2 Mo maximum).'))
+      setError(t('Le compte rendu doit être un fichier PDF valide (3 Mo maximum).'))
       return
     }
     if (file.size === 0 || file.size > pdfMaxBytes) {
       setPdfFile(null)
       event.target.value = ''
-      setError(t('Le fichier PDF du compte rendu ne doit pas dépasser 2 Mo.'))
+      setError(t('Le fichier PDF du compte rendu ne doit pas dépasser 3 Mo.'))
       return
     }
     setPdfFile(file)
@@ -140,7 +140,7 @@ export default function CompteRenduDialog({ activite, onDone }) {
     if (pending) return
 
     if (!isUpdate && !pdfFile) {
-      setError(t('Joignez le compte rendu au format PDF (2 Mo maximum).'))
+      setError(t('Joignez le compte rendu au format PDF (3 Mo maximum).'))
       return
     }
     if (!isUpdate && !excelFile) {
@@ -239,7 +239,7 @@ export default function CompteRenduDialog({ activite, onDone }) {
             <FileText size={17} aria-hidden="true" />{' '}
             {t('Compte rendu (PDF)')}
           </span>
-          <span className="badge badge-neutral">{t('PDF · max 2 Mo')}</span>
+          <span className="badge badge-neutral">{t('PDF · max 3 Mo')}</span>
         </div>
         <input
           type="file"
@@ -251,7 +251,7 @@ export default function CompteRenduDialog({ activite, onDone }) {
         <small className="field-hint">
           {pdfFile
             ? `${pdfFile.name} · ${formatFileSize(pdfFile.size)}`
-            : (isUpdate ? t('Laissez vide pour conserver le fichier actuel.') : t('Format PDF uniquement, taille maximale 2 Mo.'))}
+            : (isUpdate ? t('Laissez vide pour conserver le fichier actuel.') : t('Format PDF uniquement, taille maximale 3 Mo.'))}
         </small>
       </label>
 

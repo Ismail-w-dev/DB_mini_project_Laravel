@@ -24,7 +24,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ClubCreationRequestController extends Controller
 {
-    private const MAX_PDF_BYTES = 2 * 1024 * 1024;
+    public const MAX_PDF_KB = 3072;
+
+    public const MAX_PDF_BYTES = 3 * 1024 * 1024;
 
     private const MAX_SIGNATURE_BYTES = 200_000;
 
@@ -121,8 +123,10 @@ class ClubCreationRequestController extends Controller
             'email_club' => ['nullable', 'string', 'email', 'max:150'],
             'description' => ['required', 'string', 'min:20', 'max:3000'],
             'proposed_sponsor_id' => ['required', 'uuid'],
-            'demande_pdf' => ['required', 'file', 'max:2048'],
+            'demande_pdf' => ['required', 'file', 'max:'.self::MAX_PDF_KB],
             'trombinoscope' => ['required'],
+        ], [
+            'demande_pdf.max' => __('Le fichier PDF dépasse la taille maximale de 3 Mo.'),
         ]);
 
         $proposedSponsor = DB::table('marrain_parrain as m')
@@ -145,7 +149,7 @@ class ClubCreationRequestController extends Controller
             || ! str_starts_with($pdfBytes, '%PDF-')
         ) {
             throw ValidationException::withMessages([
-                'demande_pdf' => __('La demande doit être un fichier PDF valide de 2 Mo maximum.'),
+                'demande_pdf' => __('La demande doit être un fichier PDF valide de 3 Mo maximum.'),
             ]);
         }
 

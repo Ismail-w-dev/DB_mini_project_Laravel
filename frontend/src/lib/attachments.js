@@ -1,7 +1,7 @@
 import { t } from './i18n.js'
 
 export const MAX_ATTACHMENTS = 3
-export const MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
+export const MAX_ATTACHMENT_BYTES = 3 * 1024 * 1024
 export const MAX_TOTAL_ATTACHMENT_BYTES = 4 * 1024 * 1024
 export const ACCEPT_ATTACHMENTS = '.jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt'
 
@@ -43,7 +43,7 @@ export function mergeAttachmentEntries(current, fileList) {
       revokeAttachmentEntries(added)
       return {
         entries: current,
-        error: t('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 2 Mo max).'),
+        error: t('Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).'),
       }
     }
     if (file.size === 0) {
@@ -57,7 +57,7 @@ export function mergeAttachmentEntries(current, fileList) {
       revokeAttachmentEntries(added)
       return {
         entries: current,
-        error: t('Chaque pièce jointe ne doit pas dépasser 2 Mo.'),
+        error: t('Chaque pièce jointe ne doit pas dépasser 3 Mo.'),
       }
     }
     totalBytes += file.size

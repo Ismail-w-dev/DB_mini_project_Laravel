@@ -9,6 +9,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\LostConnectionDetector;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -140,7 +141,7 @@ class AppServiceProvider extends ServiceProvider
     }
 
     /**
-     * Protect database storage and serverless body limits on activity report file uploads.
+     * Protect database storage and serverless body limits on PDF and activity report file uploads.
      */
     private function limitUploads(): void
     {
@@ -152,5 +153,42 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perHour(10)->by('hour|'.$id),
             ];
         });
+
+        RateLimiter::for('pdf-upload', function (Request $request) {
+            if (! $this->requestContainsPdf($request)) {
+                return Limit::none();
+            }
+
+            $id = (string) ($request->user()?->getAuthIdentifier() ?? $request->ip());
+            $tooMany = static fn (Request $req, array $headers) => response()->json([
+                'message' => __('Trop d’envois de fichiers PDF. Veuillez patienter avant de réessayer.'),
+            ], 429, $headers);
+
+            return [
+                Limit::perMinute(3)->by('pdf-min|'.$id)->response($tooMany),
+                Limit::perHour(15)->by('pdf-hour|'.$id)->response($tooMany),
+                Limit::perDay(40)->by('pdf-day|'.$id)->response($tooMany),
+            ];
+        });
+    }
+
+    private function requestContainsPdf(Request $request): bool
+    {
+        foreach ($request->allFiles() as $entry) {
+            $files = is_array($entry) ? $entry : [$entry];
+            foreach ($files as $file) {
+                if (! $file instanceof UploadedFile) {
+                    continue;
+                }
+                if (
+                    strtolower($file->getClientOriginalExtension()) === 'pdf'
+                    || strtolower((string) $file->getClientMimeType()) === 'application/pdf'
+                ) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

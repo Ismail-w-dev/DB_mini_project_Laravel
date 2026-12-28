@@ -9,7 +9,7 @@ import Modal from '../Modal.jsx'
 import TrombinoscopeBuilder from './TrombinoscopeBuilder.jsx'
 
 const CATEGORIES = ['Scientifique', 'Culturel', 'Sportif', 'Social', 'Artistique', 'Entrepreneuriat']
-const MAX_PDF_BYTES = 2 * 1024 * 1024
+const MAX_PDF_BYTES = 3 * 1024 * 1024
 
 export default function ClubCreationDialog({ sponsors = [], onClose, onCreated }) {
   const { user } = useAuth()
@@ -39,12 +39,12 @@ export default function ClubCreationDialog({ sponsors = [], onClose, onCreated }
       return
     }
     if (!file.name.toLowerCase().endsWith('.pdf')) {
-      setError(t('La demande doit être un fichier PDF valide de 2 Mo maximum.'))
+      setError(t('La demande doit être un fichier PDF valide de 3 Mo maximum.'))
       event.target.value = ''
       return
     }
     if (file.size > MAX_PDF_BYTES) {
-      setError(t('Le fichier PDF dépasse la taille maximale de 2 Mo.'))
+      setError(t('Le fichier PDF dépasse la taille maximale de 3 Mo.'))
       event.target.value = ''
       return
     }
@@ -154,7 +154,7 @@ export default function ClubCreationDialog({ sponsors = [], onClose, onCreated }
         <div className="field">
           <label htmlFor="req-club-pdf">{t('Demande officielle de création (PDF)')}</label>
           <input id="req-club-pdf" type="file" accept=".pdf,application/pdf" onChange={handlePdfPick} disabled={pending} />
-          <p className="field-hint">{t('Document PDF complet (présentation, idée, bureau, fonction) — 2 Mo maximum.')}</p>
+          <p className="field-hint">{t('Document PDF complet (présentation, idée, bureau, fonction) — 3 Mo maximum.')}</p>
           {pdfFile && (
             <p className="club-pdf-chip">
               <FileText size={15} aria-hidden="true" /> <bdi>{pdfFile.name}</bdi> ({formatFileSize(pdfFile.size)})

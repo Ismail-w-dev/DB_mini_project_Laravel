@@ -57,7 +57,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             ->middleware('throttle:60,1,activites-read');
         Route::post('/{id}/compte-rendu', [CompteRenduController::class, 'store'])
             ->whereNumber('id')
-            ->middleware(['throttle:30,1,activites-write', 'throttle:compte-rendu-upload']);
+            ->middleware(['throttle:30,1,activites-write', 'throttle:compte-rendu-upload', 'throttle:pdf-upload']);
         Route::middleware('throttle:30,1,activites-write')->group(function () {
             Route::post('/', [ActiviteController::class, 'store']);
             Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
@@ -124,7 +124,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::get('/{clubRequest}/trombinoscope-pdf', [ClubCreationRequestController::class, 'trombinoscopePdf']);
         });
         Route::middleware('throttle:20,1,club-requests-write')->group(function () {
-            Route::post('/', [ClubCreationRequestController::class, 'store']);
+            Route::post('/', [ClubCreationRequestController::class, 'store'])->middleware('throttle:pdf-upload');
             Route::post('/{clubRequest}/sponsor-accept', [ClubCreationRequestController::class, 'sponsorAccept']);
             Route::post('/{clubRequest}/sponsor-refuse', [ClubCreationRequestController::class, 'sponsorRefuse']);
             Route::post('/{clubRequest}/approve', [ClubCreationRequestController::class, 'approve'])->middleware('admin-can:club_requests');
@@ -189,7 +189,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
         });
         Route::middleware('throttle:60,1,chat-write')->group(function () {
             Route::post('/conversations', [ChatController::class, 'open']);
-            Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id');
+            Route::post('/conversations/{id}/messages', [ChatController::class, 'send'])->whereNumber('id')->middleware('throttle:pdf-upload');
         });
     });
 
@@ -261,7 +261,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
                 Route::post('/club-requests/{clubRequest}/send-approval', [ClubCreationRequestController::class, 'sendApproval'])->whereNumber('clubRequest')->middleware('throttle:15,1,admin-message');
             });
 
-            Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware(['admin-can:messages', 'throttle:15,1,admin-message']);
+            Route::post('/messages', [AdminController::class, 'sendMessage'])->middleware(['admin-can:messages', 'throttle:15,1,admin-message', 'throttle:pdf-upload']);
 
             Route::middleware('admin-can:announcement')->group(function () {
                 Route::post('/announcement', [AdminController::class, 'publishAnnouncement']);
