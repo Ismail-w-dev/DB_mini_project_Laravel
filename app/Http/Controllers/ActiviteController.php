@@ -186,7 +186,7 @@ class ActiviteController extends Controller
         $refusByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [])
             ? $this->loadRefusCountByActivity($activityIds)
             : [];
-        $reportsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [] && DbSchema::hasTable('activity_reports'))
+        $reportsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [] && DbSchema::hasTable('activity_reports') && DbSchema::hasColumn('activity_reports', 'pdf_name'))
             ? DB::table('activity_reports')
                 ->whereIn('id_activite', $activityIds)
                 ->get(['id_activite', 'pdf_name', 'excel_name', 'submitted_at'])
