@@ -260,7 +260,7 @@ class ClubRequestWorkflowTest extends TestCase
         Notification::assertSentTo($founderB, AdminCommunicationMail::class);
     }
 
-    public function test_president_proposes_bureau_change_and_sponsor_approval_updates_public_bureau(): void
+    public function test_president_proposes_bureau_change_and_administration_approval_updates_public_bureau(): void
     {
         Notification::fake();
 
@@ -307,20 +307,25 @@ class ClubRequestWorkflowTest extends TestCase
         $this->actingAs($ordinaryMember)->postJson('/api/clubs/1/bureau-requests', $payload)->assertForbidden();
         $this->actingAs($this->sponsor)->postJson('/api/clubs/1/bureau-requests', $payload)->assertForbidden();
 
-        // President submits bureau change (trombinoscope alone) to Marraine/Parrain.
+        // President submits bureau change (trombinoscope alone) to the administration.
         $reqId = (int) $this->actingAs($president)->postJson('/api/clubs/1/bureau-requests', $payload)
             ->assertCreated()
             ->json('id');
-        Notification::assertSentTo($this->sponsor, AdminCommunicationMail::class);
+        Notification::assertSentTo($this->adjointVieEtudiante, AdminCommunicationMail::class);
+        Notification::assertNotSentTo($this->responsableVie, AdminCommunicationMail::class);
 
         // Other sponsor cannot decide; club president cannot self-approve.
         $this->actingAs($this->otherSponsor)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", ['motif' => 'Tentative'])->assertNotFound();
         $this->actingAs($president)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", ['motif' => 'Auto-validation'])->assertForbidden();
 
-        // Assigned Marraine/Parrain approves -> bureau & public /trombinoscopes update automatically!
-        $this->actingAs($this->sponsor)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", [
+        $this->actingAs($this->sponsor)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", ['motif' => 'Avis du parrain'])->assertForbidden();
+        $this->actingAs($this->responsableVie)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", ['motif' => 'Avis du responsable'])->assertForbidden();
+
+        // The administration approves -> bureau & public /trombinoscopes update automatically!
+        $this->actingAs($this->adjointVieEtudiante)->postJson("/api/clubs/1/bureau-requests/{$reqId}/approve", [
             'motif' => 'Nouvelle équipe validée.',
         ])->assertOk();
+        Notification::assertSentTo($this->sponsor, AdminCommunicationMail::class);
 
         $this->assertDatabaseHas('club_bureau_requests', ['id' => $reqId, 'statut' => ClubBureauRequest::STATUS_APPROVED]);
         $this->assertDatabaseMissing('appartenir', ['id_bureau' => $bureauId, 'id_utilisateur' => $oldTreasurer->id_utilisateur]);

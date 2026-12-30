@@ -33,7 +33,7 @@ L’activité reste `en_attente` jusqu’à la dernière décision. `activity_re
 
 Une activité de l’ADE commence à l’étape 3. Les demandes déposées avant ce circuit n’ont pas de PDF : la vie estudiantine les décide seule. Un club sans marraine ni parrain ne peut pas soumettre de demande, et sans ADE pour l’année en cours les demandes restent à l’étape 2.
 
-**Suivi.** Chaque carte de la page **Activités** montre les étapes du circuit et l’historique des décisions. Un président dont le mandat est clôturé voit encore ses demandes en lecture seule, mais il ne peut plus en proposer. Un membre d’un bureau voit aussi les activités publiques de l’ADE et de ses autres clubs, sans leur budget.
+**Suivi.** Chaque carte de la page **Activités** montre les étapes du circuit et l’historique des décisions. Un président sortant garde ses droits jusqu’à la validation du nouveau bureau. Si l’administration lui retire ce rôle, il voit encore ses demandes en lecture seule. Un membre d’un bureau voit aussi les activités publiques de l’ADE et de ses autres clubs, sans leur budget.
 
 ## Suite du cycle d’une activité
 
@@ -63,6 +63,18 @@ Chaque utilisateur ajoute sa photo dans **Mon espace → Photo de profil**. Le n
 L’administration et le responsable créent l’ADE de l’année en cours et sa composition. Président, vice-président, secrétaire général et trésorier ont un seul titulaire. Une ADE d’une année passée n’est plus modifiable. La présidence de l’ADE en cours propose des activités et demande des salles comme un président de club.
 
 Les bureaux sont visibles par tous. Les simples membres d’un club ne sont visibles que par les personnes qui peuvent ouvrir ce club.
+
+## Renouvellement des bureaux (`club_roles`, `club_suivis`)
+
+Le directeur et la direction adjointe de la vie étudiante clôturent puis ouvrent les mandats depuis **Clubs → Renouveler les bureaux**, pour un, plusieurs ou tous les clubs.
+
+- **Président sortant** : il garde tous ses droits, sans être affiché, jusqu’à la validation du nouveau bureau. Si son compte est archivé, le vice-président prend le relais.
+- **Nouveau bureau** : la personne en charge reçoit un e-mail et un message, puis envoie le trombinoscope. L’administration l’accepte ou le refuse, sans le modifier.
+- **Consultant** : rôle de l’ancien président après la validation, en lecture seule. L’administration peut le retirer.
+- **Appel aux étudiants** : si le président et le vice-président sont partis, les étudiants éligibles reçoivent un message et peuvent se proposer. L’administration choisit.
+- **Archivage** : un club sans membre, sans bureau, sans responsable et sans volontaire pendant 3 mois est archivé, et peut être restauré.
+
+`club_roles` contient les rôles `consultant`, `volontaire`, `responsable` et `retire`. `club_suivis` contient l’échéance, le dernier rappel, l’appel et l’archivage.
 
 ## Documents (`document`, `pre_valider`)
 

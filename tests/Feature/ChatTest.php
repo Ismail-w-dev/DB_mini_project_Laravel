@@ -169,8 +169,12 @@ class ChatTest extends TestCase
             'target_id' => $this->etudiant->getKey(),
         ])->assertForbidden();
 
-        // If president1's mandate ends, sending further messages to parrain1 is blocked.
+        // The outgoing president keeps the contact until a new bureau is installed.
         DB::table('bureau')->where('id_club', 1)->update(['statut_mandat' => 'termine']);
+        $this->actingAs($this->president1)->postJson("/api/chat/conversations/{$convId}/messages", [
+            'body' => 'Message du président sortant',
+        ])->assertCreated();
+        $this->presidentDe(1);
         $this->actingAs($this->president1)->postJson("/api/chat/conversations/{$convId}/messages", [
             'body' => 'Message après mandat',
         ])->assertForbidden();

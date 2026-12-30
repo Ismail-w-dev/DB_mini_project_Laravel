@@ -25,6 +25,7 @@ const Documents = chargerPage(() => import('./pages/Documents.jsx'))
 const ForgotPassword = chargerPage(() => import('./pages/ForgotPassword.jsx'))
 const Messages = chargerPage(() => import('./pages/Messages.jsx'))
 const NotFound = chargerPage(() => import('./pages/NotFound.jsx'))
+const Renouvellement = chargerPage(() => import('./pages/Renouvellement.jsx'))
 const RequestActivation = chargerPage(() => import('./pages/RequestActivation.jsx'))
 const ResetPassword = chargerPage(() => import('./pages/ResetPassword.jsx'))
 const Salles = chargerPage(() => import('./pages/Salles.jsx'))
@@ -71,6 +72,7 @@ export default function App() {
                 <Route path="/mon-espace" element={<Account />} />
                 <Route element={<RequireAdministration />}>
                   <Route path="/administration" element={<Admin />} />
+                  <Route path="/renouvellement" element={<Renouvellement />} />
                 </Route>
               </Route>
             </Route>

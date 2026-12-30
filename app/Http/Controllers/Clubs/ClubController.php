@@ -7,7 +7,12 @@ use App\Models\ClubBureauRequest;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Administration\AuditService;
+use App\Services\Clubs\ArchivageClubs;
+use App\Services\Clubs\ClubAccess;
 use App\Services\Clubs\MandatsEtudiant;
+use App\Services\Clubs\Renouvellement;
+use App\Services\Clubs\Succession;
 use App\Services\Clubs\TrombinoscopeValidator;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
@@ -25,13 +30,23 @@ use Illuminate\Validation\ValidationException;
 
 class ClubController extends ClubBaseController
 {
-    public function index(Request $request): JsonResponse
+    public function __construct(
+        ClubAccess $access,
+        AuditService $audit,
+        private Succession $succession,
+        private Renouvellement $renouvellement,
+    ) {
+        parent::__construct($access, $audit);
+    }
+
+    public function index(Request $request, ArchivageClubs $archivage): JsonResponse
     {
         $user = $request->user();
+        $archivage->passerSiBesoin();
 
         $mine = $this->access->visibleTo(DB::table('club as c'), $user)->pluck('c.id_club')->flip();
         $clubRows = DB::table('club as c')
-            ->when($user->role !== User::ROLE_ETUDIANT, fn (Builder $q) => $this->access->visibleTo($q, $user))
+            ->when($user->role !== User::ROLE_ETUDIANT, fn (Builder $q) => $this->access->visibleTo($q, $user), fn (Builder $q) => $this->access->ouverts($q))
             ->leftJoin('users as u', 'u.id_utilisateur', '=', 'c.id_utilisateur')
             ->orderBy('c.nom')
             ->select(['c.id_club as id', 'c.nom', 'c.categorie', 'u.prenom', 'u.nom as parrain_nom'])
@@ -55,7 +70,14 @@ class ClubController extends ClubBaseController
                 ->selectRaw('club_id, count(*) as total')
                 ->pluck('total', 'club_id');
 
+        $suivis = Succession::active()
+            ? DB::table('club_suivis')->where(fn (Builder $q) => $q->whereNotNull('appel_le')->orWhereNotNull('archive_le'))->get(['club_id', 'archive_le'])->keyBy('club_id')
+            : collect();
+        $enCharge = $this->succession->enCharge(array_values(array_intersect($clubIds, $suivis->keys()->map(fn ($id) => (int) $id)->all())));
+
         $clubs = $clubRows->map(fn ($club) => [
+            'archive' => $suivis->get($club->id)?->archive_le !== null,
+            'cherche_equipe' => $suivis->has($club->id) && $suivis->get($club->id)->archive_le === null && ! isset($enCharge[(int) $club->id]),
             'id' => (int) $club->id,
             'nom' => $club->nom,
             'categorie' => $club->categorie,
@@ -79,7 +101,7 @@ class ClubController extends ClubBaseController
         $inside = $this->access->visibleTo(DB::table('club as c'), $user)->where('c.id_club', $club)->exists();
         $row = $inside || $user->role !== User::ROLE_ETUDIANT
             ? $this->club($user, $club)
-            : DB::table('club')->where('id_club', $club)->first();
+            : $this->access->ouverts(DB::table('club as c'))->where('c.id_club', $club)->first(['c.*']);
         abort_if($row === null, 404, __('Club introuvable.'));
         $abilities = $this->access->abilities($user, $row);
         $current = AnneeUniversitaire::current();
@@ -194,7 +216,7 @@ class ClubController extends ClubBaseController
             ];
         });
 
-        $canSeeBureauRequests = $abilities['propose_bureau_change'] || $abilities['review_bureau_change'] || $this->access->isStaff($user);
+        $canSeeBureauRequests = $abilities['propose_bureau_change'] || $abilities['review_bureau_change'] || $this->access->isStaff($user) || $this->access->isSponsor($user, $row);
         $bureauRequests = $canSeeBureauRequests && DbSchema::hasTable('club_bureau_requests')
             ? $this->bureauRequests($club)
             : [];
@@ -218,6 +240,7 @@ class ClubController extends ClubBaseController
             'activites' => $this->upcoming($club),
             'mandats' => $mandats,
             'bureau_requests' => $bureauRequests,
+            ...$this->succession($user, $club, $abilities, $mandats->contains(fn (array $mandat): bool => $mandat['actif'] && $mandat['membres']->isNotEmpty())),
             'annee_courante' => $current->label(),
             'abilities' => $abilities,
             'sanctions' => $this->access->sanctions($club)->map(fn (ClubSanction $s) => [
@@ -286,7 +309,7 @@ class ClubController extends ClubBaseController
             DB::table('appartenir')->whereIn('id_bureau', DB::table('bureau')->where('id_club', $id)->select('id_bureau'))->delete();
             DB::table('bureau')->where('id_club', $id)->delete();
             DB::table('adherer')->where('id_club', $id)->delete();
-            foreach (['club_pending_members', 'club_announcements', 'club_bureau_requests'] as $table) {
+            foreach (['club_pending_members', 'club_announcements', 'club_bureau_requests', 'club_roles', 'club_suivis'] as $table) {
                 if (DbSchema::hasTable($table)) {
                     DB::table($table)->where('club_id', $id)->delete();
                 }
@@ -346,6 +369,42 @@ class ClubController extends ClubBaseController
         if ($taken) {
             throw ValidationException::withMessages(['nom' => __('Un club porte déjà ce nom.')]);
         }
+    }
+
+    /**
+     * @param  array<string, bool>  $abilities
+     * @return array<string, mixed>
+     */
+    private function succession(User $user, int $club, array $abilities, bool $bureauInstalle): array
+    {
+        $personne = $this->succession->enCharge([$club])[$club] ?? null;
+        $roles = $this->succession->roles([$club], [Succession::CONSULTANT, Succession::VOLONTAIRE], avecNiveau: true)->get($club, collect());
+        $suivi = $this->renouvellement->suivi($club);
+        $volontaires = $roles->where('role', Succession::VOLONTAIRE);
+        $moi = $user->getKey();
+        $cherche = $suivi?->appel_le !== null && $personne === null && ! $bureauInstalle && $suivi?->archive_le === null;
+        $voitResponsable = $personne !== null && ($abilities['manage_members'] || $personne['user_id'] === $moi);
+
+        return [
+            'responsable' => $voitResponsable ? [
+                'id' => $personne['user_id'],
+                'nom' => $personne['nom'],
+                'type' => $personne['type'],
+                'libelle' => Succession::libelle($personne['type']),
+                'moi' => $personne['user_id'] === $moi,
+            ] : null,
+            'consultants' => $roles->where('role', Succession::CONSULTANT)->map(fn (object $r): array => [
+                'id' => $r->id_utilisateur, 'prenom' => $r->prenom, 'nom' => $r->nom, 'niveau' => $r->niveau, 'moi' => $r->id_utilisateur === $moi,
+            ])->values(),
+            'volontaires' => $abilities['manage_bureau'] ? $volontaires->map(fn (object $r): array => [
+                'id' => $r->id_utilisateur, 'prenom' => $r->prenom, 'nom' => $r->nom, 'niveau' => $r->niveau, 'message' => $r->message,
+            ])->values() : [],
+            'cherche_equipe' => $cherche,
+            'candidature' => $volontaires->contains('id_utilisateur', $moi),
+            'peut_se_proposer' => $cherche && $user->role === User::ROLE_ETUDIANT,
+            'echeance' => $suivi?->echeance === null ? null : substr((string) $suivi->echeance, 0, 10),
+            'archive_le' => $suivi?->archive_le === null ? null : CarbonImmutable::parse($suivi->archive_le)->toDateString(),
+        ];
     }
 
     private function announcements(int $club): mixed

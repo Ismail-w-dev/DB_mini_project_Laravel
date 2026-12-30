@@ -67,3 +67,34 @@
 
 .pdf-preview-open { display: grid; place-content: center; justify-items: center; gap: 0.5rem; width: 100%; min-height: 180px; border: 1.5px dashed var(--line); border-radius: var(--radius); background: var(--paper); color: var(--blue); font-weight: 600; cursor: pointer; }
 .pdf-preview-open:hover { border-color: var(--blue); background: var(--blue-tint); }
+.badge-info { background: var(--blue-tint); color: var(--blue); }
+.bureau-attendu { display: grid; gap: 0.75rem; padding-block: 1.25rem; }
+.mandat-choix { display: grid; gap: 1rem; margin-bottom: 1.25rem; }
+.mandat-choix fieldset { display: grid; gap: 0.625rem; padding: 0; border: 0; }
+.mandat-choix .mandat-reprise { margin-bottom: 0; cursor: pointer; }
+.mandat-choix .mandat-reprise:has(input:checked) { border-color: var(--blue); }
+.club-consultants { margin-top: 1.25rem; }
+.club-consultants h3 { font-size: 0.95rem; font-weight: 680; }
+.candidature .modal-form { max-width: 620px; justify-items: start; }
+.candidature .modal-form .field { width: 100%; }
+.candidature-envoyee { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-top: 0.75rem; }
+.candidature-envoyee p { display: flex; align-items: center; gap: 0.5rem; }
+.renouv-actions { position: sticky; top: 4.5rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 0.75rem 1.125rem; border: 1px solid var(--line-soft); border-radius: var(--radius-card) var(--radius-card) 0 0; background: var(--paper); }
+.renouv-actions .row-actions { justify-content: flex-start; }
+.renouv-actions .checkbox { margin: 0; font-weight: 600; }
+.renouv-liste { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-soft); border-top: 0; border-radius: 0 0 var(--radius-card) var(--radius-card); background: var(--paper); }
+.renouv-ligne { display: grid; grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 1rem; padding: 0.875rem 1.125rem; border-bottom: 1px solid var(--line-soft); }
+.renouv-ligne:last-child { border-bottom: 0; }
+.renouv-ligne.is-choisi { background: var(--blue-tint); }
+.renouv-ligne input { width: 18px; height: 18px; accent-color: var(--blue); }
+.renouv-club, .renouv-etat { display: grid; justify-items: start; gap: 0.2rem; min-width: 0; }
+.renouv-club a { color: inherit; font-weight: 650; text-decoration: none; overflow-wrap: anywhere; }
+.renouv-club a:hover { color: var(--blue); }
+.renouv-ligne small { color: var(--grey-text); font-size: 0.8438rem; }
+.renouv-ligne small.is-retard { color: var(--error); font-weight: 600; }
+.renouv-noms { display: grid; gap: 0.35rem; max-height: 180px; margin: 0 0 1.25rem; padding: 0.75rem 1rem; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--canvas); list-style: none; font-size: 0.9375rem; }
+@media (max-width: 760px) {
+  .renouv-actions { position: static; }
+  .renouv-ligne { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .renouv-etat { grid-column: 2 / -1; grid-row: 2; }
+}

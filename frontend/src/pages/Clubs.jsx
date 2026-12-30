@@ -1,4 +1,4 @@
-import { Plus, Users } from 'lucide-react'
+import { Plus, RefreshCw, Users } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
@@ -58,6 +58,11 @@ export default function Clubs() {
                 </button>
               )}
               {data?.can_create && (
+                <Link to="/renouvellement" className="button button-outline">
+                  <RefreshCw size={17} aria-hidden="true" />{' '}{t('Renouveler les bureaux')}
+                </Link>
+              )}
+              {data?.can_create && (
                 <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
                   <Plus size={18} aria-hidden="true" />{' '}{t('Créer un club')}
                 </button>
@@ -100,8 +105,10 @@ export default function Clubs() {
                       <span className="badge badge-neutral">{t(club.categorie)}</span>
                       {user.role === 'etudiant' && club.est_membre && <span className="badge badge-success">{t('Vous êtes membre')}</span>}
                       {club.pending_bureau_requests > 0 && user.role !== 'etudiant' && (
-                        <span className="badge badge-warn">{t('Bureau en attente')}</span>
+                        <span className="badge badge-warn">{t('Bureau à valider')}</span>
                       )}
+                      {club.cherche_equipe && <span className="badge badge-info">{t('Cherche une équipe')}</span>}
+                      {club.archive && <span className="badge badge-neutral">{t('Archivé')}</span>}
                     </span>
                     <strong>{club.nom}</strong>
                     <span className="club-card-meta">

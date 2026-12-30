@@ -6,6 +6,7 @@ use App\Models\ChatConversation;
 use App\Models\User;
 use App\Models\UserSanction;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Succession;
 use App\Support\DbSchema;
 use App\Support\Fonctions;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +23,10 @@ use Illuminate\Support\Facades\DB;
  */
 class ChatAccess
 {
-    public function __construct(private ClubAccess $clubs) {}
+    public function __construct(
+        private ClubAccess $clubs,
+        private Succession $succession,
+    ) {}
 
     /**
      * @return array<int, string> [id_club => nom]
@@ -38,7 +42,10 @@ class ChatAccess
             return [];
         }
 
-        return $this->clubs->currentBureau(DB::table('bureau as b'))
+        $enCharge = array_keys($this->succession->clubsDe($user));
+        $clubs = $enCharge === [] ? [] : DB::table('club')->whereIn('id_club', $enCharge)->pluck('nom', 'id_club')->all();
+
+        return $clubs + $this->clubs->currentBureau(DB::table('bureau as b'))
             ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
             ->join('club as c', 'c.id_club', '=', 'b.id_club')
             ->where('ap.id_utilisateur', $user->id_utilisateur)
@@ -121,6 +128,12 @@ class ChatAccess
             if (Fonctions::estPresident($row->fonction)) {
                 $map[(string) $row->id_utilisateur][] = (string) $row->nom;
             }
+        }
+
+        $enCharge = $this->succession->enCharge($clubIds);
+        $noms = $enCharge === [] ? collect() : DB::table('club')->whereIn('id_club', array_keys($enCharge))->pluck('nom', 'id_club');
+        foreach ($enCharge as $clubId => $personne) {
+            $map[$personne['user_id']][] = (string) $noms->get($clubId);
         }
 
         return $map;

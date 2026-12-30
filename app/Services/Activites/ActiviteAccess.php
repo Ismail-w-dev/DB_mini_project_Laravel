@@ -7,6 +7,7 @@ use App\Enums\StatutActivite;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Succession;
 use App\Services\DashboardScope;
 use App\Services\DashboardService;
 use App\Support\AnneeUniversitaire;
@@ -20,6 +21,7 @@ class ActiviteAccess
     public function __construct(
         private DashboardService $dashboard,
         private ClubAccess $clubs,
+        private Succession $succession,
     ) {}
 
     public function isStaff(User $user): bool
@@ -193,7 +195,8 @@ class ActiviteAccess
             ->where('p.id_activite', $activite->id_activite)
             ->get(['ap.id_utilisateur', 'ap.fonction'])
             ->filter(fn ($membre) => Fonctions::estPresident($membre->fonction))
-            ->pluck('id_utilisateur');
+            ->pluck('id_utilisateur')
+            ->merge(array_column($this->succession->enCharge($this->clubsDe((int) $activite->id_activite)), 'user_id'));
 
         if ($ids->isEmpty() && ($activite->id_ade ?? null) !== null && DbSchema::hasTable('composer')) {
             $ids = DB::table('composer')->where('id_ade', $activite->id_ade)->pluck('id_utilisateur');

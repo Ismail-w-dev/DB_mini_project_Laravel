@@ -18,12 +18,16 @@ use Illuminate\Support\Facades\DB;
  * - responsable vie estudiantine: view clubs and manage ordinary members;
  * - the club's marraine/parrain: view their assigned club(s) and manage ordinary members;
  * - current président(e), vice-président(e), secrétaire général(e): ordinary members;
+ * - outgoing president (or whoever stands in): the president's rights until the new bureau is approved;
+ * - consultant: read only;
  * - other members: read only.
  */
 class ClubAccess
 {
     /** Bureau posts that may add and remove members. */
     private const MEMBER_MANAGERS = ['Président', 'Vice-président', 'Secrétaire général'];
+
+    public function __construct(private Succession $succession) {}
 
     public function isStaff(User $user): bool
     {
@@ -51,7 +55,20 @@ class ClubAccess
             ->where('b.id_club', $club->id_club)
             ->where('ap.id_utilisateur', $user->id_utilisateur)
             ->pluck('ap.fonction')
-            ->contains(fn (?string $fonction): bool => Fonctions::estPresident($fonction));
+            ->contains(fn (?string $fonction): bool => Fonctions::estPresident($fonction))
+            || $this->isInCharge($user, $club);
+    }
+
+    public function isInCharge(User $user, object $club): bool
+    {
+        return isset($this->succession->clubsDe($user)[(int) $club->id_club]);
+    }
+
+    public function ouverts(Builder $query, string $colonne = 'c.id_club'): Builder
+    {
+        return Succession::active()
+            ? $query->whereNotExists(fn (Builder $q) => $q->from('club_suivis as arch')->whereColumn('arch.club_id', $colonne)->whereNotNull('arch.archive_le'))
+            : $query;
     }
 
     /** Restricts a query on "club as c" to the clubs the user may open. */
@@ -61,14 +78,19 @@ class ClubAccess
             return $query;
         }
 
+        $this->ouverts($query);
+
         $id = $user->id_utilisateur;
 
         if ($user->role === User::ROLE_MARRAIN_PARRAIN) {
             return $query->where('c.id_utilisateur', $id);
         }
 
+        $suivis = [...array_keys($this->succession->clubsDe($user)), ...$this->succession->clubsConseilles($user)];
+
         return $query->where(fn (Builder $q) => $q
-            ->whereExists(fn (Builder $s) => $s->from('adherer as ad')->whereColumn('ad.id_club', 'c.id_club')->where('ad.id_utilisateur', $id))
+            ->whereIn('c.id_club', $suivis)
+            ->orWhereExists(fn (Builder $s) => $s->from('adherer as ad')->whereColumn('ad.id_club', 'c.id_club')->where('ad.id_utilisateur', $id))
             ->orWhereExists(fn (Builder $s) => $this->currentBureau($s->from('bureau as b'))
                 ->join('appartenir as ap', 'ap.id_bureau', '=', 'b.id_bureau')
                 ->whereColumn('b.id_club', 'c.id_club')
@@ -87,7 +109,7 @@ class ClubAccess
     /**
      * What the user may do on this club right now, sanctions included.
      *
-     * @return array{edit: bool, assign_sponsor: bool, delete: bool, manage_members: bool, add_members: bool, manage_bureau: bool}
+     * @return array{edit: bool, assign_sponsor: bool, delete: bool, manage_members: bool, add_members: bool, manage_bureau: bool, propose_bureau_change: bool, review_bureau_change: bool}
      */
     public function abilities(User $user, object $club): array
     {
@@ -104,7 +126,7 @@ class ClubAccess
 
             $officer = $functions->contains(
                 fn (?string $fonction) => in_array(Fonctions::slot($fonction), self::MEMBER_MANAGERS, true),
-            );
+            ) || $this->isInCharge($user, $club);
         }
 
         // The administration's sanctions stop the club's own people, not the staff.
@@ -126,7 +148,7 @@ class ClubAccess
             'add_members' => $manageMembers && ! $blocked(SanctionCapability::RecruitMembers),
             'manage_bureau' => $clubAdmin,
             'propose_bureau_change' => $president && ! $suspended,
-            'review_bureau_change' => $sponsor || ($clubAdmin && $club->id_utilisateur === null),
+            'review_bureau_change' => $clubAdmin,
         ];
     }
 

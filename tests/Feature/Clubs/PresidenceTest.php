@@ -72,13 +72,14 @@ class PresidenceTest extends TestCase
         $this->actingAs($this->admin)->getJson('/api/user')->assertJsonPath('data.postes', []);
     }
 
-    public function test_un_mandat_cloture_est_annonce_partout_et_bloque_les_propositions(): void
+    public function test_un_president_ecarte_suit_ses_demandes_sans_pouvoir_en_proposer(): void
     {
         $this->proposer()->assertCreated();
         $this->cloturer();
+        $this->actingAs($this->admin)->deleteJson("/api/clubs/1/roles/{$this->president->getKey()}")->assertOk();
 
         $this->actingAs($this->president)->getJson('/api/user')->assertJsonPath('data.postes.0.ouvert', false);
-        $this->getJson('/api/trombinoscopes')->assertJsonPath('clubs.1.mandat_ouvert', false)->assertJsonPath('clubs.1.bureau.0.fonction', 'Président');
+        $this->getJson('/api/trombinoscopes')->assertJsonPath('clubs.1.mandat_ouvert', false)->assertJsonPath('clubs.1.bureau', []);
         $this->proposer()->assertForbidden();
 
         $suivi = $this->getJson('/api/activites')->assertOk()

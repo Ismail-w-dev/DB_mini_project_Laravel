@@ -30,6 +30,11 @@ export const toDay = (date) =>
 
 /** Today as "2026-12-14", in local time. */
 export const localToday = () => toDay(new Date())
+export const dansJours = (jours) => {
+  const date = new Date()
+  date.setDate(date.getDate() + jours)
+  return toDay(date)
+}
 
 export const formatDay = (value) => dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }).format(parseDay(value))
 /** "lundi" */

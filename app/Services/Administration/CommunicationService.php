@@ -17,7 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Unified dual-channel institutional messaging:
- * every email sent automatically creates an in-app message, and every in-app message automatically triggers an email.
+ * every email sent automatically creates an in-app message, and every in-app message automatically triggers an email,
+ * except announcements to every student, which stay in the app.
  */
 class CommunicationService
 {
@@ -75,6 +76,7 @@ class CommunicationService
         string|Closure $subject,
         string|Closure $body,
         string $senderName = 'Administration — ENSET Mohammedia',
+        bool $email = true,
     ): ?AdminMessage {
         $unique = $recipients->unique('id_utilisateur')->values();
         if ($unique->isEmpty()) {
@@ -93,6 +95,7 @@ class CommunicationService
                 subject: Str::limit(value($subject), 177),
                 body: value($body),
                 recipients: $group,
+                email: $email,
             )['message']);
         }
 
@@ -115,11 +118,13 @@ class CommunicationService
         string $body,
         Collection $recipients,
         array $attachments = [],
+        bool $email = true,
     ): array {
         $now = now();
+        $emailedAt = $email ? $now : null;
 
         $message = DB::transaction(function () use (
-            $sender, $senderName, $audienceType, $audienceTarget, $audienceLabel, $category, $subject, $body, $recipients, $attachments, $now
+            $sender, $senderName, $audienceType, $audienceTarget, $audienceLabel, $category, $subject, $body, $recipients, $attachments, $now, $emailedAt
         ) {
             $message = AdminMessage::create([
                 'sender_id' => $sender->id_utilisateur,
@@ -131,7 +136,7 @@ class CommunicationService
                 'subject' => $subject,
                 'body' => $body,
                 'recipients_count' => $recipients->count(),
-                'emailed_at' => $now,
+                'emailed_at' => $emailedAt,
             ]);
 
             foreach ($attachments as $item) {
@@ -146,7 +151,7 @@ class CommunicationService
                 'message_id' => $message->id,
                 'recipient_id' => $recipient->id_utilisateur,
                 'read_at' => null,
-                'emailed_at' => $now,
+                'emailed_at' => $emailedAt,
                 'created_at' => $now,
                 'updated_at' => $now,
             ])->all();
@@ -157,6 +162,10 @@ class CommunicationService
 
             return $message;
         });
+
+        if (! $email) {
+            return ['message' => $message, 'recipients' => $recipients];
+        }
 
         // Automatically pair every in-app message with an institutional email (deferred so SMTP cannot block the UI).
         defer(function () use ($recipients, $senderName, $category, $subject, $body, $attachments) {

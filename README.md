@@ -15,6 +15,7 @@ Done:
 - [x] Role-based dashboard (`/tableau-de-bord`): activities carried out, pending validations, upcoming activities, room bookings, members, budget planned vs spent, charts per month, status, club and room
 - [x] Demo data for testing every role
 - [x] Clubs, members, bureaux and mandats per academic year
+- [x] Yearly renewal of the bureaux: outgoing president, new trombinoscope, approval, consultants, automatic archiving
 - [x] Site in French, English and Arabic (right to left), chosen in "Mon espace"
 - [x] Activity workflow: propose with a PDF request, approval by the sponsor, the ADE, Student Life and, when it forwards the request, the General Secretary, submit again, carry out with the actual cost, cancel, archive
 - [x] Student registration and attendance (`participer`)
@@ -162,7 +163,7 @@ Page `/tableau-de-bord` (React), data from `GET /api/dashboard?annee=2026-2027` 
 |---|---|
 | `responsable_vie_estudiantine`, `administration` | Every club and the ADE |
 | `marrain_parrain` | The clubs they sponsor (`club.id_utilisateur`) |
-| Student in a current bureau (`appartenir` + `bureau.statut_mandat = 'actif'`, any fonction) | That club |
+| Student in a current bureau (`appartenir` + `bureau.statut_mandat = 'actif'`, any fonction), or in charge until the new bureau is approved | That club |
 | Other students | Their clubs, upcoming activities, participations |
 
 Staff, sponsors and bureau members get: what waits for a decision (headline), the academic year drawn as arches (one arch per month, one line per activity: solid = carried out, light = validated, dashed = pending; click a month to filter), the activities to decide with their room request, the validated ones, the latest decisions (historique des décisions), then budget, activities per club and room hours.
@@ -189,14 +190,27 @@ alter table decider add constraint decider_statut_check
 
 ## Presidents without their rights
 
-A president only has rights while the club's mandate is open. "Mon espace", "Activités", the club page and the trombinoscopes all show when it is closed. To see the state of every club, with the reason and what to do:
+When a mandate is closed, its president keeps every right as "président sortant" until a new bureau is approved (see [Renewing the bureaux](#renewing-the-bureaux)). To see the state of every club, with the reason and what to do:
 
 ```bash
 php artisan clubs:presidences              # read only
 php artisan clubs:presidences --corriger   # also fixes badly written statuses and functions ("Actif", "Président du club"...)
 ```
 
-To give the rights back, the administration opens the club page, clicks "Ouvrir le mandat" and keeps "Reprendre le bureau clôturé" checked.
+If a mandate was closed by mistake, the administration opens the club page, clicks "Ouvrir le mandat" and chooses "Reprendre le bureau clôturé par erreur".
+
+## Renewing the bureaux
+
+Page **Clubs → Renouveler les bureaux** (`/renouvellement`), for the director and the deputy director for Student Life only (`clubs` permission). Needs the migration `2026_12_30_100000_create_club_renewal_tables`.
+
+1. **Clôturer les mandats** for one, several or all clubs. The old bureaux go to the history. Each president becomes "président sortant": same rights, but not shown to other students.
+2. **Ouvrir les mandats** from 1 September. The person in charge gets an e-mail and a message asking for the new trombinoscope. A mandate opened between June and August would belong to the year that ends, so it is refused.
+3. The person in charge sends the list. The administration accepts it (it is installed as sent) or refuses it with a reason. The sponsor is told once the bureau is installed.
+4. The outgoing president becomes **Consultant** (read only). The administration can remove that role from the club page.
+
+Who is in charge is decided in `app/Services/Clubs/Succession.php`: the outgoing president, or the vice-president if that account is archived, or a volunteer chosen by the administration. When both left, eligible students get an in-app call (no e-mail, to protect the SMTP quota) and can apply from the club page.
+
+A club with no member, no bureau, nobody in charge and no volunteer for 3 months is archived (`ArchivageClubs`). The check runs at most once a day, when someone opens the clubs list. Archived clubs are hidden from students and can be restored.
 
 ## Staying in the Supabase free plan
 

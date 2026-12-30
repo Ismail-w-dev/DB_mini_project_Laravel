@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Administration\AuditService;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Succession;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -40,6 +41,7 @@ abstract class ClubBaseController extends Controller
     {
         return DB::transaction(function () use ($request, $id, $ability, $change) {
             $club = $this->club($request->user(), $id, lock: true);
+            abort_if($ability !== 'delete' && $this->archive($club), 409, __('Ce club est archivé. Restaurez-le avant de le modifier.'));
             abort_unless(
                 $this->access->abilities($request->user(), $club)[$ability],
                 403,
@@ -48,6 +50,12 @@ abstract class ClubBaseController extends Controller
 
             return $change($club);
         });
+    }
+
+    protected function archive(object $club): bool
+    {
+        return Succession::active()
+            && DB::table('club_suivis')->where('club_id', $club->id_club)->whereNotNull('archive_le')->exists();
     }
 
     /**

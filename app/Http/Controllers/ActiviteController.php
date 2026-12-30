@@ -56,7 +56,7 @@ class ActiviteController extends Controller
         $blocageAde = $adePropose ? $this->access->blocageCompte($user, SanctionCapability::ProposeActivity) : null;
         $staff = $scope->isGlobal();
         $mandatsFermes = $presides === [] && ! $adePropose
-            ? array_values(array_filter($this->mandats->de($user), static fn (array $poste): bool => $poste['president'] && ! $poste['ouvert']))
+            ? array_values(array_filter($this->mandats->de($user), static fn (array $poste): bool => $poste['type'] === 'club' && $poste['president'] && ! $poste['ouvert']))
             : [];
         $clubsSuivis = array_column($mandatsFermes, 'id');
 

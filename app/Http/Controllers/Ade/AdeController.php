@@ -35,7 +35,10 @@ class AdeController extends Controller
         $annee = AnneeUniversitaire::fromLabel((string) $request->query('annee', '')) ?? $courante;
 
         $ade = DB::table('ade')->where('annee_universitaire', $annee->label())->first();
-        $clubs = DB::table('club')->orderBy('nom')->get(['id_club', 'nom', 'categorie', 'logo']);
+        $clubs = DB::table('club as c')
+            ->when($annee->debut === $courante->debut, fn ($q) => $this->clubs->ouverts($q))
+            ->orderBy('c.nom')
+            ->get(['c.id_club', 'c.nom', 'c.categorie', 'c.logo']);
         $visibles = $this->clubs->visibleTo(DB::table('club as c'), $user)->pluck('c.id_club')->map(fn ($id) => (int) $id)->all();
 
         $bureaux = DB::table('bureau as b')
@@ -47,7 +50,9 @@ class AdeController extends Controller
             ->get(['b.id_club', 'b.id_bureau', 'u.id_utilisateur as id', 'u.prenom', 'u.nom', 'ap.fonction', 'e.niveau'])
             ->groupBy('id_club');
         $mandats = $this->mandats($annee);
-        $bureaux = $bureaux->map(fn ($lignes, $club) => $lignes->where('id_bureau', $mandats[(int) $club]['id'] ?? null)->values());
+        $bureaux = $bureaux->map(fn ($lignes, $club) => $annee->debut === $courante->debut && ! ($mandats[(int) $club]['ouvert'] ?? false)
+            ? collect()
+            : $lignes->where('id_bureau', $mandats[(int) $club]['id'] ?? null)->values());
 
         $membresAde = $ade === null ? collect() : $this->membres((int) $ade->id_ade);
         $photos = Photos::urls($membresAde->pluck('id')->merge($bureaux->flatten(1)->pluck('id')));

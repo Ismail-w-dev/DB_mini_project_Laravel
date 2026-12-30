@@ -123,9 +123,12 @@ class ActiviteTest extends TestCase
         DB::table('appartenir')->update(['fonction' => 'Vice-président']);
         $this->postJson('/api/activites', $this->proposition)->assertForbidden();
         DB::table('appartenir')->update(['fonction' => 'Président']);
-        DB::table('bureau')->update(['date_fin_mandat' => today()->subDay()->toDateString()]);
-        $this->postJson('/api/activites', $this->proposition)->assertForbidden();
         $this->assertDatabaseCount('activite', 0);
+        DB::table('bureau')->update(['date_fin_mandat' => today()->subDay()->toDateString()]);
+        $this->postJson('/api/activites', $this->proposition)->assertCreated();
+        DB::table('bureau')->insert(['id_bureau' => 99, 'id_club' => 1, 'statut_mandat' => 'actif', 'date_debut_mandat' => today()->toDateString()]);
+        DB::table('appartenir')->insert(['id_bureau' => 99, 'id_utilisateur' => User::factory()->create()->getKey(), 'fonction' => 'Président']);
+        $this->getJson('/api/activites')->assertJsonPath('clubs', []);
     }
 
     public function test_acces_etudiant_et_administration(): void
