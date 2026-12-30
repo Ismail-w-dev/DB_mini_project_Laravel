@@ -445,5 +445,20 @@
     "Joignez le compte rendu au format PDF (3 Mo maximum).": "أرفق التقرير بصيغة PDF (الحد الأقصى 3 ميغابايت).",
     "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت.",
     "Image invalide. Formats acceptés : JPG, PNG, WebP ou GIF (3 Mo maximum).": "صورة غير صالحة. الصيغ المقبولة: JPG أو PNG أو WebP أو GIF (الحد الأقصى 3 ميغابايت).",
-    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت)."
+    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت).",
+    "Marraine / parrain": "العرّاب(ة)",
+    "ADE": "ADE",
+    "Vie estudiantine": "الحياة الطلابية",
+    "Secrétariat général": "الكتابة العامة",
+    "Transmise": "تمت الإحالة",
+    "Le circuit de validation des activités n’est pas encore activé.": "لم يتم تفعيل مسار الموافقة على الأنشطة بعد.",
+    "Joignez la demande complète au format PDF (3 Mo maximum).": "أرفق الطلب الكامل بصيغة PDF (بحد أقصى 3 ميغابايت).",
+    "Ce club n’a pas de marraine ou de parrain. Demandez à l’administration d’en désigner un.": "ليس لهذا النادي عرّاب(ة). اطلب من الإدارة تعيين واحد.",
+    "Cette demande est déjà en cours de validation : elle ne peut plus être modifiée.": "هذا الطلب قيد الدراسة بالفعل ولا يمكن تعديله.",
+    "Cette demande attend la décision de : :etape.": "هذا الطلب في انتظار قرار: :etape.",
+    "Demande transmise à : :etape.": "تمت إحالة الطلب إلى: :etape.",
+    "Vous n’avez pas accès à cette demande.": "ليس لديك حق الوصول إلى هذا الطلب.",
+    "Activité à examiner — :nom": "نشاط للدراسة — :nom",
+    "La demande d’activité « :nom » (:organisateur) attend votre décision. Ouvrez la page Activités pour lire le PDF et répondre.": "طلب النشاط «:nom» (:organisateur) في انتظار قرارك. افتح صفحة الأنشطة لقراءة ملف PDF والرد.",
+    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "يمكن للحياة الطلابية فقط إحالة طلب إلى الكتابة العامة."
 }

@@ -6,7 +6,7 @@ Le Club Informatique veut organiser un atelier Git vendredi prochain, de 9 h à 
 
 Quand elle envoie le formulaire, Laravel crée l’activité avec le statut `en_attente`. PostgreSQL attribue un identifiant. Laravel utilise cet identifiant pour relier l’activité au club dans `proposer`.
 
-La responsable de la vie estudiantine retrouve l’atelier dans **Activités → En attente**. Elle le valide ou le refuse. En cas de refus, elle doit expliquer sa décision. Le système garde la date, l’auteur, le résultat et le commentaire dans `decider`, met à jour `activite.statut` et dépose un message dans la messagerie de la présidence du club. Le tableau de bord relit ces mêmes données à son prochain chargement.
+La marraine ou le parrain du club, puis l’ADE, puis la vie estudiantine retrouvent l’atelier dans **Activités** et décident à leur tour. Si un budget ou de la logistique est nécessaire, la vie estudiantine transmet la demande au secrétariat général, qui décide en dernier (voir [modules.md](modules.md)). Chacun peut valider ou refuser. Un refus doit être expliqué. Le système garde la date, l’auteur, le résultat et le commentaire dans `decider`, met à jour `activite.statut` et dépose un message dans la messagerie de la présidence du club. Le tableau de bord relit ces mêmes données à son prochain chargement.
 
 ## Où regarder dans le code
 
@@ -17,7 +17,8 @@ La page `frontend/src/pages/Activites.jsx` affiche les formulaires et appelle l�
 | GET /api/activites | index | Filtrer les activités selon le compte connecté |
 | POST /api/activites | store | Créer l’activité et la rattacher au club |
 | PUT /api/activites/{id} | update | Corriger une proposition en attente du club présidé |
-| POST /api/activites/{id}/decision | decider | Enregistrer une validation ou un refus |
+| GET /api/activites/{id}/demande | demande | Télécharger la demande en PDF |
+| POST /api/activites/{id}/decision | decider | Enregistrer la décision de l’étape en cours |
 | POST /api/activites/{id}/resoumission | resoumettre | Corriger une proposition refusée et la soumettre à nouveau |
 
 La réalisation, l’archivage, l’annulation et les inscriptions sont expliqués dans [modules.md](modules.md).
@@ -33,9 +34,9 @@ La réalisation, l’archivage, l’annulation et les inscriptions sont expliqu�
 ## Démonstration sur une base de test
 
 1. Créer l’atelier avec le compte président. Modifier le budget avant la décision.
-2. Avec le compte responsable, tenter un refus sans motif. Saisir ensuite « Salle indisponible » et confirmer.
+2. Avec le compte de la marraine ou du parrain, tenter un refus sans motif. Saisir ensuite « Salle indisponible » et confirmer.
 3. Revenir au compte président. Actualiser la liste, ouvrir **Refusée** et montrer le motif et la messagerie.
-4. Valider une deuxième proposition et montrer qu’elle ne peut plus être modifiée.
+4. Valider une deuxième proposition à chaque étape et montrer qu’elle ne peut plus être modifiée.
 
 Le lieu est indicatif et sert aux activités hors campus. Une salle se demande dans la page **Salles** (voir [modules.md](modules.md)).
 

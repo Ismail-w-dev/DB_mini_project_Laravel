@@ -20,6 +20,19 @@ Deux créneaux se chevauchent si le début de l’un est avant la fin de l’aut
 
 Une demande est refusée si `espace.disponibilite` est faux ou si la restriction `book_room` touche l’étudiant ou son club. Refuser ou annuler une activité libère ses salles. Changer sa date ou son horaire annule la demande de salle, qu’il faut refaire.
 
+## Circuit de validation d’une activité (`activity_requests`, `decider`)
+
+Le président remplit le formulaire et joint la demande complète en PDF (3 Mo maximum, signature `%PDF-` vérifiée ; 3 envois par minute, 15 par heure et 40 par jour). La demande passe ensuite par ces étapes :
+
+1. **Marraine / parrain** du club.
+2. **ADE** de l’année : président ou vice-président. Personne ne valide pour l’ADE la demande d’un club qu’il préside.
+3. **Vie estudiantine** : responsable, ou directrice adjointe chargée de la vie étudiante.
+4. **Secrétariat général**, seulement si la vie estudiantine juge qu’un budget ou de la logistique est nécessaire et lui transmet la demande. Sinon, elle valide directement.
+
+L’activité reste `en_attente` jusqu’à la dernière décision. `activity_requests.etape` indique qui doit décider, et chaque décision est gardée dans `decider` (`transmise` quand une autre étape suit). Chaque étape peut refuser avec un motif. La nouvelle soumission repart alors du début. La demande n’est modifiable qu’avant le premier accord.
+
+Une activité de l’ADE commence à l’étape 3. Les demandes déposées avant ce circuit n’ont pas de PDF : la vie estudiantine les décide seule. Un club sans marraine ni parrain ne peut pas soumettre de demande, et sans ADE pour l’année en cours les demandes restent à l’étape 2.
+
 ## Suite du cycle d’une activité
 
 `en_attente` → `validee` → `realisee` → `archivee`, avec `refusee` et `annulee` à côté.

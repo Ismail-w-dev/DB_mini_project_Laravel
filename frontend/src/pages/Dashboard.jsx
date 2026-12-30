@@ -306,7 +306,7 @@ function ManagementView({ data, user, yearSelect }) {
         <div className="agenda">
           <div>
             <Agenda
-              title={user.role === 'responsable_vie_estudiantine' ? t('À décider') : t('En attente de décision')}
+              title={t('En attente de décision')}
               empty={filtered ? t('Aucune demande ne correspond à ce filtre.') : t('Aucune activité en attente de décision.')}
             >
               {visible(waiting).map((a) => <AgendaRow key={a.id} activity={a} amount={a.budget} today={today} wide />)}

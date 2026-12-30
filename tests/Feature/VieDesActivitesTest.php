@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserSanction;
 use App\Support\AnneeUniversitaire;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\Concerns\CreeTablesMetier;
@@ -124,7 +125,8 @@ class VieDesActivitesTest extends TestCase
         $this->actingAs($this->responsable)->postJson("/api/activites/{$activite}/decision", ['statut' => 'refusee', 'commentaire' => 'Budget'])->assertOk();
         $this->assertDatabaseHas('reservation', ['id_reservation' => $reservation, 'statut_reservation' => 'refusee']);
 
-        $corrige = ['id_club' => 1, 'nom' => 'Atelier Git', 'description' => 'Moins cher', 'date_activite' => today()->addWeek()->toDateString(), 'heure_debut' => '09:00', 'heure_fin' => '11:00', 'budget' => 50];
+        $corrige = ['id_club' => 1, 'nom' => 'Atelier Git', 'description' => 'Moins cher', 'date_activite' => today()->addWeek()->toDateString(), 'heure_debut' => '09:00', 'heure_fin' => '11:00', 'budget' => 50, 'demande_pdf' => UploadedFile::fake()->createWithContent('demande.pdf', '%PDF-1.4')];
+        DB::table('club')->where('id_club', 1)->update(['id_utilisateur' => User::factory()->create(['role' => User::ROLE_MARRAIN_PARRAIN])->getKey()]);
         $this->actingAs($this->president)->putJson("/api/activites/{$activite}", $corrige)->assertConflict();
         $this->actingAs($this->president)->postJson("/api/activites/{$activite}/resoumission", $corrige)->assertOk();
         $this->assertDatabaseHas('activite', ['id_activite' => $activite, 'statut' => 'en_attente', 'budget' => 50]);
@@ -135,7 +137,7 @@ class VieDesActivitesTest extends TestCase
     {
         $ade = $this->presidentAde();
         $idAde = DB::table('ade')->value('id_ade');
-        $proposition = ['id_ade' => $idAde, 'nom' => 'Gala', 'description' => 'Fin d’année', 'date_activite' => today()->addWeek()->toDateString(), 'heure_debut' => '18:00', 'heure_fin' => '22:00', 'budget' => 5000];
+        $proposition = ['id_ade' => $idAde, 'nom' => 'Gala', 'description' => 'Fin d’année', 'date_activite' => today()->addWeek()->toDateString(), 'heure_debut' => '18:00', 'heure_fin' => '22:00', 'budget' => 5000, 'demande_pdf' => UploadedFile::fake()->createWithContent('demande.pdf', '%PDF-1.4')];
 
         $this->actingAs($this->president)->postJson('/api/activites', $proposition)->assertForbidden();
         $id = $this->actingAs($ade)->postJson('/api/activites', $proposition)->assertCreated()->json('id');
