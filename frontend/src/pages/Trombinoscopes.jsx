@@ -205,27 +205,57 @@ function EmailDialogue({ ade, annee, onClose, onDone }) {
 function MembreDialogue({ ade, membre, onClose, onDone }) {
   const [q, setQ] = useState('')
   const [resultats, setResultats] = useState([])
+  const [searching, setSearching] = useState(false)
+  const [searchedQuery, setSearchedQuery] = useState('')
   const [choisi, setChoisi] = useState(membre ?? null)
   const [error, setError] = useState(null)
   const [poste, setPoste] = useState(membre?.fonction ?? '')
   const wrongYear = ['président', 'présidente'].includes(poste.trim().toLowerCase()) && choisi && !canPreside(choisi.niveau)
+  const trimmed = q.trim()
 
   useEffect(() => {
-    if (q.trim().length < 3) return undefined
+    if (trimmed.length < 1 || !ade?.id) return undefined
     let ignore = false
     const timer = setTimeout(() => {
-      api.get(`/ade/${ade.id}/candidats?q=${encodeURIComponent(q.trim())}`)
-        .then((result) => !ignore && setResultats(result.data))
-        .catch((failure) => !ignore && setError(failure.message))
-    }, 250)
+      setSearching(true)
+      api.get(`/ade/${ade.id}/candidats?q=${encodeURIComponent(trimmed)}`)
+        .then((result) => {
+          if (ignore) return
+          setResultats(Array.isArray(result?.data) ? result.data : [])
+          setSearchedQuery(trimmed)
+          setError(null)
+        })
+        .catch((failure) => {
+          if (!ignore) setError(failure.message)
+        })
+        .finally(() => {
+          if (!ignore) setSearching(false)
+        })
+    }, 180)
     return () => {
       ignore = true
       clearTimeout(timer)
     }
-  }, [q, ade.id])
+  }, [trimmed, ade?.id])
+
+  const affiches = trimmed.length >= 1 ? resultats : []
+  const notFound = trimmed.length >= 1 && !searching && searchedQuery === trimmed && affiches.length === 0
 
   const submit = async (event) => {
     event.preventDefault()
+    if (!choisi) {
+      if (affiches.length === 1 && affiches[0].eligible !== false) {
+        setChoisi(affiches[0])
+        setError(null)
+        return
+      }
+      if (notFound) {
+        setError(t('Étudiant introuvable.'))
+        return
+      }
+      setError(t('Sélectionnez un étudiant dans la liste.'))
+      return
+    }
     try {
       const { message } = await api.put(`/ade/${ade.id}/membres`, { id_utilisateur: choisi.id, poste })
       await onDone(message)
@@ -233,15 +263,28 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
       setError(failure.message)
     }
   }
-  const affiches = q.trim().length >= 3 ? resultats : []
 
   return (
-    <Modal title={membre ? t('Modifier le poste') : t('Ajouter à l’ADE')} description={choisi ? undefined : t('Cherchez un étudiant par nom, e-mail ou numéro Apogée (3 caractères au moins).')} onClose={onClose}>
+    <Modal title={membre ? t('Modifier le poste') : t('Ajouter à l’ADE')} description={choisi ? undefined : t('Cherchez un étudiant par nom, prénom, e-mail ou numéro Apogée.')} onClose={onClose}>
       <form className="modal-form" onSubmit={submit}>
         <Alert>{error}</Alert>
         {!choisi && (
           <>
-            <div className="club-search"><Search size={16} aria-hidden="true" /><input value={q} onChange={(event) => setQ(event.target.value)} aria-label={t('Rechercher un étudiant')} autoFocus /></div>
+            <div className="club-search">
+              <Search size={16} aria-hidden="true" />
+              <input
+                value={q}
+                onChange={(event) => {
+                  setQ(event.target.value)
+                  setError(null)
+                }}
+                placeholder={t('Nom, prénom, e-mail ou Apogée…')}
+                aria-label={t('Rechercher un étudiant')}
+                autoFocus
+              />
+            </div>
+            {searching && trimmed.length >= 1 && <p className="chart-empty">{t('Recherche…')}</p>}
+            {notFound && <p className="chart-empty">{t('Étudiant introuvable.')}</p>}
             <ul className="club-rows">
               {affiches.map((e) => (
                 <li key={e.id}>
@@ -254,7 +297,10 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
                     type="button"
                     className="button button-outline button-sm"
                     disabled={e.eligible === false}
-                    onClick={() => setChoisi(e)}
+                    onClick={() => {
+                      setChoisi(e)
+                      setError(null)
+                    }}
                   >
                     {t('Choisir')}
                   </button>

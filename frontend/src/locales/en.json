@@ -1146,5 +1146,9 @@
     "Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.": "Images, PDF, Office, CSV or TXT — max 3 files, 3 MB each.",
     "Joindre des images ou fichiers (max 3, 3 Mo chacun)": "Attach images or files (max 3, 3 MB each)",
     "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "Unsupported or invalid file format (images, PDF, Office, CSV or TXT, 3 MB max).",
-    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "Each attachment must not exceed 3 MB."
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "Each attachment must not exceed 3 MB.",
+    "Cherchez un étudiant par nom, prénom, e-mail ou numéro Apogée.": "Search for a student by first name, last name, email or Apogée number.",
+    "Nom, prénom, e-mail ou Apogée…": "Last name, first name, email or Apogée…",
+    "Étudiant introuvable.": "Student not found.",
+    "Sélectionnez un étudiant dans la liste.": "Select a student from the list."
 }

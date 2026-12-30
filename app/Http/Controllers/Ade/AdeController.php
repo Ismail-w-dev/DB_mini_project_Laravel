@@ -127,7 +127,7 @@ class AdeController extends Controller
     {
         $this->exigerStaff($request);
         $q = Str::lower(trim((string) $request->query('q', '')));
-        if (mb_strlen($q) < 3) {
+        if (mb_strlen($q) < 1) {
             return response()->json(['data' => []]);
         }
         $like = '%'.addcslashes($q, '%_\\').'%';
@@ -141,10 +141,11 @@ class AdeController extends Controller
                 ->whereNotExists(fn (Builder $s) => $s->from('composer as co')->where('co.id_ade', $ade)->whereColumn('co.id_utilisateur', 'u.id_utilisateur'))
                 ->where(fn (Builder $b) => $b
                     ->whereRaw("lower(u.prenom || ' ' || u.nom) like ?", [$like])
+                    ->orWhereRaw("lower(u.nom || ' ' || u.prenom) like ?", [$like])
                     ->orWhereRaw('lower(u.email) like ?', [$like])
                     ->orWhere('e.apogee', 'like', $like))
                 ->orderBy('u.nom')->orderBy('u.prenom')
-                ->limit(8)
+                ->limit(10)
                 ->get(['u.id_utilisateur as id', 'u.prenom', 'u.nom', 'e.apogee', 'e.niveau'])
                 ->map(fn (object $row) => [
                     'id' => $row->id,
