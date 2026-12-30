@@ -884,7 +884,7 @@
     "Difficultés rencontrées et recommandations": "الصعوبات المواجهة والتوصيات",
     "Cochez les étudiants effectivement présents ou ajoutez un étudiant non pré-inscrit.": "حدّد الطلبة الحاضرين فعليًا أو أضف طالبًا لم يسجّل مسبقًا.",
     "Ajouter un étudiant présent (nom ou Apogée)…": "إضافة طالب حاضر (الاسم أو رقم أبوجي)…",
-    "Recherche…": "جاري البحث…",
+    "Recherche…": "جارٍ البحث…",
     "Déjà présent": "موجود مسبقًا",
     "Aucun étudiant dans la liste pour le moment. Utilisez la recherche ci-dessus pour ajouter les présents.": "لا يوجد طلبة في اللائحة بعد. استعمل البحث أعلاه لإضافة الحاضرين.",
     "Mettre à jour et renvoyer à l’administration": "تحديث وإعادة الإرسال إلى الإدارة",
@@ -1344,9 +1344,5 @@
     "Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.": "صور، PDF، Office، CSV أو TXT — بحد أقصى 3 ملفات، 3 ميغابايت لكل ملف.",
     "Joindre des images ou fichiers (max 3, 3 Mo chacun)": "إرفاق صور أو ملفات (الحد الأقصى 3، 3 ميغابايت لكل ملف)",
     "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت).",
-    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت.",
-    "Cherchez un étudiant par nom, prénom, e-mail ou numéro Apogée.": "ابحث عن طالب بالاسم أو النسب أو البريد الإلكتروني أو رقم أبوجي.",
-    "Nom, prénom, e-mail ou Apogée…": "النسب، الاسم، البريد الإلكتروني أو رقم أبوجي…",
-    "Étudiant introuvable.": "الطالب غير موجود.",
-    "Sélectionnez un étudiant dans la liste.": "اختر طالباً من القائمة."
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت."
 }
