@@ -170,7 +170,7 @@ function Club({ club, annee, courante }) {
             <h2>{club.membres_visibles ? <Link to={`/clubs/${club.id}`}>{club.nom}</Link> : club.nom}</h2>
             <p>
               {t(club.categorie)}
-              {club.mandat_ouvert === false && <> · <span className="badge badge-warn">{t('Mandat clôturé, bureau sans droits')}</span></>}
+              {courante && club.bureau.length === 0 && <> · <span className="badge badge-warn">{t('Bureau en cours de renouvellement')}</span></>}
             </p>
           </div>
         </div>

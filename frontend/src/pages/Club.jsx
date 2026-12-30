@@ -1,16 +1,18 @@
 import { ArrowLeft, CalendarPlus, FileSpreadsheet, FileText, Pencil, Plus, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import Alert from '../components/Alert.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import ClubForm from '../components/ClubForm.jsx'
 import BureauChangePanel from '../components/clubs/BureauChangePanel.jsx'
 import ClubNews, { AnnouncementDialog } from '../components/clubs/ClubNews.jsx'
+import { Consultants, SuccessionBanniere, Volontaires } from '../components/clubs/Succession.jsx'
 import MemberImportDialog from '../components/clubs/MemberImportDialog.jsx'
+import Echeance from '../components/clubs/Echeance.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDate } from '../lib/format.js'
+import { dansJours, formatDate } from '../lib/format.js'
 import { estPresident } from '../lib/postes.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
@@ -24,6 +26,7 @@ export default function Club() {
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
   const [dialog, setDialog] = useState(null)
+  const [params, setParams] = useSearchParams()
   usePageTitle(data?.club.nom ?? t('Club'))
 
   const load = useCallback(
@@ -59,6 +62,9 @@ export default function Club() {
   const inBureau = new Set(active?.membres.map((m) => m.id))
 
   const inside = data.est_membre
+  const attendu = Boolean(active && active.membres.length === 0 && data.responsable)
+  const proposing = params.get('bureau') === '1' && abilities.propose_bureau_change && Boolean(active)
+  const setProposing = (ouvert) => setParams(ouvert ? { bureau: '1' } : {}, { replace: true })
 
   const removeMember = (member) => act(() => api.delete(`/clubs/${club.id}/membres/${member.id}`))
   const deleteClub = () => act(async () => {
@@ -82,7 +88,7 @@ export default function Club() {
             </div>
             <div className="row-actions">
               {abilities.propose_bureau_change && (
-                <Link to="/activites?proposer=1" className="button button-primary"><Plus size={18} aria-hidden="true" /> {t('Proposer une activité')}</Link>
+                <Link to="/activites?proposer=1" className={`button ${attendu ? 'button-outline' : 'button-primary'}`}><Plus size={18} aria-hidden="true" /> {t('Proposer une activité')}</Link>
               )}
               {abilities.manage_members && (
                 <Link to={`/documents/clubs/${club.id}`} target="_blank" className="button button-outline"><FileText size={16} aria-hidden="true" /> {t('Rapport annuel')}</Link>
@@ -98,14 +104,19 @@ export default function Club() {
             </div>
           ))}
 
-          {cloture && (
-            <div className="dash-section">
-              <Alert tone="warn">
-                {cloture.fin
-                  ? t('Le mandat {annee} est clôturé depuis le {date}. Le président et le bureau n’ont plus de droits sur ce club.', { annee, date: formatDate(cloture.fin) })
-                  : t('Le mandat {annee} n’est pas ouvert. Le président et le bureau n’ont pas de droits sur ce club.', { annee })}
-              </Alert>
-            </div>
+          <SuccessionBanniere
+            data={data}
+            mandatOuvert={Boolean(active)}
+            attendu={attendu}
+            enAttente={data.bureau_requests.some((r) => r.statut === 'en_attente')}
+            onEnvoyer={() => setProposing(true)}
+            onRetirer={() => setDialog({ type: 'role', personne: data.responsable, role: data.responsable.libelle })}
+            onRestaurer={() => act(() => api.post(`/clubs/${club.id}/restauration`))}
+            onCandidater={(message) => act(() => api.post(`/clubs/${club.id}/volontaires`, { message }))}
+            onRetirerCandidature={() => act(() => api.delete(`/clubs/${club.id}/volontaires`))}
+          />
+          {data.volontaires.length > 0 && (
+            <Volontaires volontaires={data.volontaires} peutDesigner={data.cherche_equipe} onDesigner={(volontaire) => setDialog({ type: 'designer', volontaire })} />
           )}
 
           <div className="club-grid dash-section">
@@ -130,7 +141,7 @@ export default function Club() {
               </header>
               {active ? (
                 <>
-                  {active.membres.length === 0 && <p className="chart-empty">{t('Bureau vide. Ajoutez des membres du club.')}</p>}
+                  {active.membres.length === 0 && <p className="chart-empty">{t('Le nouveau bureau n’est pas encore installé.')}</p>}
                   <ul className="club-rows">
                     {active.membres.map((m) => (
                       <li key={m.id}>
@@ -153,13 +164,18 @@ export default function Club() {
               ) : (
                 <>
                   <p className="chart-empty">{t('Aucun mandat ouvert pour {annee}.', { annee })}</p>
-                  {abilities.manage_bureau && (
+                  {abilities.manage_bureau && !data.archive_le && (
                     <button type="button" className="button button-primary button-sm club-panel-action" onClick={() => setDialog({ type: 'open' })}>
                       <CalendarPlus size={16} aria-hidden="true" />{' '}{t('Ouvrir le mandat {annee}', { annee })}
                     </button>
                   )}
                 </>
               )}
+              <Consultants
+                consultants={data.consultants}
+                peutRetirer={abilities.manage_bureau}
+                onRetirer={(consultant) => setDialog({ type: 'role', personne: { id: consultant.id, nom: `${consultant.prenom} ${consultant.nom}` }, role: 'Consultant' })}
+              />
             </section>
           </div>
 
@@ -168,6 +184,9 @@ export default function Club() {
             activeMandat={active}
             requests={data.bureau_requests}
             abilities={abilities}
+            attendu={attendu}
+            proposing={proposing}
+            setProposing={setProposing}
             onChanged={load}
           />
 
@@ -269,7 +288,21 @@ export default function Club() {
       )}
       {dialog?.type === 'open' && (
         <OuvrirMandat annee={annee} precedent={cloture} onClose={() => setDialog(null)}
-          onConfirm={async (reprendre) => { await act(() => api.post(`/clubs/${club.id}/mandats`, { reprendre })); setDialog(null) }} />
+          onConfirm={async (choix) => { await act(() => api.post(`/clubs/${club.id}/mandats`, choix)); setDialog(null) }} />
+      )}
+      {dialog?.type === 'role' && (
+        <ConfirmDialog title={t('Retirer le rôle')} confirm={t('Retirer le rôle')} danger onClose={() => setDialog(null)}
+          onConfirm={async () => { await act(() => api.delete(`/clubs/${club.id}/roles/${dialog.personne.id}`)); setDialog(null) }}>
+          {dialog.role === 'Consultant'
+            ? t('{nom} ne sera plus consultant de {club}.', { nom: dialog.personne.nom, club: club.nom })
+            : t('{nom} perdra immédiatement tous ses droits sur {club}. S’il y a un vice-président, il prendra le relais.', { nom: dialog.personne.nom, club: club.nom })}
+        </ConfirmDialog>
+      )}
+      {dialog?.type === 'designer' && (
+        <ConfirmDialog title={t('Confier le club')} confirm={t('Confier le club')} onClose={() => setDialog(null)}
+          onConfirm={async () => { await act(() => api.post(`/clubs/${club.id}/responsable`, { id_utilisateur: dialog.volontaire.id })); setDialog(null) }}>
+          {t('{nom} aura les droits du président jusqu’à la validation du nouveau bureau, et recevra un e-mail et un message pour envoyer le trombinoscope.', { nom: `${dialog.volontaire.prenom} ${dialog.volontaire.nom}` })}
+        </ConfirmDialog>
       )}
       {dialog?.type === 'unseat' && (
         <ConfirmDialog title={t('Retirer du bureau')} confirm={t('Retirer')} danger onClose={() => setDialog(null)}
@@ -286,7 +319,7 @@ export default function Club() {
       {dialog?.type === 'close' && (
         <ConfirmDialog title={t('Clôturer le mandat {annee}', { annee: dialog.mandat.annee })} confirm={t('Clôturer')} onClose={() => setDialog(null)}
           onConfirm={async () => { await act(() => api.post(`/clubs/${club.id}/mandats/${dialog.mandat.id}/cloture`)); setDialog(null) }}>
-          {t('Le bureau ne pourra plus être modifié et ses membres perdront l’accès de gestion du club.')}
+          {t('Le bureau passe dans l’historique. Le président garde ses droits comme président sortant jusqu’à la validation du nouveau bureau.')}
         </ConfirmDialog>
       )}
       {dialog?.type === 'delete' && (
@@ -300,27 +333,38 @@ export default function Club() {
 }
 
 function OuvrirMandat({ annee, precedent, onClose, onConfirm }) {
-  const [reprendre, setReprendre] = useState(true)
   const membres = precedent?.membres ?? []
+  const [reprendre, setReprendre] = useState(false)
+  const [echeance, setEcheance] = useState(() => dansJours(14))
   return (
     <ConfirmDialog
       title={t('Ouvrir le mandat {annee}', { annee })}
-      confirm={t('Ouvrir le mandat')}
+      confirm={reprendre ? t('Reprendre ce bureau') : t('Ouvrir et prévenir le responsable')}
       onClose={onClose}
-      onConfirm={() => onConfirm(membres.length > 0 && reprendre)}
-      options={membres.length > 0 && (
-        <label className="checkbox mandat-reprise">
-          <input type="checkbox" checked={reprendre} onChange={(event) => setReprendre(event.target.checked)} />
-          <span>
-            <strong>{t('Reprendre le bureau clôturé')}</strong>
-            <small>{membres.map((m) => `${m.prenom} ${m.nom} (${t(m.fonction)})`).join(', ')}</small>
-          </span>
-        </label>
+      onConfirm={() => onConfirm(reprendre ? { reprendre: true } : { echeance })}
+      options={(
+        <div className="mandat-choix">
+          {membres.length > 0 && (
+            <fieldset>
+              <legend className="sr-only">{t('Type d’ouverture')}</legend>
+              <label className="checkbox mandat-reprise">
+                <input type="radio" name="ouverture" checked={!reprendre} onChange={() => setReprendre(false)} />
+                <span><strong>{t('Nouveau bureau')}</strong><small>{t('Le responsable du club envoie le trombinoscope de la nouvelle équipe.')}</small></span>
+              </label>
+              <label className="checkbox mandat-reprise">
+                <input type="radio" name="ouverture" checked={reprendre} onChange={() => setReprendre(true)} />
+                <span>
+                  <strong>{t('Reprendre le bureau clôturé par erreur')}</strong>
+                  <small>{membres.map((m) => `${m.prenom} ${m.nom} (${t(m.fonction)})`).join(', ')}</small>
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {!reprendre && <Echeance value={echeance} onChange={setEcheance} />}
+        </div>
       )}
     >
-      {membres.length > 0
-        ? t('Le bureau clôturé cette année peut retrouver ses droits. Les étudiants qui ne sont plus éligibles seront retirés.')
-        : t('Le bureau sera vide. Ajoutez ensuite le président et les autres membres.')}
+      {t('Le responsable du club reçoit un e-mail et un message lui demandant le nouveau bureau.')}
     </ConfirmDialog>
   )
 }

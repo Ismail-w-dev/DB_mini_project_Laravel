@@ -173,9 +173,11 @@ export default function Messages() {
                       <span className={`badge badge-${(CATEGORY_META[selected.category] ?? CATEGORY_META.information).tone}`}>
                         {t((CATEGORY_META[selected.category] ?? CATEGORY_META.information).label)}
                       </span>
-                      <span className="badge badge-neutral">
-                        <MailCheck size={13} aria-hidden="true" />{' '}{t('Copie envoyée par e-mail')}
-                      </span>
+                      {selected.emailed_at && (
+                        <span className="badge badge-neutral">
+                          <MailCheck size={13} aria-hidden="true" />{' '}{t('Copie envoyée par e-mail')}
+                        </span>
+                      )}
                     </div>
                     <h2>{selected.subject}</h2>
                     <p className="reader-meta">

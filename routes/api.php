@@ -21,6 +21,7 @@ use App\Http\Controllers\Clubs\ClubController;
 use App\Http\Controllers\Clubs\ClubCreationRequestController;
 use App\Http\Controllers\Clubs\ClubMandateController;
 use App\Http\Controllers\Clubs\ClubMemberController;
+use App\Http\Controllers\Clubs\ClubRenewalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\MessageController;
@@ -139,6 +140,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::middleware('verified')->prefix('clubs')->whereNumber(['club', 'bureau', 'bureauRequest'])->group(function () {
         Route::middleware('throttle:240,1,clubs-read')->group(function () {
             Route::get('/', [ClubController::class, 'index']);
+            Route::get('/renouvellement', [ClubRenewalController::class, 'index']);
             Route::get('/{club}', [ClubController::class, 'show']);
             Route::get('/{club}/membres/modele', [ClubMemberController::class, 'template']);
             Route::get('/{club}/candidats', [ClubMemberController::class, 'candidates']);
@@ -162,6 +164,15 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             Route::post('/{club}/bureau-requests', [ClubBureauRequestController::class, 'store']);
             Route::post('/{club}/bureau-requests/{bureauRequest}/approve', [ClubBureauRequestController::class, 'approve']);
             Route::post('/{club}/bureau-requests/{bureauRequest}/refuse', [ClubBureauRequestController::class, 'refuse']);
+
+            Route::post('/renouvellement/cloture', [ClubRenewalController::class, 'close']);
+            Route::post('/renouvellement/ouverture', [ClubRenewalController::class, 'open']);
+            Route::post('/renouvellement/rappel', [ClubRenewalController::class, 'remind']);
+            Route::post('/{club}/restauration', [ClubRenewalController::class, 'restore']);
+            Route::post('/{club}/volontaires', [ClubRenewalController::class, 'volunteer']);
+            Route::delete('/{club}/volontaires', [ClubRenewalController::class, 'withdraw']);
+            Route::post('/{club}/responsable', [ClubRenewalController::class, 'appoint']);
+            Route::delete('/{club}/roles/{member}', [ClubRenewalController::class, 'retire'])->whereUuid('member');
 
             Route::post('/{club}/mandats', [ClubMandateController::class, 'store']);
             Route::post('/{club}/mandats/{bureau}/cloture', [ClubMandateController::class, 'close']);

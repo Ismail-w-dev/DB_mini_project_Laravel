@@ -14,6 +14,7 @@ use App\Models\UserSanction;
 use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Succession;
 use App\Services\Stockage\EspaceBase;
 use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
@@ -926,7 +927,7 @@ class AdminController extends Controller
                 ->where('b.statut_mandat', 'actif')
                 ->pluck('ap.id_utilisateur')
                 ->all();
-            $ids = [...$ids, ...$bureauIds];
+            $ids = [...$ids, ...$bureauIds, ...array_column(app(Succession::class)->enCharge([$clubId]), 'user_id')];
         } elseif (DbSchema::hasTable('adherer')) {
             $ids = [...$ids, ...DB::table('adherer')->where('id_club', $clubId)->pluck('id_utilisateur')->all()];
         }

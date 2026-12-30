@@ -15,36 +15,37 @@ const STATUS_META = {
   refusee: { label: 'Refusée', tone: 'badge-error', icon: XCircle },
 }
 
-export default function BureauChangePanel({ club, activeMandat, requests, abilities, onChanged }) {
+export default function BureauChangePanel({ club, activeMandat, requests, abilities, attendu, proposing, setProposing, onChanged }) {
   const { notify } = useToast()
-  const [proposing, setProposing] = useState(false)
   const [decisionModal, setDecisionModal] = useState(null)
 
   const pendingReq = requests?.find((r) => r.statut === 'en_attente') ?? null
   const showPanel = abilities.propose_bureau_change || abilities.review_bureau_change || (requests && requests.length > 0)
   if (!showPanel) return null
+  const refusee = attendu && !pendingReq && requests?.[0]?.statut === 'refusee' ? requests[0] : null
+  const titre = attendu ? t('Envoyer le nouveau bureau') : t('Proposer un changement de bureau')
 
   return (
     <>
       <section className="panel dash-section" aria-label={t('Renouvellement du bureau')}>
         <header className="panel-header panel-header-row">
           <div>
-            <h2>{t('Trombinoscope & changement de bureau')}</h2>
+            <h2>{attendu ? t('Nouveau bureau') : t('Changement de bureau')}</h2>
             <p>
               {abilities.review_bureau_change
-                ? t('Examinez les propositions de changement de bureau envoyées par le président du club.')
-                : t('Le président peut proposer un nouveau trombinoscope de bureau pour validation par la marraine / le parrain.')}
+                ? t('Examinez la liste envoyée par le responsable du club. Une fois acceptée, elle est installée telle quelle.')
+                : t('Le président envoie le trombinoscope du bureau. L’administration l’accepte ou le refuse.')}
             </p>
           </div>
-          {abilities.propose_bureau_change && !pendingReq && (
+          {abilities.propose_bureau_change && activeMandat && !pendingReq && (
             <button type="button" className="button button-primary button-sm" onClick={() => setProposing(true)}>
-              <RefreshCw size={15} aria-hidden="true" />{' '}{t('Proposer un changement de bureau')}
+              <RefreshCw size={15} aria-hidden="true" />{' '}{refusee ? t('Corriger et renvoyer') : titre}
             </button>
           )}
         </header>
 
         {(!requests || requests.length === 0) ? (
-          <p className="chart-empty">{t('Aucune demande de changement de bureau en cours.')}</p>
+          <p className="chart-empty">{activeMandat ? t('Aucune liste envoyée pour le moment.') : t('L’envoi sera possible dès que l’administration ouvrira le nouveau mandat.')}</p>
         ) : (
           <ul className="club-requests-list">
             {requests.map((req) => {
@@ -115,7 +116,9 @@ export default function BureauChangePanel({ club, activeMandat, requests, abilit
       {proposing && (
         <ProposeBureauDialog
           club={club}
-          currentMembers={activeMandat?.membres ?? []}
+          titre={titre}
+          attendu={attendu}
+          currentMembers={refusee ? refusee.trombinoscope.map((m) => ({ ...m, id: m.user_id })) : activeMandat?.membres ?? []}
           onClose={() => setProposing(false)}
           onDone={async (message) => {
             setProposing(false)
@@ -142,7 +145,7 @@ export default function BureauChangePanel({ club, activeMandat, requests, abilit
   )
 }
 
-function ProposeBureauDialog({ club, currentMembers, onClose, onDone }) {
+function ProposeBureauDialog({ club, titre, attendu, currentMembers, onClose, onDone }) {
   const [members, setMembers] = useState(() => currentMembers.map((m) => ({
     user_id: m.id,
     prenom: m.prenom,
@@ -189,8 +192,10 @@ function ProposeBureauDialog({ club, currentMembers, onClose, onDone }) {
 
   return (
     <Modal
-      title={t('Proposer un changement de bureau')}
-      description={t('Renvoyez le nouveau trombinoscope à votre marraine / parrain. Une fois accepté, le bureau public du club sera mis à jour automatiquement.')}
+      title={titre}
+      description={attendu
+        ? t('L’administration examinera la liste complète. Si elle l’accepte, le bureau est installé tel quel.')
+        : t('Envoyez le bureau complet à l’administration. Une fois accepté, il remplace le bureau actuel.')}
       onClose={onClose}
     >
       <form className="modal-form club-request-form" onSubmit={submit} noValidate>
@@ -203,14 +208,14 @@ function ProposeBureauDialog({ club, currentMembers, onClose, onDone }) {
         />
 
         <div className="field">
-          <label htmlFor="bureau-note">{t('Explication du changement')} <span className="optional">{t('(facultatif)')}</span></label>
+          <label htmlFor="bureau-note">{attendu ? t('Message pour l’administration') : t('Explication du changement')} <span className="optional">{t('(facultatif)')}</span></label>
           <textarea
             id="bureau-note"
             rows="3"
             maxLength={1000}
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={t('Précisez les raisons du changement de bureau…')}
+            placeholder={attendu ? undefined : t('Précisez les raisons du changement de bureau…')}
           />
         </div>
 

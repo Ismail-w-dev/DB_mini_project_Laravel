@@ -6,6 +6,8 @@ use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
 use App\Models\User;
 use App\Services\Activites\CircuitActivite;
+use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Succession;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use Carbon\CarbonImmutable;
@@ -18,12 +20,17 @@ use Illuminate\Support\Facades\DB;
  * Who sees what:
  * - responsable vie estudiantine, administration: every club and the ADE;
  * - marraine/parrain: the clubs they sponsor (club.id_utilisateur);
- * - student in a current bureau (any fonction): that club;
+ * - student in a current bureau (any fonction), or in charge until the new bureau is approved: that club;
  * - other students: their own clubs and activities.
  */
 class DashboardService
 {
     private const LIST_SIZE = 6;
+
+    public function __construct(
+        private Succession $succession,
+        private ClubAccess $access,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -49,10 +56,10 @@ class DashboardService
         }
 
         if ($user->role === User::ROLE_MARRAIN_PARRAIN) {
-            $clubs = DB::table('club')
-                ->where('id_utilisateur', $user->id_utilisateur)
-                ->orderBy('nom')
-                ->get(['id_club as id', 'nom'])
+            $clubs = $this->access->ouverts(DB::table('club as c'))
+                ->where('c.id_utilisateur', $user->id_utilisateur)
+                ->orderBy('c.nom')
+                ->get(['c.id_club as id', 'c.nom'])
                 ->map(fn ($club) => ['id' => (int) $club->id, 'nom' => $club->nom, 'fonction' => null])
                 ->all();
 
@@ -71,6 +78,13 @@ class DashboardService
             ->get(['c.id_club as id', 'c.nom', 'ap.fonction'])
             ->map(fn ($club) => ['id' => (int) $club->id, 'nom' => $club->nom, 'fonction' => $club->fonction])
             ->all();
+
+        $enCharge = $this->succession->clubsDe($user);
+        if ($enCharge !== []) {
+            foreach (DB::table('club')->whereIn('id_club', array_keys($enCharge))->orderBy('nom')->get(['id_club', 'nom']) as $club) {
+                $clubs[] = ['id' => (int) $club->id_club, 'nom' => $club->nom, 'fonction' => 'Président', 'statut' => $enCharge[(int) $club->id_club]];
+            }
+        }
 
         if ($clubs !== []) {
             return new DashboardScope(DashboardScope::BUREAU, array_values(array_unique(array_column($clubs, 'id'))), $clubs);
@@ -108,7 +122,7 @@ class DashboardService
             );
 
         if ($scope->isGlobal()) {
-            $kpiQuery->selectSub(DB::table('club')->selectRaw('count(*)'), 'clubs');
+            $kpiQuery->selectSub($this->access->ouverts(DB::table('club as c'))->selectRaw('count(*)'), 'clubs');
         }
 
         $kpiRow = $kpiQuery->first();

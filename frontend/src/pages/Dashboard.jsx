@@ -1,8 +1,9 @@
-import { Building2, ClipboardList, ListChecks, Mail, Plus, RotateCw, Search, Shield, Users, X } from 'lucide-react'
+import { Building2, ClipboardList, ListChecks, Mail, Plus, RefreshCw, RotateCw, Search, Shield, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
+import BureauAttendu from '../components/clubs/BureauAttendu.jsx'
 import { DataTable } from '../components/Charts.jsx'
 import YearArches, { YearArchesSkeleton } from '../components/YearArches.jsx'
 import { api } from '../lib/api.js'
@@ -100,6 +101,11 @@ export default function Dashboard() {
                 <Link to="/administration?tab=clubs" className="button button-outline button-sm">
                   <Building2 size={15} aria-hidden="true" />{' '}{t('Gouvernance clubs')}
                 </Link>
+                {user.admin_permissions?.includes('clubs') && (
+                  <Link to="/renouvellement" className="button button-outline button-sm">
+                    <RefreshCw size={15} aria-hidden="true" />{' '}{t('Renouvellement des bureaux')}
+                  </Link>
+                )}
                 <Link to="/administration?tab=messages" className="button button-primary button-sm">
                   <Mail size={15} aria-hidden="true" />{' '}{t('Diffuser e-mail + message')}
                 </Link>
@@ -110,6 +116,8 @@ export default function Dashboard() {
             </div>
           </div>
         )}
+
+        <BureauAttendu postes={user?.postes} />
 
         {data && (
           <View

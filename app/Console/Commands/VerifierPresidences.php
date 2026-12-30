@@ -75,7 +75,7 @@ class VerifierPresidences extends Command
         $nom = $president === null ? '—' : trim("{$president->prenom} {$president->nom}")." <{$president->email}>";
 
         return [$nom, match (true) {
-            ! MandatsEtudiant::estOuvert($bureau) => "Mandat non ouvert (statut « {$bureau->statut_mandat} », du {$bureau->date_debut_mandat} au ".($bureau->date_fin_mandat ?? '…').') : rouvrez-le en reprenant le bureau',
+            ! MandatsEtudiant::estOuvert($bureau) => "Mandat non ouvert (statut « {$bureau->statut_mandat} », du {$bureau->date_debut_mandat} au ".($bureau->date_fin_mandat ?? '…').') : le président garde ses droits comme président sortant. Ouvrez le nouveau mandat, ou reprenez ce bureau s’il a été clôturé par erreur',
             $membres->isEmpty() => 'Bureau vide : ajoutez ses membres',
             $president === null => 'Aucune fonction « Président » parmi : '.$membres->pluck('fonction')->implode(', '),
             $president->role !== 'etudiant' => "Le compte a le rôle « {$president->role} » au lieu de « etudiant »",

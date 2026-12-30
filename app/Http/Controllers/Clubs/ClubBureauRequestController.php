@@ -8,10 +8,12 @@ use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
 use App\Services\Clubs\ClubApprovalPdfService;
+use App\Services\Clubs\Succession;
 use App\Services\Clubs\TrombinoscopeValidator;
+use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
-use App\Support\TableKey;
+use App\Support\Fonctions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +30,7 @@ class ClubBureauRequestController extends ClubBaseController
         private TrombinoscopeValidator $trombinoscope,
         private ClubApprovalPdfService $pdfs,
         private CommunicationService $communications,
+        private Succession $succession,
     ) {
         parent::__construct($access, $audit);
     }
@@ -52,6 +55,12 @@ class ClubBureauRequestController extends ClubBaseController
                 'note' => ['nullable', 'string', 'max:1000'],
             ]);
 
+            if ($this->succession->mandatCourant((int) $row->id_club) === null) {
+                throw ValidationException::withMessages([
+                    'trombinoscope' => __('Le mandat :annee n’est pas encore ouvert. Vous recevrez un message dès que l’administration l’ouvrira.', ['annee' => AnneeUniversitaire::current()->label()]),
+                ]);
+            }
+
             $alreadyPending = ClubBureauRequest::query()
                 ->where('club_id', $row->id_club)
                 ->where('statut', ClubBureauRequest::STATUS_PENDING)
@@ -64,12 +73,13 @@ class ClubBureauRequestController extends ClubBaseController
             }
 
             $entries = $this->trombinoscope->validate(
-                entries: $data['trombinoscope'],
+                entries: $this->completerPhotos((int) $row->id_club, $data['trombinoscope']),
                 requiredPresidentId: null,
                 exceptClubId: (int) $row->id_club,
                 requirePhotos: true,
             );
 
+            $this->allegerRefus((int) $row->id_club);
             $created = ClubBureauRequest::create([
                 'club_id' => $row->id_club,
                 'requested_by' => $request->user()->id_utilisateur,
@@ -82,7 +92,7 @@ class ClubBureauRequestController extends ClubBaseController
             $this->notifyReviewer($request->user(), $row, $created);
 
             return response()->json([
-                'message' => __('Le nouveau trombinoscope a été transmis à la marraine / au parrain pour validation.'),
+                'message' => __('Le nouveau trombinoscope a été transmis à l’administration pour validation.'),
                 'id' => (int) $created->id,
             ], 201);
         });
@@ -111,35 +121,13 @@ class ClubBureauRequestController extends ClubBaseController
                 requirePhotos: true,
             );
 
-            $year = AnneeUniversitaire::current();
-            $activeBureau = $this->access->currentBureau(DB::table('bureau as b'))
-                ->where('b.id_club', $row->id_club)
-                ->first(['b.id_bureau']);
-
-            if ($activeBureau !== null) {
-                $bureauId = (int) $activeBureau->id_bureau;
-            } else {
-                $thisYear = DB::table('bureau')
-                    ->where('id_club', $row->id_club)
-                    ->whereBetween('date_debut_mandat', [$year->start(), $year->end()])
-                    ->orderByDesc('id_bureau')
-                    ->first(['id_bureau']);
-
-                if ($thisYear !== null) {
-                    $bureauId = (int) $thisYear->id_bureau;
-                    DB::table('bureau')->where('id_bureau', $bureauId)->update([
-                        'statut_mandat' => 'actif',
-                        'date_fin_mandat' => null,
-                    ]);
-                } else {
-                    $bureauId = TableKey::insert('bureau', 'id_bureau', [
-                        'id_club' => $row->id_club,
-                        'statut_mandat' => 'actif',
-                        'date_debut_mandat' => $year->start(),
-                        'date_fin_mandat' => null,
-                    ]);
-                }
+            $clubId = (int) $row->id_club;
+            $mandat = $this->succession->mandatCourant($clubId);
+            if ($mandat === null) {
+                throw ValidationException::withMessages(['mandat' => __('Ouvrez d’abord le mandat :annee de ce club.', ['annee' => AnneeUniversitaire::current()->label()])]);
             }
+            $bureauId = (int) $mandat->id_bureau;
+            $ancien = $this->succession->enCharge([$clubId])[$clubId] ?? null;
 
             // Ensure every approved bureau member is a member of the club.
             $today = today()->toDateString();
@@ -164,6 +152,7 @@ class ClubBureauRequestController extends ClubBaseController
             ));
 
             $this->trombinoscope->syncPhotosToProfiles($entries);
+            $consultant = $this->succession->terminer($clubId, $ancien, array_column($entries, 'user_id'));
 
             $locked->forceFill([
                 'statut' => ClubBureauRequest::STATUS_APPROVED,
@@ -179,7 +168,8 @@ class ClubBureauRequestController extends ClubBaseController
                 'members_count' => count($entries),
             ]);
 
-            $this->notifyRequester($request->user(), $row, $locked, approved: true);
+            $this->notifyRequester($request->user(), $row, $locked, approved: true, consultant: $consultant && $ancien['user_id'] === $locked->requested_by);
+            $this->notifyNewBureau($request->user(), $row, $locked, $entries);
 
             return response()->json([
                 'message' => __('Changement de bureau accepté. Le bureau et le trombinoscope publics du club ont été mis à jour automatiquement.'),
@@ -266,40 +256,89 @@ class ClubBureauRequestController extends ClubBaseController
 
     private function notifyReviewer(User $president, object $club, ClubBureauRequest $created): void
     {
-        $recipients = collect();
-        if ($club->id_utilisateur !== null) {
-            $sponsor = User::query()->whereKey($club->id_utilisateur)->first();
-            if ($sponsor !== null) {
-                $recipients->push($sponsor);
-            }
-        }
-        if ($recipients->isEmpty()) {
-            $recipients = User::query()
-                ->where('role', User::ROLE_ADMINISTRATION)
-                ->whereNotNull('email_verified_at')
-                ->get();
-        }
-        if ($recipients->isEmpty()) {
-            return;
-        }
+        $nom = trim($president->prenom.' '.$president->nom);
+        $administration = User::query()->where('role', User::ROLE_ADMINISTRATION)->whereNotNull('email_verified_at')->get()
+            ->filter(static fn (User $user): bool => AdminRoles::canManageClubs($user))
+            ->values();
 
         $this->communications->notifyUsers(
             sender: $president,
-            recipients: $recipients,
-            audienceType: 'user',
-            audienceTarget: $recipients->first()->id_utilisateur,
+            recipients: $administration,
+            audienceType: 'role',
+            audienceTarget: User::ROLE_ADMINISTRATION,
             audienceLabel: $club->nom,
             category: 'officiel',
-            subject: fn () => __('Demande de changement de bureau — :club', ['club' => $club->nom]),
-            body: fn () => __("Le président du club « :club » (:president) a soumis un nouveau trombinoscope de bureau pour validation.\n\nOuvrez la page du club pour examiner le trombinoscope et accepter ou refuser cette demande.", [
+            subject: fn () => __('Nouveau bureau à valider — :club', ['club' => $club->nom]),
+            body: fn () => __("Le responsable du club « :club » (:president) a envoyé le trombinoscope du nouveau bureau.\n\nOuvrez la page du club pour l’examiner, puis l’accepter ou le refuser. Une fois accepté, le bureau est installé automatiquement.", [
                 'club' => $club->nom,
-                'president' => trim($president->prenom.' '.$president->nom),
+                'president' => $nom,
             ]),
-            senderName: trim($president->prenom.' '.$president->nom),
+            senderName: $nom,
         );
     }
 
-    private function notifyRequester(User $reviewer, object $club, ClubBureauRequest $bureauRequest, bool $approved): void
+    private function notifyNewBureau(User $reviewer, object $club, ClubBureauRequest $bureauRequest, array $entries): void
+    {
+        $president = collect($entries)->first(static fn (array $entry): bool => Fonctions::estPresident($entry['fonction']))['user_id'] ?? null;
+        $ids = array_values(array_unique(array_filter([$president, $club->id_utilisateur])));
+
+        foreach (User::query()->whereIn('id_utilisateur', $ids)->get() as $user) {
+            $estPresident = $user->id_utilisateur === $president;
+            if ($estPresident && $user->id_utilisateur === $bureauRequest->requested_by) {
+                continue;
+            }
+            $this->communications->notifyUsers(
+                sender: $reviewer,
+                recipients: collect([$user]),
+                audienceType: 'user',
+                audienceTarget: $user->id_utilisateur,
+                audienceLabel: trim($user->prenom.' '.$user->nom),
+                category: 'officiel',
+                subject: fn () => $estPresident
+                    ? __('Vous êtes président du club :club', ['club' => $club->nom])
+                    : __('Nouveau bureau installé — :club', ['club' => $club->nom]),
+                body: fn () => $estPresident
+                    ? __("L’administration a validé le nouveau bureau du club « :club ». Vous en êtes le président.\n\nVous pouvez dès maintenant gérer les membres, proposer des activités et suivre leur validation.", ['club' => $club->nom])
+                    : __('L’administration a validé le nouveau bureau du club « :club », que vous parrainez. Il est visible sur la page du club.', ['club' => $club->nom]),
+            );
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $entries
+     * @return array<int, mixed>
+     */
+    private function completerPhotos(int $clubId, array $entries): array
+    {
+        $sansPhoto = array_filter($entries, static fn (mixed $entry): bool => is_array($entry) && empty($entry['photo']) && isset($entry['user_id']));
+        $refusee = $sansPhoto === [] ? null : ClubBureauRequest::query()
+            ->where('club_id', $clubId)
+            ->where('statut', ClubBureauRequest::STATUS_REJECTED)
+            ->latest('id')
+            ->first(['id', 'trombinoscope']);
+        $photos = collect($refusee?->trombinoscope ?? [])->filter(static fn (array $m): bool => ! empty($m['photo_base64']))->pluck('photo_base64', 'user_id');
+
+        foreach (array_keys($sansPhoto) as $index) {
+            $photo = $photos->get((string) $entries[$index]['user_id']);
+            if ($photo !== null) {
+                $entries[$index]['photo_base64'] = $photo;
+            }
+        }
+
+        return $entries;
+    }
+
+    private function allegerRefus(int $clubId): void
+    {
+        $refus = ClubBureauRequest::query()->leger()->where('club_id', $clubId)->where('statut', ClubBureauRequest::STATUS_REJECTED)->get();
+        foreach ($refus as $demande) {
+            ClubBureauRequest::query()->whereKey($demande->id)->toBase()->update([
+                'trombinoscope' => json_encode(array_map(static fn (array $m): array => ['user_id' => $m['user_id'], 'fonction' => $m['fonction'], 'photo_base64' => null], $demande->trombinoscope ?? [])),
+            ]);
+        }
+    }
+
+    private function notifyRequester(User $reviewer, object $club, ClubBureauRequest $bureauRequest, bool $approved, bool $consultant = false): void
     {
         $requester = $bureauRequest->requester;
         if ($requester === null) {
@@ -317,11 +356,11 @@ class ClubBureauRequestController extends ClubBaseController
                 ? __('Changement de bureau accepté — :club', ['club' => $club->nom])
                 : __('Changement de bureau refusé — :club', ['club' => $club->nom]),
             body: fn () => $approved
-                ? __("Votre proposition de nouveau trombinoscope pour le club « :club » a été acceptée par :reviewer.\n\nMotif : :motif\n\nLe bureau et le trombinoscope publics du club ont été mis à jour automatiquement.", [
+                ? ($consultant ? __("Le nouveau bureau du club « :club » est installé. Vous n’êtes plus président sortant.\n\nVous restez rattaché au club comme consultant pour l’année universitaire en cours, afin d’aider la nouvelle équipe. Ce rôle prend fin automatiquement après un an (en fin d’année universitaire), et l’administration peut aussi vous le retirer plus tôt sur demande.", ['club' => $club->nom]) : __("Votre proposition de nouveau trombinoscope pour le club « :club » a été acceptée par :reviewer.\n\nMotif : :motif\n\nLe bureau et le trombinoscope publics du club ont été mis à jour automatiquement.", [
                     'club' => $club->nom,
                     'reviewer' => trim($reviewer->prenom.' '.$reviewer->nom),
                     'motif' => $bureauRequest->decision_motif,
-                ])
+                ]))
                 : __("Votre proposition de changement de bureau pour le club « :club » a été refusée par :reviewer.\n\nMotif : :motif", [
                     'club' => $club->nom,
                     'reviewer' => trim($reviewer->prenom.' '.$reviewer->nom),

@@ -165,7 +165,7 @@ class ClubTest extends TestCase
         $this->postJson("/api/clubs/{$id}/mandats/{$bureau}/cloture")->assertOk();
         DB::table('etudiant')->update(['niveau' => 'BDCC3']);
 
-        $this->postJson("/api/clubs/{$id}/mandats")->assertCreated();
+        $this->postJson("/api/clubs/{$id}/mandats", ['reprendre' => true])->assertCreated();
         $this->assertDatabaseCount('appartenir', 0);
     }
 

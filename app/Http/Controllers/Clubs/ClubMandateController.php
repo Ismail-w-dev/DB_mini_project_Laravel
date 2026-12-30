@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Clubs;
 
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Administration\AuditService;
 use App\Services\Clubs\BureauRules;
+use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\Renouvellement;
+use App\Services\Clubs\Succession;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
-use App\Support\TableKey;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,88 +19,59 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * One bureau per club and academic year. Past mandates are history: they are never edited.
+ * One open bureau per club at a time. Past mandates are history: they are never edited.
  */
 class ClubMandateController extends ClubBaseController
 {
     /** Functions held by one person each, in display order. Other functions are free text. */
     public const OFFICES = Fonctions::POSTES;
 
-    /** Opens this year's mandate (or reopens it) and closes any other active one. */
+    public function __construct(
+        ClubAccess $access,
+        AuditService $audit,
+        private Renouvellement $renouvellement,
+        private Succession $succession,
+    ) {
+        parent::__construct($access, $audit);
+    }
+
+    /** Opens this year's mandate and asks the person in charge for the new bureau, or gives the closed bureau its rights back. */
     public function store(Request $request, int $club): JsonResponse
     {
-        return $this->change($request, $club, 'manage_bureau', function (object $row) use ($request) {
-            $reprendre = $request->validate(['reprendre' => ['nullable', 'boolean']])['reprendre'] ?? false;
-            $retires = [];
+        $data = $request->validate([
+            'reprendre' => ['nullable', 'boolean'],
+            'echeance' => ['nullable', 'date_format:Y-m-d', 'after:today', 'before:+3 months'],
+        ]);
+        $reprendre = (bool) ($data['reprendre'] ?? false);
+
+        return $this->change($request, $club, 'manage_bureau', function (object $row) use ($request, $reprendre, $data) {
             $year = AnneeUniversitaire::current();
-            $bureaux = DB::table('bureau')->where('id_club', $row->id_club)->get();
-            $yearOf = fn (object $b) => AnneeUniversitaire::current(CarbonImmutable::parse($b->date_debut_mandat));
-            $thisYear = $bureaux->first(fn (object $b) => $yearOf($b)->debut === $year->debut);
+            $retires = $this->renouvellement->ouvrir((int) $row->id_club, $reprendre);
+            $this->record($request, 'club.mandate_opened', $row, ['annee' => $year->label(), 'reprise' => $reprendre, 'retires' => $retires]);
 
-            if ($thisYear?->statut_mandat === 'actif') {
-                throw ValidationException::withMessages(['mandat' => __('Le mandat :annee est déjà ouvert.', ['annee' => $year->label()])]);
-            }
-
-            foreach ($bureaux->where('statut_mandat', 'actif') as $old) {
-                DB::table('bureau')->where('id_bureau', $old->id_bureau)->update([
-                    'statut_mandat' => 'termine',
-                    'date_fin_mandat' => $old->date_fin_mandat ?? $yearOf($old)->end(),
-                ]);
-            }
-
-            if ($thisYear !== null) {
-                DB::table('bureau')->where('id_bureau', $thisYear->id_bureau)->update(['statut_mandat' => 'actif', 'date_fin_mandat' => null]);
-                $rules = app(BureauRules::class);
-                if ($reprendre) {
-                    $retires = $rules->removeIneligible(bureauId: (int) $thisYear->id_bureau);
-                    $this->reprendreAdhesions((int) $row->id_club, (int) $thisYear->id_bureau);
-                } else {
-                    DB::table('appartenir')
-                        ->where('id_bureau', $thisYear->id_bureau)
-                        ->whereNotIn('id_utilisateur', DB::table('adherer')->where('id_club', $row->id_club)->select('id_utilisateur'))
-                        ->delete();
-                    $retires = $rules->removeIneligible(bureauId: (int) $thisYear->id_bureau);
-                }
-            } else {
-                TableKey::insert('bureau', 'id_bureau', [
-                    'date_debut_mandat' => $year->start(),
-                    'date_fin_mandat' => null,
-                    'statut_mandat' => 'actif',
-                    'id_club' => $row->id_club,
-                ]);
-            }
-            $this->record($request, 'club.mandate_opened', $row, ['annee' => $year->label(), 'reprise' => (bool) $reprendre, 'retires' => $retires]);
             $message = __('Mandat :annee ouvert.', ['annee' => $year->label()]);
             if ($retires !== []) {
                 $message .= ' '.__('Retirés du bureau car non éligibles : :noms.', ['noms' => implode(', ', array_column($retires, 'nom'))]);
+            }
+            if (! $reprendre) {
+                $envoi = $this->renouvellement->prevenir($request->user(), collect([$row]), $data['echeance'] ?? null);
+                $appels = $this->renouvellement->appeler($request->user(), $this->renouvellement->aAppeler($envoi['orphelins']));
+                if ($envoi['prevenus'] !== []) {
+                    $message .= ' '.__('Le responsable du club a reçu la demande de trombinoscope.');
+                } elseif ($appels !== []) {
+                    $message .= ' '.__('Le club n’a plus de responsable : un appel a été envoyé aux étudiants.');
+                }
             }
 
             return response()->json(['message' => $message, 'retires' => $retires], 201);
         });
     }
 
-    private function reprendreAdhesions(int $clubId, int $bureauId): void
-    {
-        $today = today()->toDateString();
-        $lignes = DB::table('appartenir as ap')
-            ->where('ap.id_bureau', $bureauId)
-            ->whereNotExists(fn ($q) => $q->from('adherer as ad')
-                ->whereColumn('ad.id_utilisateur', 'ap.id_utilisateur')
-                ->where('ad.id_club', $clubId))
-            ->pluck('ap.id_utilisateur')
-            ->map(static fn (string $id): array => ['id_club' => $clubId, 'id_utilisateur' => $id, 'date_adhesion' => $today])
-            ->all();
-
-        if ($lignes !== []) {
-            DB::table('adherer')->insert($lignes);
-        }
-    }
-
     public function close(Request $request, int $club, int $bureau): JsonResponse
     {
         return $this->change($request, $club, 'manage_bureau', function (object $row) use ($request, $bureau) {
             $this->activeBureau($row, $bureau);
-            DB::table('bureau')->where('id_bureau', $bureau)->update(['statut_mandat' => 'termine', 'date_fin_mandat' => today()->toDateString()]);
+            $this->renouvellement->cloturer((int) $row->id_club);
             $this->record($request, 'club.mandate_closed', $row, ['bureau' => $bureau]);
 
             return response()->json(['message' => __('Mandat clôturé.')]);
@@ -167,7 +141,13 @@ class ClubMandateController extends ClubBaseController
                 }
             }
 
+            $clubId = (int) $row->id_club;
+            $ancien = $this->succession->enCharge([$clubId])[$clubId] ?? null;
+            $vide = DB::table('appartenir')->where('id_bureau', $bureau)->doesntExist();
             DB::table('appartenir')->updateOrInsert(['id_bureau' => $bureau, 'id_utilisateur' => $member], ['fonction' => $fonction]);
+            if ($vide) {
+                $this->succession->terminer($clubId, $ancien, [$member]);
+            }
             $this->record($request, 'club.bureau_member_set', $row, ['bureau' => $bureau, 'member' => $member, 'fonction' => $fonction]);
 
             return response()->json(['message' => __('Bureau mis à jour.')]);
