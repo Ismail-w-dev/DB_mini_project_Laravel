@@ -11,6 +11,7 @@ import { usePageTitle } from '../lib/usePageTitle.js'
 
 const STATUTS = {
   en_attente: 'En attente', validee: 'Validée', refusee: 'Refusée', realisee: 'Réalisée', archivee: 'Archivée', annulee: 'Annulée',
+  transmise: 'Transmise',
 }
 
 const lieuDe = (activite) => [activite.lieu, ...activite.salles].filter(Boolean).join(', ')

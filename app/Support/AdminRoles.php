@@ -128,6 +128,14 @@ final class AdminRoles
         return $user->isAdministration() && self::can($user, 'clubs');
     }
 
+    /**
+     * The Responsable Vie Estudiantine, a post held by the deputy director for Student Life.
+     */
+    public static function isVieEstudiantine(User $user): bool
+    {
+        return $user->role === User::ROLE_RESPONSABLE || self::effectiveRole($user) === self::ADJOINT_VIE_ETUDIANTE;
+    }
+
     public static function canManageAde(User $user): bool
     {
         return self::canManageClubs($user) || $user->role === User::ROLE_RESPONSABLE;

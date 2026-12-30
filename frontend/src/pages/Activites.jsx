@@ -1,4 +1,4 @@
-import { Archive, Ban, CalendarCheck, CheckCheck, CheckCircle2, ClipboardCheck, FileText, Pencil, Plus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
+import { Archive, Ban, CalendarCheck, CheckCheck, CheckCircle2, ClipboardCheck, Download, FileText, Pencil, Plus, RotateCcw, UserMinus, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
@@ -7,7 +7,7 @@ import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
-import { formatDate, formatDateTime, formatMoney, formatTimeRange, localToday } from '../lib/format.js'
+import { formatDate, formatDateTime, formatFileSize, formatMoney, formatTimeRange, localToday } from '../lib/format.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 import '../activites.css'
@@ -50,6 +50,8 @@ const TITRES = {
   decider: 'Examiner la proposition',
 }
 
+const PDF_MAX = 3 * 1024 * 1024
+
 const CHEMINS = { decider: 'decision', resoumettre: 'resoumission' }
 const PROPOSITIONS = ['creer', 'modifier', 'resoumettre']
 
@@ -59,6 +61,14 @@ const estPlein = (organisateur) => (
   && !organisateur.blocage
   && (organisateur.en_attente ?? 0) >= (organisateur.limite_en_attente ?? 3)
 )
+
+function Demande({ demande }) {
+  return (
+    <a href={demande.url} download className="button button-outline button-sm">
+      <Download size={16} aria-hidden="true" /> {t('Demande (PDF)')} · {formatFileSize(demande.taille)}
+    </a>
+  )
+}
 
 function Proposition({ clubs, ade, activite, mode, pending, submit }) {
   const disponible = (organisateur) => (mode === 'creer' ? !estPlein(organisateur) : true)
@@ -110,8 +120,16 @@ function Proposition({ clubs, ade, activite, mode, pending, submit }) {
         maxLength={50}
       />
       <TextField name="budget" label={t('Budget (DH)')} type="number" min="0" step="0.01" defaultValue={activite?.budget} required />
+      <TextField
+        name="demande_pdf"
+        label={t('Demande complète (PDF, 3 Mo maximum)')}
+        type="file"
+        accept=".pdf,application/pdf"
+        required={mode !== 'modifier' && !activite?.demande}
+        hint={activite?.demande ? t('Laissez vide pour garder le fichier actuel : {nom}', { nom: activite.demande.nom }) : undefined}
+      />
       <button type="submit" className="button button-primary" disabled={pending}>
-        {mode === 'modifier' ? t('Enregistrer les modifications') : t('Soumettre au responsable')}
+        {mode === 'modifier' ? t('Enregistrer les modifications') : t('Soumettre la demande')}
       </button>
     </form>
   )
@@ -120,7 +138,7 @@ function Proposition({ clubs, ade, activite, mode, pending, submit }) {
 export default function Activites() {
   usePageTitle(t('Activités'))
   const { user } = useAuth()
-  const responsable = user.role === 'responsable_vie_estudiantine'
+  const responsable = user.role === 'responsable_vie_estudiantine' || user.admin_role === 'adjoint_vie_etudiante'
   const { notify } = useToast()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
@@ -158,12 +176,21 @@ export default function Activites() {
   async function submit(event) {
     event.preventDefault()
     if (pending) return
-    const values = Object.fromEntries(new FormData(event.currentTarget))
+    const form = new FormData(event.currentTarget)
+    let values = Object.fromEntries(form)
     if (PROPOSITIONS.includes(modal.mode)) {
-      if (values.lieu?.trim() === '') values.lieu = null
       const [type, organisateur] = values.organisateur.split(':')
-      delete values.organisateur
-      values[type === 'ade' ? 'id_ade' : 'id_club'] = Number(organisateur)
+      form.delete('organisateur')
+      form.set(type === 'ade' ? 'id_ade' : 'id_club', organisateur)
+      const pdf = values.demande_pdf
+      if (!pdf?.size) form.delete('demande_pdf')
+      else if (pdf.size > PDF_MAX || !pdf.name.toLowerCase().endsWith('.pdf')) {
+        setFormError(t('La demande doit être un fichier PDF valide de 3 Mo maximum.'))
+        return
+      }
+      // PHP only reads uploaded files on POST, so an edit is a POST that Laravel handles as PUT.
+      if (modal.mode === 'modifier') form.set('_method', 'PUT')
+      values = form
     }
     const id = modal.activite?.id_activite
     setPending(true)
@@ -173,14 +200,15 @@ export default function Activites() {
       if (CHEMINS[modal.mode]) {
         result = await api.post(`/activites/${id}/${CHEMINS[modal.mode]}`, values)
       } else if (modal.mode === 'modifier') {
-        result = await api.put(`/activites/${id}`, values)
+        result = await api.post(`/activites/${id}`, values)
       } else {
         result = await api.post('/activites', values)
       }
       notify(result.message)
       setModal(null)
       if (modal.mode !== 'decider') setFiltre('en_attente')
-      if (result.activite) {
+      // A decision can change what the user may still see and download.
+      if (result.activite && modal.mode !== 'decider') {
         const updated = result.activite
         setData((prev) => {
           if (!prev) return prev
@@ -300,6 +328,10 @@ export default function Activites() {
                     {a.cout_reel != null && ` · ${t('Coût réel')} · ${formatMoney(a.cout_reel)}`}
                   </p>
                 )}
+                {a.etape_label && ['en_attente', 'refusee'].includes(a.statut) && (
+                  <p><strong>{t(a.statut === 'refusee' ? 'Refusée par' : 'En attente de la décision de')}</strong> — {a.etape_label}</p>
+                )}
+                {a.demande && <Demande demande={a.demande} />}
                 {a.inscrits > 0 && a.actions?.includes('participants') && (
                   <p>{a.statut === 'validee' ? tn(a.inscrits, '{count} inscrit', '{count} inscrits') : tn(a.inscrits, '{count} participant', '{count} participants')}</p>
                 )}
@@ -375,11 +407,16 @@ export default function Activites() {
             {modal.mode === 'decider' ? (
               <form className="act-form" onSubmit={submit}>
                 <strong>{modal.activite.nom} · {modal.activite.club}</strong>
+                {modal.activite.budget != null && <p>{t('Budget demandé')} · {formatMoney(modal.activite.budget)}</p>}
+                {modal.activite.demande && <Demande demande={modal.activite.demande} />}
                 <label>
                   {t('Décision')}
                   <select name="statut" required defaultValue="">
                     <option value="" disabled>{t('Choisir une décision')}</option>
                     <option value="validee">{t('Valider')}</option>
+                    {modal.activite.demande && modal.activite.etape === 'responsable' && (
+                      <option value="transmise">{t('Transmettre au secrétariat général (budget ou logistique)')}</option>
+                    )}
                     <option value="refusee">{t('Refuser')}</option>
                   </select>
                 </label>

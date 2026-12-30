@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\StatutActivite;
 use App\Enums\StatutReservation;
 use App\Models\User;
+use App\Services\Activites\CircuitActivite;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
 use Carbon\CarbonImmutable;
@@ -405,7 +406,7 @@ class DashboardService
     }
 
     /**
-     * Latest decisions of the Responsable Vie Estudiantine (the "historique des décisions").
+     * Latest decisions of every step of the approval circuit (the "historique des décisions").
      */
     private function decisions(DashboardScope $scope)
     {
@@ -418,7 +419,7 @@ class DashboardService
                 'id' => (int) $row->id,
                 'activite' => $row->activite,
                 'statut' => $row->statut_validation,
-                'label' => StatutActivite::labelFor($row->statut_validation),
+                'label' => $row->statut_validation === CircuitActivite::TRANSMISE ? __('Transmise') : StatutActivite::labelFor($row->statut_validation),
                 'date' => CarbonImmutable::parse($row->date)->toIso8601String(),
                 'commentaire' => $row->commentaire,
                 'par' => trim($row->prenom.' '.$row->nom),

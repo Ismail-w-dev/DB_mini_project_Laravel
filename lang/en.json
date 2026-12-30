@@ -445,5 +445,20 @@
     "Joignez le compte rendu au format PDF (3 Mo maximum).": "Attach the activity report in PDF format (3 MB maximum).",
     "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "Each attachment must not exceed 3 MB.",
     "Image invalide. Formats acceptés : JPG, PNG, WebP ou GIF (3 Mo maximum).": "Invalid image. Accepted formats: JPG, PNG, WebP or GIF (3 MB maximum).",
-    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "Unsupported or invalid file format (images, PDF, Office, CSV or TXT, 3 MB max)."
+    "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "Unsupported or invalid file format (images, PDF, Office, CSV or TXT, 3 MB max).",
+    "Marraine / parrain": "Sponsor",
+    "ADE": "ADE",
+    "Vie estudiantine": "Student Life",
+    "Secrétariat général": "General Secretary",
+    "Transmise": "Forwarded",
+    "Le circuit de validation des activités n’est pas encore activé.": "The activity approval process is not enabled yet.",
+    "Joignez la demande complète au format PDF (3 Mo maximum).": "Attach the full request as a PDF (3 MB maximum).",
+    "Ce club n’a pas de marraine ou de parrain. Demandez à l’administration d’en désigner un.": "This club has no sponsor. Ask the administration to assign one.",
+    "Cette demande est déjà en cours de validation : elle ne peut plus être modifiée.": "This request is already being reviewed and can no longer be edited.",
+    "Cette demande attend la décision de : :etape.": "This request is waiting for a decision from: :etape.",
+    "Demande transmise à : :etape.": "Request forwarded to: :etape.",
+    "Vous n’avez pas accès à cette demande.": "You do not have access to this request.",
+    "Activité à examiner — :nom": "Activity to review — :nom",
+    "La demande d’activité « :nom » (:organisateur) attend votre décision. Ouvrez la page Activités pour lire le PDF et répondre.": "The activity request “:nom” (:organisateur) is waiting for your decision. Open the Activities page to read the PDF and respond.",
+    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "Only Student Life can forward a request to the General Secretary."
 }

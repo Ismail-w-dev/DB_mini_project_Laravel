@@ -50,6 +50,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::middleware('verified')->prefix('activites')->group(function () {
         Route::get('/', [ActiviteController::class, 'index'])->middleware('throttle:120,1,activites-read');
         Route::get('/{id}/participants', [ParticipationController::class, 'index'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
+        Route::get('/{id}/demande', [ActiviteController::class, 'demande'])->whereNumber('id')->middleware('throttle:60,1,activites-read');
         Route::get('/{id}/compte-rendu', [CompteRenduController::class, 'show'])->whereNumber('id')->middleware('throttle:120,1,activites-read');
         Route::get('/{id}/compte-rendu/fichiers/{kind}', [CompteRenduController::class, 'download'])
             ->whereNumber('id')
@@ -59,10 +60,10 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
             ->whereNumber('id')
             ->middleware(['throttle:30,1,activites-write', 'throttle:compte-rendu-upload', 'throttle:pdf-upload']);
         Route::middleware('throttle:30,1,activites-write')->group(function () {
-            Route::post('/', [ActiviteController::class, 'store']);
-            Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id');
+            Route::post('/', [ActiviteController::class, 'store'])->middleware('throttle:pdf-upload');
+            Route::put('/{id}', [ActiviteController::class, 'update'])->whereNumber('id')->middleware('throttle:pdf-upload');
             Route::post('/{id}/decision', [ActiviteController::class, 'decider'])->whereNumber('id');
-            Route::post('/{id}/resoumission', [ActiviteController::class, 'resoumettre'])->whereNumber('id');
+            Route::post('/{id}/resoumission', [ActiviteController::class, 'resoumettre'])->whereNumber('id')->middleware('throttle:pdf-upload');
             Route::post('/{id}/realisation', [ActiviteCycleController::class, 'realiser'])->whereNumber('id');
             Route::post('/{id}/archivage', [ActiviteCycleController::class, 'archiver'])->whereNumber('id');
             Route::post('/{id}/annulation', [ActiviteCycleController::class, 'annuler'])->whereNumber('id');
