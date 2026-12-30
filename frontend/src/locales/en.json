@@ -1152,5 +1152,9 @@
     "Transmise": "Forwarded",
     "Refusée par": "Refused by",
     "En attente de la décision de": "Waiting for a decision from",
-    "Transmettre au secrétariat général (budget ou logistique)": "Forward to the General Secretary (budget or logistics)"
+    "Transmettre au secrétariat général (budget ou logistique)": "Forward to the General Secretary (budget or logistics)",
+    "Cherchez un étudiant par nom, prénom, e-mail ou numéro Apogée.": "Search for a student by first name, last name, email or Apogée number.",
+    "Nom, prénom, e-mail ou Apogée…": "Last name, first name, email or Apogée…",
+    "Étudiant introuvable.": "Student not found.",
+    "Sélectionnez un étudiant dans la liste.": "Select a student from the list."
 }

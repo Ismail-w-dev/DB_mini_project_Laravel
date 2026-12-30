@@ -1350,5 +1350,9 @@
     "Transmise": "تمت الإحالة",
     "Refusée par": "مرفوضة من طرف",
     "En attente de la décision de": "في انتظار قرار",
-    "Transmettre au secrétariat général (budget ou logistique)": "إحالة إلى الكتابة العامة (ميزانية أو لوجستيك)"
+    "Transmettre au secrétariat général (budget ou logistique)": "إحالة إلى الكتابة العامة (ميزانية أو لوجستيك)",
+    "Cherchez un étudiant par nom, prénom, e-mail ou numéro Apogée.": "ابحث عن طالب بالاسم أو النسب أو البريد الإلكتروني أو رقم أبوجي.",
+    "Nom, prénom, e-mail ou Apogée…": "النسب، الاسم، البريد الإلكتروني أو رقم أبوجي…",
+    "Étudiant introuvable.": "الطالب غير موجود.",
+    "Sélectionnez un étudiant dans la liste.": "اختر طالباً من القائمة."
 }

@@ -77,7 +77,7 @@ class CompteRenduController extends Controller
 
     public function show(Request $request, int $id): JsonResponse
     {
-        abort_unless(DbSchema::hasTable('activity_reports'), 503, __('Les comptes rendus ne sont pas encore activés.'));
+        abort_unless(DbSchema::hasTable('activity_reports') && DbSchema::hasColumn('activity_reports', 'pdf_name'), 503, __('Les comptes rendus ne sont pas encore activés.'));
 
         $user = $request->user();
         $activite = $this->access->trouver($id);
@@ -118,7 +118,7 @@ class CompteRenduController extends Controller
 
     public function store(Request $request, int $id, CommunicationService $messages): JsonResponse
     {
-        abort_unless(DbSchema::hasTable('activity_reports'), 503, __('Les comptes rendus ne sont pas encore activés.'));
+        abort_unless(DbSchema::hasTable('activity_reports') && DbSchema::hasColumn('activity_reports', 'pdf_name'), 503, __('Les comptes rendus ne sont pas encore activés.'));
 
         $user = $request->user();
 
@@ -253,7 +253,7 @@ class CompteRenduController extends Controller
     public function download(Request $request, int $id, string $kind): Response
     {
         abort_unless(in_array($kind, ['pdf', 'excel'], true), 404);
-        abort_unless(DbSchema::hasTable('activity_reports'), 404);
+        abort_unless(DbSchema::hasTable('activity_reports') && DbSchema::hasColumn('activity_reports', 'pdf_name'), 404);
 
         $activite = $this->access->trouver($id);
         $clubs = $this->access->clubsDe($id);
@@ -291,7 +291,7 @@ class CompteRenduController extends Controller
 
     public function adminIndex(): JsonResponse
     {
-        if (! DbSchema::hasTable('activity_reports')) {
+        if (! DbSchema::hasTable('activity_reports') || ! DbSchema::hasColumn('activity_reports', 'pdf_name')) {
             return response()->json(['data' => []]);
         }
 
