@@ -191,7 +191,6 @@
     "Laissez vide pour une activité sur campus (la salle se demande dans la page Salles).": "اتركه فارغًا إذا كان النشاط داخل الحرم (تُطلب القاعة من صفحة القاعات).",
     "Budget (DH)": "الميزانية (درهم)",
     "Enregistrer les modifications": "حفظ التعديلات",
-    "Soumettre au responsable": "إرسال إلى المسؤول(ة)",
     "Proposer une activité": "اقتراح نشاط",
     "Réessayer": "إعادة المحاولة",
     "Filtrer par statut": "التصفية حسب الحالة",
@@ -512,7 +511,6 @@
     "Filtrer par activité, club, salle…": "تصفية حسب النشاط أو النادي أو القاعة…",
     "Filtrer les listes": "تصفية اللوائح",
     "Effacer le filtre": "مسح التصفية",
-    "À décider": "في انتظار قرارك",
     "En attente de décision": "في انتظار القرار",
     "Aucune demande ne correspond à ce filtre.": "لا يوجد طلب مطابق لهذه التصفية.",
     "Aucune activité en attente de décision.": "لا يوجد نشاط في انتظار القرار.",
@@ -1344,5 +1342,13 @@
     "Images, PDF, Office, CSV ou TXT — max 3 fichiers, 3 Mo chacun.": "صور، PDF، Office، CSV أو TXT — بحد أقصى 3 ملفات، 3 ميغابايت لكل ملف.",
     "Joindre des images ou fichiers (max 3, 3 Mo chacun)": "إرفاق صور أو ملفات (الحد الأقصى 3، 3 ميغابايت لكل ملف)",
     "Format de fichier non autorisé ou invalide (images, PDF, Office, CSV ou TXT, 3 Mo max).": "صيغة ملف غير مسموحة أو غير صالحة (صور، PDF، Office، CSV أو TXT، بحد أقصى 3 ميغابايت).",
-    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت."
+    "Chaque pièce jointe ne doit pas dépasser 3 Mo.": "يجب ألا يتجاوز كل مرفق 3 ميغابايت.",
+    "Demande (PDF)": "الطلب (PDF)",
+    "Demande complète (PDF, 3 Mo maximum)": "الطلب الكامل (PDF، بحد أقصى 3 ميغابايت)",
+    "Laissez vide pour garder le fichier actuel : {nom}": "اتركه فارغًا للاحتفاظ بالملف الحالي: {nom}",
+    "Soumettre la demande": "إرسال الطلب",
+    "Transmise": "تمت الإحالة",
+    "Refusée par": "مرفوضة من طرف",
+    "En attente de la décision de": "في انتظار قرار",
+    "Transmettre au secrétariat général (budget ou logistique)": "إحالة إلى الكتابة العامة (ميزانية أو لوجستيك)"
 }

@@ -53,7 +53,7 @@ class ActiviteAccess
     }
 
     /**
-     * @return array{id: int, annee: string, president: bool}|null
+     * @return array{id: int, annee: string, president: bool, valideur: bool}|null
      */
     public function adeCourante(User $user): ?array
     {
@@ -70,7 +70,12 @@ class ActiviteAccess
 
         return $ade === null
             ? null
-            : ['id' => (int) $ade->id_ade, 'annee' => $annee, 'president' => Fonctions::estPresident($ade->poste)];
+            : [
+                'id' => (int) $ade->id_ade,
+                'annee' => $annee,
+                'president' => Fonctions::estPresident($ade->poste),
+                'valideur' => CircuitActivite::valideurAde($ade->poste),
+            ];
     }
 
     public function blocageCompte(User $user, SanctionCapability $action): ?string

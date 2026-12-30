@@ -12,6 +12,7 @@ FROM dunglas/frankenphp:1-php8.4-bookworm AS base
 RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && install-php-extensions intl zip pdo_pgsql \
     && printf '%s\n' \
+        'upload_max_filesize=3M' \
         'opcache.enable=1' \
         'opcache.validate_timestamps=0' \
         'opcache.memory_consumption=128' \

@@ -6,6 +6,8 @@ use App\Models\ClubSanction;
 use App\Models\User;
 use App\Models\UserSanction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
@@ -36,7 +38,9 @@ class ActiviteTest extends TestCase
             'id_club' => 1, 'nom' => 'Atelier Git', 'description' => 'Initiation',
             'date_activite' => today()->addWeek()->toDateString(), 'lieu' => 'Amphi A',
             'heure_debut' => '09:00', 'heure_fin' => '11:00', 'budget' => 200,
+            'demande_pdf' => UploadedFile::fake()->createWithContent('demande.pdf', '%PDF-1.4 demande'),
         ];
+        $parrain = User::factory()->create(['role' => User::ROLE_MARRAIN_PARRAIN])->getKey();
 
         // Les tables métier de Supabase sont absentes des migrations.
         DB::statement('CREATE TABLE club (id_club INTEGER PRIMARY KEY, nom TEXT, id_utilisateur TEXT)');
@@ -56,7 +60,7 @@ class ActiviteTest extends TestCase
             statut_reservation TEXT, date_reservation DATE, heure_debut TIME, heure_fin TIME)');
         DB::statement('CREATE TABLE porter_sur (id_reservation INTEGER, num_espace TEXT)');
 
-        DB::table('club')->insert([['id_club' => 1, 'nom' => 'Info'], ['id_club' => 2, 'nom' => 'Arts']]);
+        DB::table('club')->insert([['id_club' => 1, 'nom' => 'Info', 'id_utilisateur' => $parrain], ['id_club' => 2, 'nom' => 'Arts', 'id_utilisateur' => $parrain]]);
         DB::table('bureau')->insert([
             'id_bureau' => 1, 'id_club' => 1, 'statut_mandat' => 'actif',
             'date_debut_mandat' => today()->subMonth()->toDateString(),
@@ -66,8 +70,16 @@ class ActiviteTest extends TestCase
         ]);
     }
 
+    /** The sponsor and the ADE have approved: CircuitActiviteTest covers their decisions. */
+    private function amenerAuResponsable(int $id): void
+    {
+        DB::table('activity_requests')->where('id_activite', $id)->update(['etape' => 'responsable']);
+    }
+
     private function proposer(array $overrides = []): int
     {
+        Cache::flush(); // PDF uploads are limited to 3 per minute.
+
         return $this->actingAs($this->president)->postJson('/api/activites', $overrides + $this->proposition)
             ->assertCreated()->json('id');
     }
@@ -82,13 +94,14 @@ class ActiviteTest extends TestCase
         $this->assertDatabaseHas('activite', ['nom' => $modif['nom'], 'statut' => 'en_attente']);
         $url = "/api/activites/$id/decision";
         $this->postJson($url, ['statut' => 'validee'])->assertForbidden();
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson($url, ['statut' => 'validee'])->assertOk();
         $this->assertDatabaseHas('activite', ['id_activite' => $id, 'statut' => 'validee']);
         $this->assertDatabaseHas('decider', ['id_activite' => $id, 'id_utilisateur' => $this->responsable->getKey(), 'statut_validation' => 'validee']);
         $this->postJson($url, ['statut' => 'refusee', 'commentaire' => 'Tardif'])->assertConflict();
         $this->assertDatabaseCount('decider', 1);
         $this->assertDatabaseHas('admin_message_recipients', ['recipient_id' => $this->president->getKey()]);
-        $this->assertDatabaseCount('admin_messages', 1);
+        $this->assertDatabaseCount('admin_messages', 2);
         $this->actingAs($this->president)->putJson("/api/activites/$id", $modif)->assertConflict();
     }
 
@@ -96,6 +109,7 @@ class ActiviteTest extends TestCase
     {
         $id = $this->proposer();
         $url = "/api/activites/$id/decision";
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson($url, ['statut' => 'refusee'])->assertJsonValidationErrors('commentaire');
         $this->postJson($url, ['statut' => 'refusee', 'commentaire' => 'Budget élevé'])->assertOk();
         $this->actingAs($this->president)->getJson('/api/activites')
@@ -127,6 +141,7 @@ class ActiviteTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMINISTRATION]);
         $url = "/api/activites/$id/decision";
         $this->actingAs($admin)->postJson($url, ['statut' => 'validee'])->assertForbidden();
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson($url, ['statut' => 'validee', 'commentaire' => 'Accord'])->assertOk();
         $this->actingAs($membre)->getJson('/api/activites')->assertJsonCount(1, 'activites')
             ->assertJsonMissingPath('activites.0.budget')->assertJsonMissingPath('activites.0.commentaire');
@@ -301,6 +316,7 @@ class ActiviteTest extends TestCase
             ->assertJsonPath('clubs.0.limite_en_attente', 3);
 
         // 4e proposition bloquée
+        Cache::flush();
         $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier 4'] + $this->proposition)
             ->assertUnprocessable()
             ->assertJsonPath('errors.id_club.0', 'Attendez une décision avant de proposer une autre activité.');
@@ -322,9 +338,11 @@ class ActiviteTest extends TestCase
             ->assertCreated();
 
         // Dès que le responsable décide, une place se libère
+        $this->amenerAuResponsable($premiere);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$premiere}/decision", ['statut' => 'validee'])
             ->assertOk();
 
+        Cache::flush();
         $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier 4'] + $this->proposition)
             ->assertCreated()
             ->assertJsonPath('en_attente', 3);
@@ -334,8 +352,10 @@ class ActiviteTest extends TestCase
     {
         $atelier = ['nom' => 'Atelier Linux', 'budget' => 500] + $this->proposition;
         $id = $this->proposer($atelier);
+        unset($atelier['demande_pdf']); // Kept from the first submission.
 
         // 1er refus
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
             'statut' => 'refusee',
             'commentaire' => 'Budget trop élevé.',
@@ -359,6 +379,7 @@ class ActiviteTest extends TestCase
             ->assertJsonPath('activite.resoumissions_restantes', 2);
 
         // 2e refus
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
             'statut' => 'refusee',
             'commentaire' => 'Encore trop cher.',
@@ -375,6 +396,7 @@ class ActiviteTest extends TestCase
             ->assertJsonPath('activite.statut', 'en_attente');
 
         // 3e refus : définitif
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", [
             'statut' => 'refusee',
             'commentaire' => 'Refus final.',
@@ -414,7 +436,9 @@ class ActiviteTest extends TestCase
             ->assertJsonPath('errors.nom.0', 'Une activité avec ce nom est déjà en attente ou validée à cette date.');
 
         // Validée à cette date : doublon toujours bloqué
+        $this->amenerAuResponsable($id);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$id}/decision", ['statut' => 'validee'])->assertOk();
+        Cache::flush();
         $this->actingAs($this->president)->postJson('/api/activites', ['nom' => 'Atelier Linux', 'date_activite' => $date] + $this->proposition)
             ->assertUnprocessable();
 
@@ -431,6 +455,7 @@ class ActiviteTest extends TestCase
             ->assertCreated();
 
         // Une activité refusée ne bloque pas une nouvelle proposition du même nom à la même date
+        $this->amenerAuResponsable($autre);
         $this->actingAs($this->responsable)->postJson("/api/activites/{$autre}/decision", ['statut' => 'refusee', 'commentaire' => 'Non'])->assertOk();
         $this->proposer(['nom' => 'Atelier Docker', 'date_activite' => $date]);
     }

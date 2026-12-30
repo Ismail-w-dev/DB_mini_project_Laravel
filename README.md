@@ -16,7 +16,7 @@ Done:
 - [x] Demo data for testing every role
 - [x] Clubs, members, bureaux and mandats per academic year
 - [x] Site in French, English and Arabic (right to left), chosen in "Mon espace"
-- [x] Activity workflow: propose, validate or refuse, submit again, carry out with the actual cost, cancel, archive
+- [x] Activity workflow: propose with a PDF request, approval by the sponsor, the ADE, Student Life and, when it forwards the request, the General Secretary, submit again, carry out with the actual cost, cancel, archive
 - [x] Student registration and attendance (`participer`)
 - [x] Room bookings: availability, requests, overlap checks, accept / refuse / cancel
 - [x] Calendar of activities and booked rooms (month or list, filters by club, ADE, room and status)
@@ -62,6 +62,8 @@ composer install && cp .env.example .env && php artisan key:generate   # then fi
 php artisan serve                     # API on http://localhost:8000
 cd frontend && npm install && npm run dev   # app on http://localhost:5173 (forwards /api to Laravel)
 ```
+
+PHP accepts uploads of 2 MB by default: set `upload_max_filesize = 3M` in your `php.ini` to send 3 MB PDFs locally.
 
 Get the `DB_` values from Supabase → your project → **Connect** (ask to be invited to the organization). Never commit `.env` or share it in chat.
 
@@ -194,7 +196,8 @@ Adds 6 clubs, 60 students, 4 sponsors, 8 rooms and two academic years of activit
 
 | E-mail | Role |
 |---|---|
-| `responsable@demo.enset.test` | Responsable Vie Estudiantine |
+| `vie.etudiante@demo.enset.test` | Student Life (Responsable Vie Estudiantine) |
+| `secretaire.generale@demo.enset.test` | General Secretary |
 | `administration@demo.enset.test` | Administration |
 | `parrain@demo.enset.test` | Sponsor of Club Informatique and Club Cybersécurité |
 | `president@demo.enset.test` | Président of Club Cybersécurité |
