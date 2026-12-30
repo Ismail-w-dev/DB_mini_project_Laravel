@@ -240,6 +240,21 @@ class CircuitActiviteTest extends TestCase
         $this->decider($vice, $id)->assertOk();
     }
 
+    public function test_un_pdf_ajoute_a_une_ancienne_demande_la_laisse_a_la_vie_estudiantine(): void
+    {
+        $id = $this->proposer();
+        DB::table('activity_requests')->delete();
+
+        $this->actingAs($this->president)->putJson("/api/activites/{$id}", $this->donnees())->assertOk()
+            ->assertJsonPath('activite.etape', 'responsable')
+            ->assertJsonPath('activite.demande.nom', 'demande.pdf')
+            ->assertJsonPath('activite.modifiable', false)
+            ->assertJsonPath('activite.actions', ['annuler']);
+        $this->assertSame(['annuler'], $this->actions($this->president, $id));
+        $this->decider($this->parrain, $id)->assertForbidden();
+        $this->decider($this->vieEtudiante, $id)->assertOk()->assertJsonPath('activite.statut', 'validee');
+    }
+
     public function test_une_activite_de_l_ade_commence_a_la_vie_estudiantine(): void
     {
         $id = $this->actingAs($this->ade)->postJson('/api/activites', ['id_club' => null, 'id_ade' => DB::table('ade')->value('id_ade')] + $this->donnees(['budget' => 100]))

@@ -585,6 +585,7 @@ class ActiviteController extends Controller
     private function presenter(int $id, array $proposition, ?object $demande): array
     {
         $data = $proposition['data'];
+        $modifiable = $this->circuit->modifiable($demande, $proposition['ade_id'] !== null);
 
         return [
             'id_activite' => $id,
@@ -599,8 +600,8 @@ class ActiviteController extends Controller
             'id_club' => $proposition['club_id'],
             'id_ade' => $proposition['ade_id'],
             'is_ade' => $proposition['ade_id'] !== null,
-            'modifiable' => true,
-            'actions' => ['modifier', 'annuler'],
+            'modifiable' => $modifiable,
+            'actions' => $modifiable ? ['modifier', 'annuler'] : ['annuler'],
             'budget' => (float) $data['budget'],
             ...$this->circuit->presenter($demande),
         ];
@@ -640,7 +641,7 @@ class ActiviteController extends Controller
                 DB::table('proposer')->insert(['id_activite' => $id, 'id_club' => $proposition['club_id']]);
             }
 
-            $demande = $this->circuit->demarrer($id, $request->user(), $proposition['ade_id'] !== null, $proposition['pdf']);
+            $demande = $this->circuit->demarrer($id, $request->user(), EtapeActivite::initiale($proposition['ade_id'] !== null), $proposition['pdf']);
 
             return [$id, $actuelles + 1, $demande];
         });
@@ -740,7 +741,9 @@ class ActiviteController extends Controller
             DB::table('activite')->where('id_activite', $id)->update([...$data, 'statut' => StatutActivite::EnAttente->value]);
 
             if ($demande !== null || $proposition['pdf'] !== null) {
-                $demande = $this->circuit->demarrer($id, $request->user(), $estAde, $proposition['pdf']);
+                // An edit keeps the current step: a request from before the circuit stays with Student Life.
+                $etape = $attendu === StatutActivite::EnAttente ? $this->circuit->etape($demande) : EtapeActivite::initiale($estAde);
+                $demande = $this->circuit->demarrer($id, $request->user(), $etape, $proposition['pdf']);
             }
 
             $creneauChange = substr((string) $activite->date_activite, 0, 10) !== $data['date_activite']

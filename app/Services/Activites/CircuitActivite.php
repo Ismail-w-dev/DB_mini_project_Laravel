@@ -64,15 +64,15 @@ class CircuitActivite
     }
 
     /**
-     * Records the request and (re)starts the circuit. The current PDF is kept when none is given.
+     * Records the request at the given step. The current PDF is kept when none is given.
      *
      * @param  array{original_name: string, size: int, content: string}|null  $pdf
      */
-    public function demarrer(int $activiteId, User $user, bool $ade, ?array $pdf): object
+    public function demarrer(int $activiteId, User $user, EtapeActivite $etape, ?array $pdf): object
     {
         DB::table('activity_requests')->updateOrInsert(['id_activite' => $activiteId], fn (bool $existe) => [
             'submitted_by' => $user->getKey(),
-            'etape' => EtapeActivite::initiale($ade)->value,
+            'etape' => $etape->value,
             ...($pdf === null ? [] : [
                 'pdf_name' => $pdf['original_name'],
                 'pdf_size' => $pdf['size'],
