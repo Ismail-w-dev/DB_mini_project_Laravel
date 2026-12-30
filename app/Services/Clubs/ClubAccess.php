@@ -6,10 +6,10 @@ use App\Enums\SanctionCapability;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Support\AdminRoles;
+use App\Support\Fonctions;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Who may do what with a club. A club has no account: people act on it from their own.
@@ -22,15 +22,8 @@ use Illuminate\Support\Str;
  */
 class ClubAccess
 {
-    /** Normalized bureau functions that may add and remove members. */
-    private const MEMBER_MANAGERS = [
-        'president',
-        'presidente',
-        'vice-president',
-        'vice-presidente',
-        'secretaire general',
-        'secretaire generale',
-    ];
+    /** Bureau posts that may add and remove members. */
+    private const MEMBER_MANAGERS = ['Président', 'Vice-président', 'Secrétaire général'];
 
     public function isStaff(User $user): bool
     {
@@ -58,7 +51,7 @@ class ClubAccess
             ->where('b.id_club', $club->id_club)
             ->where('ap.id_utilisateur', $user->id_utilisateur)
             ->pluck('ap.fonction')
-            ->contains(fn (?string $fonction): bool => \App\Support\Fonctions::estPresident($fonction));
+            ->contains(fn (?string $fonction): bool => Fonctions::estPresident($fonction));
     }
 
     /** Restricts a query on "club as c" to the clubs the user may open. */
@@ -110,11 +103,7 @@ class ClubAccess
                 ->pluck('ap.fonction');
 
             $officer = $functions->contains(
-                fn (?string $fonction) => in_array(
-                    Str::lower(Str::ascii(Str::squish((string) $fonction))),
-                    self::MEMBER_MANAGERS,
-                    true,
-                ),
+                fn (?string $fonction) => in_array(Fonctions::slot($fonction), self::MEMBER_MANAGERS, true),
             );
         }
 

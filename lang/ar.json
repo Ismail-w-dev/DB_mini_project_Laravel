@@ -460,5 +460,8 @@
     "Vous n’avez pas accès à cette demande.": "ليس لديك حق الوصول إلى هذا الطلب.",
     "Activité à examiner — :nom": "نشاط للدراسة — :nom",
     "La demande d’activité « :nom » (:organisateur) attend votre décision. Ouvrez la page Activités pour lire le PDF et répondre.": "طلب النشاط «:nom» (:organisateur) في انتظار قرارك. افتح صفحة الأنشطة لقراءة ملف PDF والرد.",
-    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "يمكن للحياة الطلابية فقط إحالة طلب إلى الكتابة العامة."
+    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "يمكن للحياة الطلابية فقط إحالة طلب إلى الكتابة العامة.",
+    "L’année universitaire doit s’écrire comme 2026-2027.": "يجب كتابة السنة الجامعية على شكل 2026-2027.",
+    "Retirés du bureau car non éligibles : :noms.": "أُزيلوا من المكتب لعدم الأهلية: :noms.",
+    "L’espace de stockage est presque plein : les fichiers ne peuvent plus être envoyés pour le moment. Prévenez l’administration.": "مساحة التخزين شبه ممتلئة: لا يمكن إرسال الملفات حاليًا. أخبر الإدارة."
 }

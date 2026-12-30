@@ -208,6 +208,7 @@ class ClubRequestWorkflowTest extends TestCase
 
         $this->assertNotNull(ClubCreationRequest::find($reqId)->approval_sent_at);
         $this->assertDatabaseHas('admin_message_attachments', ['mime_type' => 'application/pdf']);
+        $this->assertStringStartsWith('%PDF-', base64_decode((string) DB::table('admin_message_attachments')->value('content'), true));
         Notification::assertSentTo($founder, AdminCommunicationMail::class);
     }
 

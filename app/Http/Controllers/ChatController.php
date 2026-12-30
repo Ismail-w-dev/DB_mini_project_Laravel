@@ -11,7 +11,6 @@ use App\Support\DbSchema;
 use App\Support\MessageAttachments;
 use App\Support\Photos;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -201,22 +200,12 @@ class ChatController extends Controller
         $body = isset($data['body']) ? trim((string) $data['body']) : '';
 
         [$conversation, $created] = DB::transaction(function () use ($kind, $pairKey, $userOneId, $userTwoId, $user, $body) {
-            $conversation = ChatConversation::query()->where('pair_key', $pairKey)->first();
-            $created = false;
-
-            if ($conversation === null) {
-                try {
-                    $conversation = ChatConversation::create([
-                        'kind' => $kind,
-                        'pair_key' => $pairKey,
-                        'user_one_id' => $userOneId,
-                        'user_two_id' => $userTwoId,
-                    ]);
-                    $created = true;
-                } catch (QueryException) {
-                    $conversation = ChatConversation::query()->where('pair_key', $pairKey)->firstOrFail();
-                }
-            }
+            $conversation = ChatConversation::query()->firstOrCreate(['pair_key' => $pairKey], [
+                'kind' => $kind,
+                'user_one_id' => $userOneId,
+                'user_two_id' => $userTwoId,
+            ]);
+            $created = $conversation->wasRecentlyCreated;
 
             if ($body !== '') {
                 $this->storeMessage($conversation, $user, $body);
@@ -243,6 +232,7 @@ class ChatController extends Controller
     {
         abort_unless(DbSchema::hasTable('chat_conversations'), 503, __('La discussion n’est pas encore activée.'));
 
+        $apres = max(0, $request->integer('apres'));
         $hasAttachmentsTable = DbSchema::hasTable('chat_attachments');
         $convWith = ['userOne:id_utilisateur,prenom,nom,role', 'userTwo:id_utilisateur,prenom,nom,role', 'latestMessage'];
         if ($hasAttachmentsTable) {
@@ -265,6 +255,7 @@ class ChatController extends Controller
         $messages = ChatMessage::query()
             ->with($msgWith)
             ->where('conversation_id', $conversation->id)
+            ->when($apres > 0, fn (Builder $q) => $q->where('id', '>', $apres))
             ->orderByDesc('id')
             ->limit(self::MAX_MESSAGES)
             ->get()

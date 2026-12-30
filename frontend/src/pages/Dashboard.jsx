@@ -1,11 +1,10 @@
-import { Building2, ClipboardList, Mail, RotateCw, Search, Shield, Users, X } from 'lucide-react'
+import { Building2, ClipboardList, ListChecks, Mail, Plus, RotateCw, Search, Shield, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import { DataTable } from '../components/Charts.jsx'
 import YearArches, { YearArchesSkeleton } from '../components/YearArches.jsx'
-import '../dashboard.css'
 import { api } from '../lib/api.js'
 import {
   formatDate,
@@ -20,6 +19,7 @@ import {
   localToday,
   parseDay,
 } from '../lib/format.js'
+import { estPresident } from '../lib/postes.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 
@@ -250,6 +250,7 @@ function ManagementView({ data, user, yearSelect }) {
   const visible = (rows) =>
     rows.filter((row) => (!month || row.date.startsWith(month)) && matches(row.nom, row.clubs, row.lieu))
   const filtered = Boolean(month || needle)
+  const preside = data.scope.type === 'bureau' && data.scope.clubs.some((club) => estPresident(club.fonction))
 
   const rooms = visible(data.salles_a_confirmer.map((r) => ({
     ...r,
@@ -301,6 +302,10 @@ function ManagementView({ data, user, yearSelect }) {
             )}
           </div>
           <MonthReset month={month} onClear={() => setMonth(null)} />
+          <div className="agenda-actions">
+            <Link to="/activites" className="button button-outline button-sm"><ListChecks size={15} aria-hidden="true" /> {t('Suivre les activités')}</Link>
+            {preside && <Link to="/activites?proposer=1" className="button button-primary button-sm"><Plus size={15} aria-hidden="true" /> {t('Proposer une activité')}</Link>}
+          </div>
         </div>
 
         <div className="agenda">

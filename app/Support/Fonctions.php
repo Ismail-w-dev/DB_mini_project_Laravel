@@ -21,7 +21,24 @@ final class Fonctions
 
     public static function slot(?string $fonction): ?string
     {
-        return self::SLOTS[Str::lower(Str::ascii(Str::squish((string) $fonction)))] ?? null;
+        return self::SLOTS[self::cle($fonction)] ?? null;
+    }
+
+    public static function normaliser(string $fonction): string
+    {
+        $texte = Str::squish($fonction);
+        $slot = self::slot($texte);
+
+        return $slot === null || isset(self::SLOTS[Str::lower(Str::ascii($texte))]) ? $texte : $slot;
+    }
+
+    private static function cle(?string $fonction): string
+    {
+        $cle = Str::lower(Str::ascii(Str::squish((string) $fonction)));
+        $cle = (string) preg_replace('/\s*\((?:e|ne|trice)\)|[.\/-]e\b/', '', $cle);
+        $cle = (string) preg_replace("/\s+(?:du|de la|de l'|de|d')\s*(?:club|bureau|ade|association)\b.*$/", '', $cle);
+
+        return (string) preg_replace('/^vice[\s-]*president/', 'vice-president', trim($cle));
     }
 
     public static function estPresident(?string $fonction): bool

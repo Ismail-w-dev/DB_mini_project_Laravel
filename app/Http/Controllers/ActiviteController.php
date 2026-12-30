@@ -11,15 +11,18 @@ use App\Models\User;
 use App\Services\Activites\ActiviteAccess;
 use App\Services\Activites\CircuitActivite;
 use App\Services\Administration\CommunicationService;
+use App\Services\Clubs\MandatsEtudiant;
 use App\Services\DashboardScope;
 use App\Services\Reservations\ReservationService;
 use App\Support\DbSchema;
 use App\Support\MessageAttachments;
 use App\Support\TableKey;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +41,7 @@ class ActiviteController extends Controller
         private ActiviteAccess $access,
         private ReservationService $reservations,
         private CircuitActivite $circuit,
+        private MandatsEtudiant $mandats,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -51,6 +55,10 @@ class ActiviteController extends Controller
         $adePropose = $ade !== null && $ade['president'];
         $blocageAde = $adePropose ? $this->access->blocageCompte($user, SanctionCapability::ProposeActivity) : null;
         $staff = $scope->isGlobal();
+        $mandatsFermes = $presides === [] && ! $adePropose
+            ? array_values(array_filter($this->mandats->de($user), static fn (array $poste): bool => $poste['president'] && ! $poste['ouvert']))
+            : [];
+        $clubsSuivis = array_column($mandatsFermes, 'id');
 
         $hasAdeColumn = DbSchema::hasColumn('activite', 'id_ade');
         $hasParticiper = DbSchema::hasTable('participer');
@@ -97,10 +105,14 @@ class ActiviteController extends Controller
             $query->where('a.id_activite', $request->integer('id'));
         }
 
-        if ($etudiant) {
+        if (! $staff && $user->role === User::ROLE_ETUDIANT) {
             $mesClubs = DB::table('adherer')->where('id_utilisateur', $user->getKey())->select('id_club');
             $query->where(fn (Builder $visible) => $visible
-                ->when($adeId !== null && $hasAdeColumn, fn (Builder $q) => $q->where('a.id_ade', $adeId))
+                ->whereExists(fn (Builder $s) => $s
+                    ->from('proposer as p')
+                    ->whereColumn('p.id_activite', 'a.id_activite')
+                    ->whereIn('p.id_club', [...($scope->clubIds ?? []), ...$clubsSuivis]))
+                ->when($adeId !== null && $hasAdeColumn, fn (Builder $q) => $q->orWhere('a.id_ade', $adeId))
                 ->when($valideurAde, fn (Builder $q) => $q->orWhere($attendAde))
                 ->orWhere(fn (Builder $publiques) => $publiques
                     ->whereIn('a.statut', [StatutActivite::Validee->value, ...StatutActivite::realisees()])
@@ -123,13 +135,10 @@ class ActiviteController extends Controller
                     })));
         } elseif (! $scope->isGlobal()) {
             // Use whereExists so co-organized activities keep all partner clubs visible.
-            $query->where(fn (Builder $q) => $q
-                ->whereExists(fn (Builder $s) => $s
-                    ->from('proposer as p')
-                    ->whereColumn('p.id_activite', 'a.id_activite')
-                    ->whereIn('p.id_club', $scope->clubIds ?? []))
-                ->when($adeId !== null && $hasAdeColumn, fn (Builder $q) => $q->orWhere('a.id_ade', $adeId))
-                ->when($valideurAde, fn (Builder $q) => $q->orWhere($attendAde)));
+            $query->whereExists(fn (Builder $s) => $s
+                ->from('proposer as p')
+                ->whereColumn('p.id_activite', 'a.id_activite')
+                ->whereIn('p.id_club', $scope->clubIds ?? []));
         } else {
             // Global staff see every club-proposed activity as well as ADE activities.
             $query->where(function (Builder $q) use ($hasAdeColumn) {
@@ -194,12 +203,9 @@ class ActiviteController extends Controller
                 ->groupBy(fn ($row) => (int) $row->id_activite);
 
         $roomsByActivity = $this->loadRoomsByActivity($activityIds);
-        $commentsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [])
-            ? $this->loadLatestCommentsByActivity($activityIds)
-            : [];
-        $refusByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [])
-            ? $this->loadRefusCountByActivity($activityIds)
-            : [];
+        $decisionsByActivity = ((! $etudiant || $adeId !== null || $clubsSuivis !== []) && $activityIds !== [])
+            ? $this->decisionsParActivite($activityIds)
+            : collect();
         $reportsByActivity = ((! $etudiant || $adeId !== null) && $activityIds !== [] && DbSchema::hasTable('activity_reports') && DbSchema::hasColumn('activity_reports', 'pdf_name'))
             ? DB::table('activity_reports')
                 ->whereIn('id_activite', $activityIds)
@@ -240,14 +246,19 @@ class ActiviteController extends Controller
                 $ade,
                 array_keys($presides),
             );
-            $details = ! $etudiant || $decideur || ($isAde && (int) $row->id_ade === $adeId);
+            $concerne = $staff
+                || ($isAde && (int) $row->id_ade === $adeId)
+                || $linkedClubs->contains(fn ($club) => in_array((int) $club->id_club, $scope->clubIds ?? [], true));
+            $details = $concerne || $decideur;
+            $suivi = $linkedClubs->contains(fn ($club) => in_array((int) $club->id_club, $clubsSuivis, true));
+            $decisions = $details || $suivi ? $decisionsByActivity->get($id, collect()) : collect();
             $seulOrganisateur = $isAde
                 ? $adePropose && (int) $row->id_ade === $adeId
                 : $nbClubs === 1 && isset($presides[$firstClubId]);
             $libre = $isAde ? $blocageAde === null : ($blocages[$firstClubId] ?? null) === null;
             $jour = substr((string) $row->date_activite, 0, 10);
-            $nbRefus = $refusByActivity[$id] ?? 0;
-            $report = $reportsByActivity[$id] ?? null;
+            $nbRefus = $decisions->where('statut_validation', StatutActivite::Refusee->value)->count();
+            $report = $details ? ($reportsByActivity[$id] ?? null) : null;
             $terminee = CompteRenduController::estTerminee($row);
             $modifiable = $row->statut === StatutActivite::EnAttente->value && $seulOrganisateur && $libre && $this->circuit->modifiable($demande, $isAde);
 
@@ -275,8 +286,7 @@ class ActiviteController extends Controller
             if ($details) {
                 $item['budget'] = $row->budget === null ? null : (float) $row->budget;
                 $item['cout_reel'] = ($row->cout_reel ?? null) === null ? null : (float) $row->cout_reel;
-                $item['commentaire'] = $commentsByActivity[$id] ?? null;
-                $item += $this->circuit->presenter($demande);
+                $item += $this->suivi($demande, $decisions);
                 $item['refus_count'] = $nbRefus;
                 $item['refus_definitif'] = $row->statut === StatutActivite::Refusee->value && $nbRefus >= self::MAX_REFUS;
                 $item['resoumissions_restantes'] = max(0, self::MAX_REFUS - $nbRefus);
@@ -285,7 +295,11 @@ class ActiviteController extends Controller
                     'excel_name' => $report->excel_name,
                     'submitted_at' => $report->submitted_at,
                 ] : null;
-                $item['compte_rendu_attendu'] = $terminee && $report === null && $row->statut !== StatutActivite::Archivee->value;
+                $item['compte_rendu_attendu'] = $terminee && $report === null && $nbClubs <= 1 && $row->statut !== StatutActivite::Archivee->value;
+            }
+
+            if (! $details && $suivi) {
+                $item += $this->suivi($demande, $decisions, avecFichier: false);
             }
 
             $activites[] = $item;
@@ -301,9 +315,48 @@ class ActiviteController extends Controller
                 'en_attente' => $enAttenteAde,
                 'limite_en_attente' => self::MAX_EN_ATTENTE,
             ] : null,
-            'is_student' => $etudiant && $ade === null,
+            'is_student' => $etudiant && $ade === null && $clubsSuivis === [],
             'has_more' => $hasMore,
+            'circuit_actif' => $this->circuit->actif(),
+            'mandats_fermes' => $mandatsFermes,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function suivi(?object $demande, Collection $decisions, bool $avecFichier = true): array
+    {
+        $etapes = $this->circuit->presenter($demande);
+
+        return [
+            ...$etapes,
+            'demande' => $avecFichier ? $etapes['demande'] : null,
+            'circuit' => $demande !== null,
+            'commentaire' => $decisions->last()?->commentaire,
+            'historique' => $decisions->map(static fn (object $d): array => [
+                'id' => (int) $d->id_decision,
+                'statut' => $d->statut_validation,
+                'date' => CarbonImmutable::parse($d->date_decision)->toIso8601String(),
+                'commentaire' => $d->commentaire,
+                'par' => trim($d->prenom.' '.$d->nom),
+            ])->values(),
+        ];
+    }
+
+    /**
+     * @param  list<int>  $activityIds
+     * @return Collection<int, Collection<int, object>>
+     */
+    private function decisionsParActivite(array $activityIds): Collection
+    {
+        return DB::table('decider as d')
+            ->leftJoin('users as u', 'u.id_utilisateur', '=', 'd.id_utilisateur')
+            ->whereIn('d.id_activite', $activityIds)
+            ->orderBy('d.date_decision')
+            ->orderBy('d.id_decision')
+            ->get(['d.id_decision', 'd.id_activite', 'd.statut_validation', 'd.date_decision', 'd.commentaire', 'u.prenom', 'u.nom'])
+            ->groupBy(fn (object $d) => (int) $d->id_activite);
     }
 
     /**
@@ -327,58 +380,6 @@ class ActiviteController extends Controller
             'documents' => $publique && $details,
             'inscrire' => $etat === StatutActivite::Validee && $aVenir && $user->role === User::ROLE_ETUDIANT,
         ]));
-    }
-
-    /**
-     * @param  list<int>  $activityIds
-     * @return array<int, int>
-     */
-    private function loadRefusCountByActivity(array $activityIds): array
-    {
-        return DB::table('decider')
-            ->whereIn('id_activite', $activityIds)
-            ->where('statut_validation', StatutActivite::Refusee->value)
-            ->groupBy('id_activite')
-            ->selectRaw('id_activite, count(*) as total')
-            ->pluck('total', 'id_activite')
-            ->map(fn ($total) => (int) $total)
-            ->all();
-    }
-
-    /**
-     * Loads the latest decision comment per activity in a single batched query (avoids per-row correlated subquery).
-     *
-     * @param  list<int>  $activityIds
-     * @return array<int, string|null>
-     */
-    private function loadLatestCommentsByActivity(array $activityIds): array
-    {
-        if (DB::getDriverName() === 'pgsql') {
-            return DB::table('decider')
-                ->whereIn('id_activite', $activityIds)
-                ->selectRaw('distinct on (id_activite) id_activite, commentaire')
-                ->orderBy('id_activite')
-                ->orderByDesc('date_decision')
-                ->orderByDesc('id_decision')
-                ->pluck('commentaire', 'id_activite')
-                ->all();
-        }
-
-        $comments = [];
-        $rows = DB::table('decider')
-            ->whereIn('id_activite', $activityIds)
-            ->orderByDesc('date_decision')
-            ->orderByDesc('id_decision')
-            ->get(['id_activite', 'commentaire']);
-
-        foreach ($rows as $row) {
-            $actId = (int) $row->id_activite;
-            if (! array_key_exists($actId, $comments)) {
-                $comments[$actId] = $row->commentaire;
-            }
-        }
-
-        return $comments;
     }
 
     /**
@@ -603,6 +604,7 @@ class ActiviteController extends Controller
             'modifiable' => $modifiable,
             'actions' => $modifiable ? ['modifier', 'annuler'] : ['annuler'],
             'budget' => (float) $data['budget'],
+            'circuit' => $demande !== null,
             ...$this->circuit->presenter($demande),
         ];
     }

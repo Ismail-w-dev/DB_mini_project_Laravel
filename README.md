@@ -91,6 +91,7 @@ Environment variables on the host (Vercel, Render…), besides the `DB_` ones an
 | `SESSION_SECURE_COOKIE` | `true` |
 | `SESSION_DRIVER` | `cookie` (encrypted HttpOnly cookie — avoids extra database round-trips on every request; do **not** override to `database` on Vercel) |
 | `CACHE_STORE` | `file` (keeps high-frequency rate limits off PostgreSQL; email-change tokens & cooldowns still use `persistent_store=database` or `redis`) |
+| `DB_STORAGE_LIMIT_MB` | `500` (size of the Supabase free plan. Chat attachments stop at 75 %, official PDFs at 90 %) |
 | `DB_CONNECT_TIMEOUT` | `5` (seconds — fails fast and retries instead of hanging on transient network/pooler stalls) |
 
 `SESSION_DRIVER=cookie` and `CACHE_STORE=file` keep logins and rate limiters fast across serverless requests without hitting PostgreSQL on every page load, while `vercel.json` pins the container to `dub1` (`eu-west-1`) next to Supabase.
@@ -185,6 +186,23 @@ alter table reservation add constraint reservation_statut_check
 alter table decider add constraint decider_statut_check
   check (statut_validation in ('validee','refusee'));
 ```
+
+## Presidents without their rights
+
+A president only has rights while the club's mandate is open. "Mon espace", "Activités", the club page and the trombinoscopes all show when it is closed. To see the state of every club, with the reason and what to do:
+
+```bash
+php artisan clubs:presidences              # read only
+php artisan clubs:presidences --corriger   # also fixes badly written statuses and functions ("Actif", "Président du club"...)
+```
+
+To give the rights back, the administration opens the club page, clicks "Ouvrir le mandat" and keeps "Reprendre le bureau clôturé" checked.
+
+## Staying in the Supabase free plan
+
+- Lists never read the PDFs or the photos: they are loaded only when someone opens them.
+- An open chat asks for the messages again only when there is a new one.
+- The "Gestion & contrôles" header shows how full the database is, measured at most every 15 minutes.
 
 ## Demo data
 

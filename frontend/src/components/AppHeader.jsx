@@ -9,6 +9,7 @@ import Alert from './Alert.jsx'
 import Avatar from './Avatar.jsx'
 import SiteHeader from './SiteHeader.jsx'
 import { t } from '../lib/i18n.js'
+import { postePrincipal } from '../lib/postes.js'
 
 /** Header of the signed-in pages: navigation, unread inbox badge, admin link, and institutional banner. */
 export default function AppHeader() {
@@ -19,6 +20,7 @@ export default function AppHeader() {
   const [dismissedId, setDismissedId] = useState(null)
 
   const initials = `${user?.prenom?.[0] ?? ''}${user?.nom?.[0] ?? ''}`.toUpperCase()
+  const poste = postePrincipal(user)
   const unread = user?.unread_messages_count ?? 0
   const unreadChat = user?.unread_chat_count ?? 0
 
@@ -91,7 +93,10 @@ export default function AppHeader() {
           ) : (
             <UserRound size={18} aria-hidden="true" />
           )}
-          <span className="hide-small">{user?.prenom ? user.prenom : t('Mon espace')}</span>
+          <span className="hide-small user-name">
+            {user?.prenom ? user.prenom : t('Mon espace')}
+            {poste && <small>{t(poste.fonction)}</small>}
+          </span>
         </NavLink>
         <button type="button" className="button button-quiet" onClick={handleLogout} disabled={leaving} aria-label={t('Se déconnecter')}>
           <LogOut size={18} aria-hidden="true" />

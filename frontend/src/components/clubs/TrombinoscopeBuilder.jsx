@@ -3,13 +3,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../../lib/api.js'
 import { t } from '../../lib/i18n.js'
 import { preparerPhoto } from '../../lib/photo.js'
+import { estPresident as isPresidentRole } from '../../lib/postes.js'
 import { canPreside } from '../../lib/validation.js'
 import Alert from '../Alert.jsx'
 import Avatar from '../Avatar.jsx'
 
 const OFFICES = ['Président', 'Vice-président', 'Secrétaire général', 'Trésorier', 'Chargé de communication']
-
-const isPresidentRole = (value) => ['président', 'présidente', 'president', 'presidente'].includes((value ?? '').trim().toLowerCase())
 
 export default function TrombinoscopeBuilder({
   members,

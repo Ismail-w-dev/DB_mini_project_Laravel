@@ -26,7 +26,7 @@ class PhotoController extends Controller
 
         return response(base64_decode($contenu), 200, [
             'Content-Type' => 'image/jpeg',
-            'Cache-Control' => 'private, max-age=86400',
+            'Cache-Control' => $request->filled('v') ? 'private, max-age=31536000, immutable' : 'private, max-age=86400',
         ]);
     }
 

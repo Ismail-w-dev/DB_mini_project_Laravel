@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import Alert from '../components/Alert.jsx'
 import Avatar from '../components/Avatar.jsx'
+import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import { TextField } from '../components/Field.jsx'
 import Modal from '../components/Modal.jsx'
 import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
+import { estPresident } from '../lib/postes.js'
 import { canPreside } from '../lib/validation.js'
 import { t } from '../lib/i18n.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
@@ -118,7 +120,7 @@ export default function Trombinoscopes() {
                     {gere && (
                       <span className="trombi-actions">
                         <button type="button" className="button button-quiet button-sm" onClick={() => setDialogue({ type: 'membre', membre: m })} aria-label={t('Modifier le poste de {nom}', { nom: `${m.prenom} ${m.nom}` })}><Pencil size={15} aria-hidden="true" /></button>
-                        <button type="button" className="button button-quiet button-sm" onClick={() => retirer(m)} aria-label={t('Retirer {nom} de l’ADE', { nom: `${m.prenom} ${m.nom}` })}><UserMinus size={15} aria-hidden="true" /></button>
+                        <button type="button" className="button button-quiet button-sm" onClick={() => setDialogue({ type: 'retrait', membre: m })} aria-label={t('Retirer {nom} de l’ADE', { nom: `${m.prenom} ${m.nom}` })}><UserMinus size={15} aria-hidden="true" /></button>
                       </span>
                     )}
                   </Personne>
@@ -132,6 +134,11 @@ export default function Trombinoscopes() {
       </main>
 
       {dialogue?.type === 'email' && <EmailDialogue ade={data.ade} annee={data.annee} onClose={() => setDialogue(null)} onDone={terminer} />}
+      {dialogue?.type === 'retrait' && (
+        <ConfirmDialog title={t('Retirer de l’ADE')} confirm={t('Retirer')} danger onClose={() => setDialogue(null)} onConfirm={() => retirer(dialogue.membre)}>
+          {t('{nom} perdra immédiatement ses droits de membre de l’ADE.', { nom: `${dialogue.membre.prenom} ${dialogue.membre.nom}` })}
+        </ConfirmDialog>
+      )}
       {dialogue?.type === 'membre' && <MembreDialogue ade={data.ade} membre={dialogue.membre} onClose={() => setDialogue(null)} onDone={terminer} />}
     </div>
   )
@@ -161,7 +168,10 @@ function Club({ club, annee, courante }) {
           <Logo club={club} />
           <div>
             <h2>{club.membres_visibles ? <Link to={`/clubs/${club.id}`}>{club.nom}</Link> : club.nom}</h2>
-            <p>{t(club.categorie)}</p>
+            <p>
+              {t(club.categorie)}
+              {club.mandat_ouvert === false && <> · <span className="badge badge-warn">{t('Mandat clôturé, bureau sans droits')}</span></>}
+            </p>
           </div>
         </div>
         {club.membres_visibles && courante && (
@@ -210,7 +220,7 @@ function MembreDialogue({ ade, membre, onClose, onDone }) {
   const [choisi, setChoisi] = useState(membre ?? null)
   const [error, setError] = useState(null)
   const [poste, setPoste] = useState(membre?.fonction ?? '')
-  const wrongYear = ['président', 'présidente'].includes(poste.trim().toLowerCase()) && choisi && !canPreside(choisi.niveau)
+  const wrongYear = estPresident(poste) && choisi && !canPreside(choisi.niveau)
   const trimmed = q.trim()
 
   useEffect(() => {

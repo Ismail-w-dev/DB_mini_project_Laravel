@@ -39,7 +39,6 @@ import { formatDate, formatDateTime, formatFileSize, formatMoney } from '../lib/
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
 import { NIVEAUX_GROUPS } from '../lib/validation.js'
-import '../admin.css'
 
 const SECTIONS = [
   { label: 'Registres', tabs: [

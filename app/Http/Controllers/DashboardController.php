@@ -18,7 +18,7 @@ class DashboardController extends Controller
         $validated = $request->validate([
             'annee' => ['nullable', 'string', function (string $attribute, mixed $value, Closure $fail) {
                 if (AnneeUniversitaire::fromLabel((string) $value) === null) {
-                    $fail('L’année universitaire doit s’écrire comme 2026-2027.');
+                    $fail(__('L’année universitaire doit s’écrire comme 2026-2027.'));
                 }
             }],
         ]);

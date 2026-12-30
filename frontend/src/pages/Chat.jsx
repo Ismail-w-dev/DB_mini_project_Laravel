@@ -21,7 +21,7 @@ import { formatDateTime } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
-const POLL_INTERVAL_MS = 15000
+const POLL_INTERVAL_MS = 20000
 
 function ContactAvatar({ contact, sizeClass = 'chat-avatar' }) {
   if (contact?.type === 'administration' || contact?.role === 'administration') {
@@ -63,6 +63,7 @@ export default function Chat() {
 
   const bottomRef = useRef(null)
   const selectedIdRef = useRef(null)
+  const lastMessageRef = useRef(0)
   const fileInputRef = useRef(null)
   const attachmentsRef = useRef([])
 
@@ -78,6 +79,10 @@ export default function Chat() {
     selectedIdRef.current = selectedId
   }, [selectedId])
 
+  useEffect(() => {
+    lastMessageRef.current = messages.at(-1)?.id ?? 0
+  }, [messages])
+
   const syncUnread = useCallback((count) => {
     if (typeof count !== 'number') return
     setUser((prev) => (prev && prev.unread_chat_count !== count ? { ...prev, unread_chat_count: count } : prev))
@@ -90,8 +95,10 @@ export default function Chat() {
       syncUnread(res.unread_count)
       setSelectedId((prev) => prev ?? res.data[0]?.id ?? null)
       setError(null)
+      return res.data
     } catch (failure) {
       if (!silent) setError(failure.message)
+      return null
     } finally {
       setLoadingList(false)
     }
@@ -99,12 +106,17 @@ export default function Chat() {
 
   const fetchMessages = useCallback(async (conversationId, { silent = false } = {}) => {
     if (!conversationId) return
+    const apres = silent ? lastMessageRef.current : 0
     try {
-      const res = await api.get(`/chat/conversations/${conversationId}/messages`)
+      const res = await api.get(`/chat/conversations/${conversationId}/messages${apres ? `?apres=${apres}` : ''}`)
       if (selectedIdRef.current !== conversationId) return
       setThread(res.conversation)
       setCanReply(res.can_reply)
-      setMessages(res.messages)
+      setMessages((prev) => {
+        if (!apres) return res.messages
+        const connus = new Set(prev.map((message) => message.id))
+        return [...prev, ...res.messages.filter((message) => !connus.has(message.id))]
+      })
       syncUnread(res.unread_count)
       setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, ...res.conversation, unread: false } : c)))
     } catch (failure) {
@@ -163,11 +175,12 @@ export default function Chat() {
   }, [messages.length, selectedId])
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const timer = window.setInterval(async () => {
       if (document.visibilityState !== 'visible') return
-      fetchConversations({ silent: true })
-      if (selectedIdRef.current) {
-        fetchMessages(selectedIdRef.current, { silent: true })
+      const liste = await fetchConversations({ silent: true })
+      const ouverte = liste?.find((conversation) => conversation.id === selectedIdRef.current)
+      if (ouverte?.last_message && ouverte.last_message.id > lastMessageRef.current) {
+        fetchMessages(ouverte.id, { silent: true })
       }
     }, POLL_INTERVAL_MS)
     return () => window.clearInterval(timer)
@@ -190,7 +203,7 @@ export default function Chat() {
         .finally(() => {
           if (!ignore) setLoadingContacts(false)
         })
-    }, 180)
+    }, 300)
     return () => {
       ignore = true
       window.clearTimeout(timer)
@@ -351,7 +364,7 @@ export default function Chat() {
 
         {error && <div className="dash-section"><Alert>{error}</Alert></div>}
 
-        <div className="chat-grid dash-section">
+        <div className={conversations.length === 0 ? 'chat-grid is-vide dash-section' : 'chat-grid dash-section'}>
           <section className="panel chat-list-panel" aria-label={t('Vos discussions')}>
             {loadingList ? (
               <p className="chart-empty">{t('Chargement…')}</p>

@@ -6,6 +6,7 @@ use App\Enums\SanctionCapability;
 use App\Models\User;
 use App\Models\UserSanction;
 use App\Services\Chat\ChatAccess;
+use App\Services\Clubs\MandatsEtudiant;
 use App\Support\AdminRoles;
 use App\Support\EmailChange;
 use App\Support\EmailMask;
@@ -78,6 +79,7 @@ class UserResource extends JsonResource
             'active_restrictions' => $restrictions,
             'unread_messages_count' => $this->receivedMessages()->whereNull('read_at')->count(),
             'unread_chat_count' => app(ChatAccess::class)->unreadConversationsCount($this->resource),
+            'postes' => app(MandatsEtudiant::class)->de($this->resource),
             'created_at' => $this->created_at,
             'etudiant' => $this->role === User::ROLE_ETUDIANT
                 ? $this->etudiant?->only(['apogee', 'niveau'])

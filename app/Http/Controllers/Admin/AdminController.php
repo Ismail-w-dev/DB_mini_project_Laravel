@@ -14,6 +14,7 @@ use App\Models\UserSanction;
 use App\Services\Administration\AuditService;
 use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Stockage\EspaceBase;
 use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
@@ -90,6 +91,7 @@ class AdminController extends Controller
                 'club_requests_pending' => $clubRequestsPending,
             ],
             'promotions' => AdminRoles::can($actor, 'roster') ? $this->promotions() : [],
+            'stockage' => app(EspaceBase::class)->etat(),
             'admin_role' => AdminRoles::effectiveRole($actor),
             'admin_role_label' => AdminRoles::label($actor),
             'admin_permissions' => AdminRoles::permissions($actor),
@@ -139,10 +141,11 @@ class AdminController extends Controller
                 'sanctions' => fn ($rel) => $rel->active()->latest('id'),
             ])
             ->when($q !== '', function (Builder $builder) use ($q) {
-                $like = '%'.Str::lower($q).'%';
+                $like = '%'.addcslashes(Str::lower($q), '%_\\').'%';
                 $builder->where(function (Builder $sub) use ($like) {
                     $sub->whereRaw('lower(prenom) like ?', [$like])
                         ->orWhereRaw('lower(nom) like ?', [$like])
+                        ->orWhereRaw("lower(prenom || ' ' || nom) like ?", [$like])
                         ->orWhereRaw('lower(email) like ?', [$like])
                         ->orWhereHas('etudiant', fn (Builder $e) => $e->whereRaw('lower(apogee) like ?', [$like]));
                 });

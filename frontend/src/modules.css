@@ -25,8 +25,8 @@
 [dir='rtl'] .segmented-bar, [dir='rtl'] .chart svg { direction: ltr; }
 .admin-select { padding-inline: 0.75rem; }
 
-.act-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.25rem; }
-.activites article .act-actions .button { margin-top: 0; }
+.act-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.act-actions:empty { display: none; }
 .participants { max-height: 50vh; overflow-y: auto; }
 .club-rows .doc-type { display: inline-flex; align-items: center; gap: 0.5rem; }
 
@@ -495,4 +495,5 @@
 @media (max-width: 820px) {
   .chat-grid { grid-template-columns: 1fr; }
   .chat-list-panel { max-height: 36vh; }
+  .chat-grid.is-vide .chat-thread-panel { display: none; }
 }
