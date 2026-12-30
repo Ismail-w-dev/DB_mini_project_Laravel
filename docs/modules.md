@@ -33,6 +33,8 @@ L’activité reste `en_attente` jusqu’à la dernière décision. `activity_re
 
 Une activité de l’ADE commence à l’étape 3. Les demandes déposées avant ce circuit n’ont pas de PDF : la vie estudiantine les décide seule. Un club sans marraine ni parrain ne peut pas soumettre de demande, et sans ADE pour l’année en cours les demandes restent à l’étape 2.
 
+**Suivi.** Chaque carte de la page **Activités** montre les étapes du circuit et l’historique des décisions. Un président dont le mandat est clôturé voit encore ses demandes en lecture seule, mais il ne peut plus en proposer. Un membre d’un bureau voit aussi les activités publiques de l’ADE et de ses autres clubs, sans leur budget.
+
 ## Suite du cycle d’une activité
 
 `en_attente` → `validee` → `realisee` → `archivee`, avec `refusee` et `annulee` à côté.

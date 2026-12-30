@@ -7,9 +7,11 @@ use App\Models\ClubBureauRequest;
 use App\Models\ClubSanction;
 use App\Models\User;
 use App\Models\UserSanction;
+use App\Services\Clubs\MandatsEtudiant;
 use App\Services\Clubs\TrombinoscopeValidator;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
+use App\Support\Fonctions;
 use App\Support\Niveaux;
 use App\Support\Photos;
 use App\Support\TableKey;
@@ -177,7 +179,7 @@ class ClubController extends ClubBaseController
                 'annee' => $annee->label(),
                 'debut' => substr((string) $bureau->date_debut_mandat, 0, 10),
                 'fin' => $bureau->date_fin_mandat ? substr((string) $bureau->date_fin_mandat, 0, 10) : null,
-                'actif' => $bureau->statut_mandat === 'actif' && $annee->debut === $current->debut,
+                'actif' => MandatsEtudiant::estOuvert($bureau) && $annee->debut === $current->debut,
                 'membres' => $postes->get($bureau->id_bureau, collect())
                     ->sortBy(fn ($poste) => $this->rank($poste->fonction))
                     ->map(fn ($poste) => [
@@ -382,6 +384,7 @@ class ClubController extends ClubBaseController
         $validator = app(TrombinoscopeValidator::class);
 
         return ClubBureauRequest::query()
+            ->leger()
             ->with(['requester', 'decider'])
             ->where('club_id', $club)
             ->orderByRaw("case when statut = 'en_attente' then 0 else 1 end")
@@ -389,7 +392,7 @@ class ClubController extends ClubBaseController
             ->limit(10)
             ->get()
             ->map(function (ClubBureauRequest $req) use ($club, $validator): array {
-                $hydrated = $validator->hydrate($req->trombinoscope ?? []);
+                $hydrated = $validator->hydrate($req->trombinoscope ?? [], photosUrl: "/api/clubs/{$club}/bureau-requests/{$req->id}/photos");
 
                 return [
                     'id' => (int) $req->id,
@@ -427,8 +430,6 @@ class ClubController extends ClubBaseController
 
     private function rank(?string $fonction): int
     {
-        $rank = array_search($fonction, ClubMandateController::OFFICES, true);
-
-        return $rank === false ? count(ClubMandateController::OFFICES) : $rank;
+        return Fonctions::rang($fonction);
     }
 }

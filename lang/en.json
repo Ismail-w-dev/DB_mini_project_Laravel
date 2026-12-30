@@ -460,5 +460,8 @@
     "Vous n’avez pas accès à cette demande.": "You do not have access to this request.",
     "Activité à examiner — :nom": "Activity to review — :nom",
     "La demande d’activité « :nom » (:organisateur) attend votre décision. Ouvrez la page Activités pour lire le PDF et répondre.": "The activity request “:nom” (:organisateur) is waiting for your decision. Open the Activities page to read the PDF and respond.",
-    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "Only Student Life can forward a request to the General Secretary."
+    "Seule la vie estudiantine peut transmettre une demande au secrétariat général.": "Only Student Life can forward a request to the General Secretary.",
+    "L’année universitaire doit s’écrire comme 2026-2027.": "The academic year must be written like 2026-2027.",
+    "Retirés du bureau car non éligibles : :noms.": "Removed from the board because not eligible: :noms.",
+    "L’espace de stockage est presque plein : les fichiers ne peuvent plus être envoyés pour le moment. Prévenez l’administration.": "Storage is almost full: files cannot be sent for now. Tell the administration."
 }

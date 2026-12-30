@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\TrombinoscopeLeger;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -44,7 +46,28 @@ class ClubCreationRequest extends Model
 
     public const STATUS_REJECTED = 'refusee';
 
+    private const LOURDES = ['demande_pdf_content', 'approval_pdf_content', 'approval_signature_base64'];
+
     protected $table = 'club_creation_requests';
+
+    public function scopeLeger(Builder $query): Builder
+    {
+        return $query->select([
+            'id', 'created_at', 'updated_at',
+            ...array_values(array_diff($this->getFillable(), [...self::LOURDES, 'trombinoscope'])),
+            TrombinoscopeLeger::colonne(),
+        ]);
+    }
+
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return parent::resolveRouteBindingQuery($query instanceof Builder ? $query->leger() : $this->newQuery()->leger(), $value, $field);
+    }
+
+    public function contenu(string $colonne): ?string
+    {
+        return static::query()->whereKey($this->getKey())->toBase()->value($colonne);
+    }
 
     protected function casts(): array
     {

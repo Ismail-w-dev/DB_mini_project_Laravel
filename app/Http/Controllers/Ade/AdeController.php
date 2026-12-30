@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Administration\AuditService;
 use App\Services\Clubs\ClubAccess;
+use App\Services\Clubs\MandatsEtudiant;
 use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\Fonctions;
@@ -43,8 +44,10 @@ class AdeController extends Controller
             ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
             ->whereBetween('b.date_debut_mandat', [$annee->start(), $annee->end()])
             ->orderBy('u.nom')
-            ->get(['b.id_club', 'u.id_utilisateur as id', 'u.prenom', 'u.nom', 'ap.fonction', 'e.niveau'])
+            ->get(['b.id_club', 'b.id_bureau', 'u.id_utilisateur as id', 'u.prenom', 'u.nom', 'ap.fonction', 'e.niveau'])
             ->groupBy('id_club');
+        $mandats = $this->mandats($annee);
+        $bureaux = $bureaux->map(fn ($lignes, $club) => $lignes->where('id_bureau', $mandats[(int) $club]['id'] ?? null)->values());
 
         $membresAde = $ade === null ? collect() : $this->membres((int) $ade->id_ade);
         $photos = Photos::urls($membresAde->pluck('id')->merge($bureaux->flatten(1)->pluck('id')));
@@ -71,10 +74,32 @@ class AdeController extends Controller
                 'categorie' => $club->categorie,
                 'logo' => $club->logo,
                 'bureau' => $this->trier($bureaux->get($club->id_club, collect()), $photos),
+                'mandat_ouvert' => $annee->debut === $courante->debut ? ($mandats[(int) $club->id_club]['ouvert'] ?? null) : null,
                 'membres_visibles' => in_array((int) $club->id_club, $visibles, true),
             ]),
             'peut_gerer' => AdminRoles::canManageAde($user),
         ]);
+    }
+
+    /**
+     * @return array<int, array{id: int, ouvert: bool}>
+     */
+    private function mandats(AnneeUniversitaire $annee): array
+    {
+        $mandats = [];
+        $lignes = DB::table('bureau')
+            ->whereBetween('date_debut_mandat', [$annee->start(), $annee->end()])
+            ->orderBy('id_bureau')
+            ->get(['id_bureau', 'id_club', 'statut_mandat', 'date_debut_mandat', 'date_fin_mandat']);
+
+        foreach ($lignes as $bureau) {
+            $ouvert = MandatsEtudiant::estOuvert($bureau);
+            if ($ouvert || ! ($mandats[(int) $bureau->id_club]['ouvert'] ?? false)) {
+                $mandats[(int) $bureau->id_club] = ['id' => (int) $bureau->id_bureau, 'ouvert' => $ouvert];
+            }
+        }
+
+        return $mandats;
     }
 
     public function membresClub(Request $request, int $club): JsonResponse
@@ -161,7 +186,7 @@ class AdeController extends Controller
     public function definirMembre(Request $request, int $ade): JsonResponse
     {
         return $this->modifier($request, $ade, function (object $ligne) use ($request) {
-            $request->merge(['poste' => Str::squish((string) $request->input('poste'))]);
+            $request->merge(['poste' => Fonctions::normaliser((string) $request->input('poste'))]);
             $data = $request->validate([
                 'id_utilisateur' => ['required', 'uuid'],
                 'poste' => ['required', 'string', 'max:50', 'regex:/^[\p{L}\p{M} \'’\-]+$/u'],

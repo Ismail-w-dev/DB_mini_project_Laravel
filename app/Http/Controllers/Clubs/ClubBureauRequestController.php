@@ -170,6 +170,7 @@ class ClubBureauRequestController extends ClubBaseController
                 'decision_motif' => $motif,
                 'decided_by' => $request->user()->id_utilisateur,
                 'decided_at' => now(),
+                'trombinoscope' => array_map(static fn (array $entry): array => [...$entry, 'photo_base64' => null], $entries),
             ])->save();
 
             $this->record($request, 'club.bureau_change_approved', $row, [
@@ -233,7 +234,7 @@ class ClubBureauRequestController extends ClubBaseController
             403,
         );
 
-        $members = $this->trombinoscope->hydrate($bureauRequest->trombinoscope ?? [], includeInlineBase64: true);
+        $members = $this->trombinoscope->hydrate($this->trombinoscope->lire($bureauRequest), includeInlineBase64: true);
         $bytes = $this->pdfs->generateTrombinoscopePdf(
             clubName: $row->nom,
             subtitle: __('Proposition de mise à jour du bureau'),
@@ -247,6 +248,20 @@ class ClubBureauRequestController extends ClubBaseController
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    public function photo(Request $request, int $club, ClubBureauRequest $bureauRequest, string $membre): Response
+    {
+        $row = $this->club($request->user(), $club);
+        abort_unless((int) $bureauRequest->club_id === (int) $row->id_club, 404);
+
+        $abilities = $this->access->abilities($request->user(), $row);
+        abort_unless(
+            $abilities['manage_members'] || $abilities['review_bureau_change'] || $bureauRequest->requested_by === $request->user()->id_utilisateur,
+            403,
+        );
+
+        return $this->trombinoscope->photoResponse($bureauRequest, $membre);
     }
 
     private function notifyReviewer(User $president, object $club, ClubBureauRequest $created): void

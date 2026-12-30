@@ -27,6 +27,8 @@ class ClubMandateController extends ClubBaseController
     public function store(Request $request, int $club): JsonResponse
     {
         return $this->change($request, $club, 'manage_bureau', function (object $row) use ($request) {
+            $reprendre = $request->validate(['reprendre' => ['nullable', 'boolean']])['reprendre'] ?? false;
+            $retires = [];
             $year = AnneeUniversitaire::current();
             $bureaux = DB::table('bureau')->where('id_club', $row->id_club)->get();
             $yearOf = fn (object $b) => AnneeUniversitaire::current(CarbonImmutable::parse($b->date_debut_mandat));
@@ -45,11 +47,17 @@ class ClubMandateController extends ClubBaseController
 
             if ($thisYear !== null) {
                 DB::table('bureau')->where('id_bureau', $thisYear->id_bureau)->update(['statut_mandat' => 'actif', 'date_fin_mandat' => null]);
-                DB::table('appartenir')
-                    ->where('id_bureau', $thisYear->id_bureau)
-                    ->whereNotIn('id_utilisateur', DB::table('adherer')->where('id_club', $row->id_club)->select('id_utilisateur'))
-                    ->delete();
-                app(BureauRules::class)->removeIneligible();
+                $rules = app(BureauRules::class);
+                if ($reprendre) {
+                    $retires = $rules->removeIneligible(bureauId: (int) $thisYear->id_bureau);
+                    $this->reprendreAdhesions((int) $row->id_club, (int) $thisYear->id_bureau);
+                } else {
+                    DB::table('appartenir')
+                        ->where('id_bureau', $thisYear->id_bureau)
+                        ->whereNotIn('id_utilisateur', DB::table('adherer')->where('id_club', $row->id_club)->select('id_utilisateur'))
+                        ->delete();
+                    $retires = $rules->removeIneligible(bureauId: (int) $thisYear->id_bureau);
+                }
             } else {
                 TableKey::insert('bureau', 'id_bureau', [
                     'date_debut_mandat' => $year->start(),
@@ -58,10 +66,31 @@ class ClubMandateController extends ClubBaseController
                     'id_club' => $row->id_club,
                 ]);
             }
-            $this->record($request, 'club.mandate_opened', $row, ['annee' => $year->label()]);
+            $this->record($request, 'club.mandate_opened', $row, ['annee' => $year->label(), 'reprise' => (bool) $reprendre, 'retires' => $retires]);
+            $message = __('Mandat :annee ouvert.', ['annee' => $year->label()]);
+            if ($retires !== []) {
+                $message .= ' '.__('Retirés du bureau car non éligibles : :noms.', ['noms' => implode(', ', array_column($retires, 'nom'))]);
+            }
 
-            return response()->json(['message' => __('Mandat :annee ouvert.', ['annee' => $year->label()])], 201);
+            return response()->json(['message' => $message, 'retires' => $retires], 201);
         });
+    }
+
+    private function reprendreAdhesions(int $clubId, int $bureauId): void
+    {
+        $today = today()->toDateString();
+        $lignes = DB::table('appartenir as ap')
+            ->where('ap.id_bureau', $bureauId)
+            ->whereNotExists(fn ($q) => $q->from('adherer as ad')
+                ->whereColumn('ad.id_utilisateur', 'ap.id_utilisateur')
+                ->where('ad.id_club', $clubId))
+            ->pluck('ap.id_utilisateur')
+            ->map(static fn (string $id): array => ['id_club' => $clubId, 'id_utilisateur' => $id, 'date_adhesion' => $today])
+            ->all();
+
+        if ($lignes !== []) {
+            DB::table('adherer')->insert($lignes);
+        }
     }
 
     public function close(Request $request, int $club, int $bureau): JsonResponse
@@ -88,8 +117,8 @@ class ClubMandateController extends ClubBaseController
 
             $member = $data['id_utilisateur'];
             // "président" and "Président" are the same office; masculine/feminine variants share the same unique slot.
-            $fonction = collect(self::OFFICES)->first(fn (string $o) => Str::lower($o) === Str::lower($data['fonction'])) ?? $data['fonction'];
-            $slot = Fonctions::slot($data['fonction']);
+            $fonction = collect(self::OFFICES)->first(fn (string $o) => Str::lower($o) === Str::lower($data['fonction'])) ?? Fonctions::normaliser($data['fonction']);
+            $slot = Fonctions::slot($fonction);
 
             if (! DB::table('adherer')->where('id_club', $row->id_club)->where('id_utilisateur', $member)->exists()) {
                 throw ValidationException::withMessages(['id_utilisateur' => __('Seul un membre du club peut siéger au bureau.')]);

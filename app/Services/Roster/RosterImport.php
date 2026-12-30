@@ -130,7 +130,7 @@ class RosterImport
 
         return [
             'resume' => [...$plan['resume'], 'comptes_modifies' => $updated, 'sauvegarde' => $saved],
-            'retires' => $this->bureaux->removeIneligible(),
+            'retires' => $this->bureaux->removeIneligible($newYear ? null : array_values(array_map(static fn (object $account): string => $account->id_utilisateur, $plan['matched']))),
         ];
     }
 

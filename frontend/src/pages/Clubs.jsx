@@ -12,7 +12,6 @@ import { useToast } from '../components/useToast.js'
 import { api } from '../lib/api.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 import { t, tn } from '../lib/i18n.js'
-import '../club.css'
 
 const INTRO = {
   marrain_parrain: 'Les clubs dont vous êtes la marraine ou le parrain.',

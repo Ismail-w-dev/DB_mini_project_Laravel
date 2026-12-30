@@ -8,6 +8,8 @@ use App\Support\DbSchema;
 use App\Support\Fonctions;
 use App\Support\Niveaux;
 use App\Support\Photos;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -54,7 +56,7 @@ class TrombinoscopeValidator
             }
 
             $userId = trim((string) ($item['user_id'] ?? ''));
-            $fonction = Str::squish((string) ($item['fonction'] ?? ''));
+            $fonction = Fonctions::normaliser((string) ($item['fonction'] ?? ''));
             $photoRaw = isset($item['photo']) && is_string($item['photo']) && trim($item['photo']) !== ''
                 ? trim($item['photo'])
                 : (isset($item['photo_base64']) && is_string($item['photo_base64']) && trim($item['photo_base64']) !== ''
@@ -205,7 +207,7 @@ class TrombinoscopeValidator
      * @param  list<array{user_id: string, fonction: string, photo_base64?: ?string}>  $entries
      * @return list<array{user_id: string, prenom: string, nom: string, niveau: ?string, apogee: ?string, fonction: string, photo: ?string, photo_base64: ?string}>
      */
-    public function hydrate(array $entries, bool $includeInlineBase64 = false): array
+    public function hydrate(array $entries, bool $includeInlineBase64 = false, ?string $photosUrl = null): array
     {
         if ($entries === []) {
             return [];
@@ -231,9 +233,11 @@ class TrombinoscopeValidator
                 ? $entry['photo_base64']
                 : null;
 
-            $photo = $uploaded !== null
-                ? 'data:image/jpeg;base64,'.$uploaded
-                : ($photoUrls[$id] ?? null);
+            $photo = match (true) {
+                $uploaded !== null => 'data:image/jpeg;base64,'.$uploaded,
+                $photosUrl !== null && ($entry['photo_jointe'] ?? false) => "{$photosUrl}/{$id}",
+                default => $photoUrls[$id] ?? null,
+            };
 
             $inlineBase64 = null;
             if ($includeInlineBase64) {
@@ -255,6 +259,33 @@ class TrombinoscopeValidator
         usort($out, static fn (array $a, array $b): int => Fonctions::rang($a['fonction']) <=> Fonctions::rang($b['fonction']));
 
         return $out;
+    }
+
+    /**
+     * @return list<array{user_id: string, fonction: string, photo_base64?: ?string}>
+     */
+    public function lire(Model $demande): array
+    {
+        $contenu = DB::table($demande->getTable())->where('id', $demande->getKey())->value('trombinoscope');
+
+        return is_string($contenu) ? (json_decode($contenu, true) ?? []) : [];
+    }
+
+    public function photoResponse(Model $demande, string $membre): Response
+    {
+        $photo = DB::getDriverName() === 'pgsql'
+            ? DB::table(DB::raw($demande->getTable().' as d, json_array_elements(d.trombinoscope) as m'))
+                ->where('d.id', $demande->getKey())
+                ->whereRaw("m->>'user_id' = ?", [$membre])
+                ->selectRaw("m->>'photo_base64' as photo")
+                ->value('photo')
+            : collect($this->lire($demande))->firstWhere('user_id', $membre)['photo_base64'] ?? null;
+        abort_if(! is_string($photo) || $photo === '', 404);
+
+        return response(base64_decode($photo), 200, [
+            'Content-Type' => 'image/jpeg',
+            'Cache-Control' => 'private, max-age=604800, immutable',
+        ]);
     }
 
     /**

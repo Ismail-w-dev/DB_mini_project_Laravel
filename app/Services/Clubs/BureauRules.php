@@ -29,9 +29,10 @@ class BureauRules
     }
 
     /**
+     * @param  list<string>|null  $userIds
      * @return list<array{nom: string, niveau: ?string, fonction: string, lieu: string}>
      */
-    public function removeIneligible(): array
+    public function removeIneligible(?array $userIds = null, ?int $bureauId = null): array
     {
         $removed = [];
         if (! User::canArchive()) {
@@ -44,6 +45,8 @@ class BureauRules
                 ->join('club as c', 'c.id_club', '=', 'b.id_club')
                 ->join('users as u', 'u.id_utilisateur', '=', 'ap.id_utilisateur')
                 ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
+                ->when($userIds !== null, fn ($q) => $q->whereIn('u.id_utilisateur', $userIds))
+                ->when($bureauId !== null, fn ($q) => $q->where('b.id_bureau', $bureauId))
                 ->get(['b.id_bureau', 'u.id_utilisateur', 'u.prenom', 'u.nom', 'u.archived_at', 'e.niveau', 'ap.fonction', 'c.nom as lieu']);
 
             foreach ($seats as $seat) {
@@ -55,13 +58,14 @@ class BureauRules
             }
         }
 
-        if (DbSchema::hasTable('ade') && DbSchema::hasTable('composer')) {
+        if ($bureauId === null && DbSchema::hasTable('ade') && DbSchema::hasTable('composer')) {
             $label = AnneeUniversitaire::current()->label();
             $seats = DB::table('composer as co')
                 ->join('ade as a', 'a.id_ade', '=', 'co.id_ade')
                 ->join('users as u', 'u.id_utilisateur', '=', 'co.id_utilisateur')
                 ->leftJoin('etudiant as e', 'e.id_utilisateur', '=', 'u.id_utilisateur')
                 ->where('a.annee_universitaire', $label)
+                ->when($userIds !== null, fn ($q) => $q->whereIn('u.id_utilisateur', $userIds))
                 ->get(['a.id_ade', 'u.id_utilisateur', 'u.prenom', 'u.nom', 'u.archived_at', 'e.niveau', 'co.poste as fonction']);
 
             foreach ($seats as $seat) {

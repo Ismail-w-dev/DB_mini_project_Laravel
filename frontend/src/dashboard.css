@@ -251,3 +251,5 @@
 .student-news { margin-bottom: 2.25rem; }
 .student-news-body { white-space: pre-line; overflow-wrap: anywhere; }
 .student-discover { margin-top: 1rem; }
+
+.agenda-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-inline-start: auto; }

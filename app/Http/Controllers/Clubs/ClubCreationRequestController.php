@@ -64,6 +64,7 @@ class ClubCreationRequestController extends Controller
         [$canSubmit, $reason] = $this->applicantEligibility($user);
 
         $requests = ClubCreationRequest::query()
+            ->leger()
             ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor'])
             ->where('applicant_id', $user->id_utilisateur)
             ->orderByDesc('id')
@@ -93,6 +94,7 @@ class ClubCreationRequestController extends Controller
         }
 
         $items = ClubCreationRequest::query()
+            ->leger()
             ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor'])
             ->where('proposed_sponsor_id', $user->id_utilisateur)
             ->orderByRaw("case when statut = 'en_attente_parrain' then 0 else 1 end")
@@ -227,7 +229,7 @@ class ClubCreationRequestController extends Controller
             'message' => __('Votre demande a été transmise à :parrain pour accord de parrainage.', [
                 'parrain' => trim($proposedSponsor->prenom.' '.$proposedSponsor->nom),
             ]),
-            'data' => $this->serialize($created->load(['applicant', 'decider', 'sponsor', 'proposedSponsor']), forReviewer: false),
+            'data' => $this->serialize($this->relire($created), forReviewer: false),
         ], 201);
     }
 
@@ -250,7 +252,7 @@ class ClubCreationRequestController extends Controller
         $note = isset($data['motif']) && trim((string) $data['motif']) !== '' ? trim((string) $data['motif']) : null;
 
         $updated = DB::transaction(function () use ($clubRequest, $user, $note) {
-            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            $locked = ClubCreationRequest::query()->leger()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
             abort_if(
                 $locked->statut !== ClubCreationRequest::STATUS_PENDING_SPONSOR,
                 409,
@@ -264,7 +266,7 @@ class ClubCreationRequestController extends Controller
                 'sponsor_decision_motif' => $note,
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+            return $this->relire($locked);
         });
 
         $this->audit->record(
@@ -322,7 +324,7 @@ class ClubCreationRequestController extends Controller
         $motif = trim($data['motif']);
 
         $updated = DB::transaction(function () use ($clubRequest, $motif) {
-            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            $locked = ClubCreationRequest::query()->leger()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
             abort_if(
                 $locked->statut !== ClubCreationRequest::STATUS_PENDING_SPONSOR,
                 409,
@@ -335,7 +337,7 @@ class ClubCreationRequestController extends Controller
                 'decided_at' => now(),
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+            return $this->relire($locked);
         });
 
         $this->audit->record(
@@ -385,6 +387,7 @@ class ClubCreationRequestController extends Controller
         }
 
         $items = ClubCreationRequest::query()
+            ->leger()
             ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender'])
             ->orderByRaw("case statut when 'en_attente' then 0 when 'en_attente_parrain' then 1 else 2 end")
             ->orderByDesc('id')
@@ -415,7 +418,7 @@ class ClubCreationRequestController extends Controller
         $motif = trim($data['motif']);
 
         $updated = DB::transaction(function () use ($clubRequest, $data, $signatureBase64, $actor, $motif) {
-            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail($this->colonnesDeDecision());
             if ($locked->statut === ClubCreationRequest::STATUS_PENDING_SPONSOR) {
                 abort(409, __('Le professeur proposé comme parrain doit d’abord accepter le parrainage.'));
             }
@@ -524,9 +527,10 @@ class ClubCreationRequestController extends Controller
                 'approval_pdf_content' => base64_encode($pdfBinary),
                 'approval_pdf_size' => strlen($pdfBinary),
                 'approval_signature_base64' => $signatureBase64,
+                'trombinoscope' => array_map(static fn (array $entry): array => [...$entry, 'photo_base64' => null], $entries),
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+            return $this->relire($locked);
         });
 
         $this->audit->record(
@@ -562,7 +566,7 @@ class ClubCreationRequestController extends Controller
         $actor = $request->user();
 
         $updated = DB::transaction(function () use ($clubRequest, $actor, $motif) {
-            $locked = ClubCreationRequest::query()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
+            $locked = ClubCreationRequest::query()->leger()->whereKey($clubRequest->id)->lockForUpdate()->firstOrFail();
             if ($locked->statut === ClubCreationRequest::STATUS_PENDING_SPONSOR) {
                 abort(409, __('Le professeur proposé comme parrain doit d’abord se prononcer.'));
             }
@@ -575,7 +579,7 @@ class ClubCreationRequestController extends Controller
                 'decided_at' => now(),
             ])->save();
 
-            return $locked->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']);
+            return $this->relire($locked);
         });
 
         $this->audit->record(
@@ -617,7 +621,7 @@ class ClubCreationRequestController extends Controller
         abort_unless(DbSchema::hasTable('club_creation_requests'), 503);
         abort_unless(AdminRoles::canDecideClubRequests($request->user()), 403);
         abort_if(
-            $clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || $clubRequest->approval_pdf_content === null,
+            $clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || $clubRequest->approval_pdf_size === null,
             409,
             __('Seule une demande acceptée dispose d’un document d’approbation signé.'),
         );
@@ -635,7 +639,8 @@ class ClubCreationRequestController extends Controller
         $subject = isset($data['subject']) && trim($data['subject']) !== '' ? trim($data['subject']) : $defaults['subject'];
         $body = isset($data['body']) && trim($data['body']) !== '' ? trim($data['body']) : $defaults['body'];
 
-        $pdfBytes = base64_decode((string) $clubRequest->approval_pdf_content, true);
+        $contenu = (string) $clubRequest->contenu('approval_pdf_content');
+        $pdfBytes = base64_decode($contenu, true);
         abort_if($pdfBytes === false || $pdfBytes === '', 500);
 
         $filename = 'approbation-'.Str::slug($clubRequest->nom).'-'.($clubRequest->approval_reference ?? $clubRequest->id).'.pdf';
@@ -653,7 +658,7 @@ class ClubCreationRequestController extends Controller
                 'mime_type' => 'application/pdf',
                 'size' => strlen($pdfBytes),
                 'is_image' => false,
-                'content' => $pdfBytes,
+                'content' => $contenu,
             ]],
         );
 
@@ -674,7 +679,7 @@ class ClubCreationRequestController extends Controller
 
         return response()->json([
             'message' => __('Document signé envoyé par e-mail et dans la messagerie interne au président du club.'),
-            'data' => $this->serialize($clubRequest->fresh(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender']), forReviewer: true),
+            'data' => $this->serialize($this->relire($clubRequest), forReviewer: true),
         ]);
     }
 
@@ -682,7 +687,7 @@ class ClubCreationRequestController extends Controller
     {
         $this->authorizeDocumentAccess($request->user(), $clubRequest);
 
-        $bytes = base64_decode((string) $clubRequest->demande_pdf_content, true);
+        $bytes = base64_decode((string) $clubRequest->contenu('demande_pdf_content'), true);
         abort_if($bytes === false || $bytes === '', 404);
 
         return $this->pdfResponse($bytes, $clubRequest->demande_pdf_name, $request->boolean('download'));
@@ -691,9 +696,9 @@ class ClubCreationRequestController extends Controller
     public function approvalPdf(Request $request, ClubCreationRequest $clubRequest): Response
     {
         $this->authorizeDocumentAccess($request->user(), $clubRequest);
-        abort_if($clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || ! $clubRequest->approval_pdf_content, 404);
+        abort_if($clubRequest->statut !== ClubCreationRequest::STATUS_APPROVED || $clubRequest->approval_pdf_size === null, 404);
 
-        $bytes = base64_decode((string) $clubRequest->approval_pdf_content, true);
+        $bytes = base64_decode((string) $clubRequest->contenu('approval_pdf_content'), true);
         abort_if($bytes === false || $bytes === '', 404);
 
         $filename = 'approbation-'.Str::slug($clubRequest->nom).'-'.($clubRequest->approval_reference ?? $clubRequest->id).'.pdf';
@@ -705,7 +710,7 @@ class ClubCreationRequestController extends Controller
     {
         $this->authorizeDocumentAccess($request->user(), $clubRequest);
 
-        $members = $this->trombinoscope->hydrate($clubRequest->trombinoscope ?? [], includeInlineBase64: true);
+        $members = $this->trombinoscope->hydrate($this->trombinoscope->lire($clubRequest), includeInlineBase64: true);
         $bytes = $this->pdfs->generateTrombinoscopePdf(
             clubName: $clubRequest->nom,
             subtitle: __('Demande de création — :categorie', ['categorie' => $clubRequest->categorie]),
@@ -714,6 +719,29 @@ class ClubCreationRequestController extends Controller
         );
 
         return $this->pdfResponse($bytes, 'trombinoscope-'.Str::slug($clubRequest->nom).'.pdf', $request->boolean('download'));
+    }
+
+    public function photo(Request $request, ClubCreationRequest $clubRequest, string $membre): Response
+    {
+        $this->authorizeDocumentAccess($request->user(), $clubRequest);
+
+        return $this->trombinoscope->photoResponse($clubRequest, $membre);
+    }
+
+    private function relire(ClubCreationRequest $demande): ClubCreationRequest
+    {
+        return ClubCreationRequest::query()
+            ->leger()
+            ->with(['applicant', 'decider', 'sponsor', 'proposedSponsor', 'sender'])
+            ->findOrFail($demande->getKey());
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function colonnesDeDecision(): array
+    {
+        return ['id', 'applicant_id', 'nom', 'categorie', 'email_club', 'description', 'trombinoscope', 'statut', 'sponsor_id', 'proposed_sponsor_id'];
     }
 
     private function authorizeDocumentAccess(User $user, ClubCreationRequest $clubRequest): void
@@ -890,7 +918,7 @@ class ClubCreationRequestController extends Controller
 
     private function serialize(ClubCreationRequest $item, bool $forReviewer): array
     {
-        $hydrated = $this->trombinoscope->hydrate($item->trombinoscope ?? []);
+        $hydrated = $this->trombinoscope->hydrate($item->trombinoscope ?? [], photosUrl: "/api/club-requests/{$item->id}/photos");
         $proposed = $item->proposedSponsor;
         $out = [
             'id' => (int) $item->id,
@@ -931,7 +959,7 @@ class ClubCreationRequestController extends Controller
                 'download_url' => "/api/club-requests/{$item->id}/demande-pdf?download=1",
             ],
             'trombinoscope_pdf_url' => "/api/club-requests/{$item->id}/trombinoscope-pdf?download=1",
-            'approval_pdf' => $item->statut === ClubCreationRequest::STATUS_APPROVED && $item->approval_pdf_content !== null ? [
+            'approval_pdf' => $item->statut === ClubCreationRequest::STATUS_APPROVED && $item->approval_pdf_size !== null ? [
                 'reference' => $item->approval_reference,
                 'size' => $item->approval_pdf_size,
                 'view_url' => "/api/club-requests/{$item->id}/approval-pdf",
@@ -962,7 +990,7 @@ class ClubCreationRequestController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => $disposition,
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store',
+            'Cache-Control' => 'private, max-age=3600',
         ];
 
         if (! $download) {

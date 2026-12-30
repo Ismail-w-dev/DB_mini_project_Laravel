@@ -1,8 +1,10 @@
+import { formatFileSize, formatNumber } from '../../lib/format.js'
 import { t, tn } from '../../lib/i18n.js'
 import PromotionArcade from './PromotionArcade.jsx'
 
 export default function Briefing({ overview, roleLabel, permissions = [], showArches, filiere, onFiliere, onOpen }) {
   const kpis = overview?.kpis
+  const stockage = overview?.stockage
   const promotions = overview?.promotions ?? []
   const listed = promotions.reduce((total, row) => total + row.total, 0)
   const active = promotions.reduce((total, row) => total + row.registered, 0)
@@ -42,6 +44,21 @@ export default function Briefing({ overview, roleLabel, permissions = [], showAr
                 {tn(kpis.clubs_sanctioned, '{count} club sous mesure', '{count} clubs sous mesure')}
               </button>
             )}
+          </p>
+        )}
+        {stockage && (
+          <p className="gc-stockage">
+            {t('Base de données remplie à {pourcentage} % ({utilise} sur {limite}).', {
+              pourcentage: formatNumber(Math.round(stockage.pourcentage)),
+              utilise: formatFileSize(stockage.octets),
+              limite: formatFileSize(stockage.limite),
+            })}
+            {' '}
+            {stockage.pourcentage >= 90
+              ? t('Les envois de fichiers sont bloqués.')
+              : stockage.pourcentage >= 75
+                ? t('Les pièces jointes des discussions sont bloquées.')
+                : stockage.pourcentage >= 60 && t('Pensez à libérer de l’espace.')}
           </p>
         )}
         {showArches && listed > 0 && (

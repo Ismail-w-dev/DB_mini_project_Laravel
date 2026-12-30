@@ -148,7 +148,8 @@ function ClubRequestReview({ item, sponsors, apiPrefix, onUpdated, onOpenSend })
   const [signature, setSignature] = useState(null)
   const [error, setError] = useState(null)
   const [pending, setPending] = useState(false)
-  const [showSignedPreview, setShowSignedPreview] = useState(true)
+  const [showSignedPreview, setShowSignedPreview] = useState(false)
+  const [apercu, setApercu] = useState(null)
 
   const meta = STATUS_META[item.statut] ?? STATUS_META.en_attente
   const StatusIcon = meta.icon
@@ -233,11 +234,18 @@ function ClubRequestReview({ item, sponsors, apiPrefix, onUpdated, onOpenSend })
               <Download size={14} aria-hidden="true" /> {t('Télécharger')} ({formatFileSize(item.demande_pdf.size)})
             </a>
           </div>
-          <iframe
-            title={`${t('Demande officielle (PDF)')} — ${item.nom}`}
-            src={item.demande_pdf.view_url}
-            className="pdf-preview-frame"
-          />
+          {apercu === item.id ? (
+            <iframe
+              title={`${t('Demande officielle (PDF)')} — ${item.nom}`}
+              src={item.demande_pdf.view_url}
+              className="pdf-preview-frame"
+            />
+          ) : (
+            <button type="button" className="pdf-preview-open" onClick={() => setApercu(item.id)}>
+              <FileText size={26} aria-hidden="true" />
+              <span>{t('Afficher le PDF ici')}</span>
+            </button>
+          )}
         </section>
 
         <section className="club-req-pane" aria-label={t('Trombinoscope du bureau')}>

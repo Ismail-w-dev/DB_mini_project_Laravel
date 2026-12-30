@@ -149,6 +149,8 @@ return [
     |
     */
 
+    'storage_limit_mb' => (int) env('DB_STORAGE_LIMIT_MB', 500),
+
     'migrations' => [
         'table' => 'migrations',
         'update_date_on_publish' => true,

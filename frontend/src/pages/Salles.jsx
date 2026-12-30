@@ -10,6 +10,7 @@ import { t, tn } from '../lib/i18n.js'
 import { usePageTitle } from '../lib/usePageTitle.js'
 
 const STATUTS = { en_attente: 'En attente', acceptee: 'Acceptée', refusee: 'Refusée', annulee: 'Annulée' }
+const PAR_PAGE = 20
 const TONS = { en_attente: 'warn', acceptee: 'success', refusee: 'error', annulee: 'neutral' }
 
 const chevauche = (occupation, debut, fin) =>
@@ -25,6 +26,7 @@ export default function Salles() {
   const [error, setError] = useState(null)
   const [dialogue, setDialogue] = useState(null)
   const [pending, setPending] = useState(false)
+  const [visibles, setVisibles] = useState(PAR_PAGE)
 
   const chargerEspaces = useCallback(() => api.get(`/espaces?date=${date}`), [date])
   const chargerReservations = useCallback(() => api.get('/reservations'), [])
@@ -140,7 +142,7 @@ export default function Salles() {
                 <table className="admin-table">
                   <thead><tr><th>{t('Activité')}</th><th>{t('Créneau')}</th><th>{t('Salle')}</th><th>{t('Statut')}</th><th className="num">{t('Actions')}</th></tr></thead>
                   <tbody>
-                    {reservations.map((r) => (
+                    {reservations.slice(0, visibles).map((r) => (
                       <tr key={r.id}>
                         <td><p className="admin-cell-title">{r.activite ?? '—'}</p><p className="admin-cell-sub">{r.organisateur}{r.motivation ? ` · ${r.motivation}` : ''}</p></td>
                         <td><p>{formatDate(r.date)}</p><p className="admin-cell-sub">{formatTimeRange(r.heure_debut, r.heure_fin)}</p></td>
@@ -166,6 +168,11 @@ export default function Salles() {
                   </tbody>
                 </table>
               </div>
+            )}
+            {reservations.length > visibles && (
+              <button type="button" className="button button-outline button-sm act-more" onClick={() => setVisibles((n) => n + PAR_PAGE)}>
+                {tn(reservations.length - visibles, 'Afficher plus ({count} restante)', 'Afficher plus ({count} restantes)')}
+              </button>
             )}
           </section>
         )}
