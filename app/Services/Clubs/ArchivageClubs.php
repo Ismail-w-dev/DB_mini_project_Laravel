@@ -23,7 +23,7 @@ class ArchivageClubs
 
     public function passerSiBesoin(): void
     {
-        if (Succession::active() && Cache::store('file')->add(self::CLE, true, now()->addDay())) {
+        if (DB::getDefaultConnection() !== 'standby' && Succession::active() && Cache::store('file')->add(self::CLE, true, now()->addDay())) {
             $this->passer();
         }
     }

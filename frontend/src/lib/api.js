@@ -1,3 +1,4 @@
+import { recordDatabaseStatus } from './databaseStatus.js'
 import { getLocale, t, tn } from './i18n.js'
 
 export class ApiError extends Error {
@@ -51,6 +52,10 @@ async function send(path, options, { retry = false } = {}) {
 
     try {
       const response = await sendOnce(path, options)
+      recordDatabaseStatus(response)
+      if (response.headers.get('X-Database-Mode') === 'standby' || response.headers.get('X-Database-Mode') === 'unavailable') {
+        return response
+      }
       if (retry && attempt + 1 < maxAttempts && TRANSIENT_STATUSES.has(response.status)) {
         continue
       }
@@ -147,6 +152,10 @@ async function request(method, path, body) {
     message = Object.values(errors)[0] ?? t('Trop de demandes. Réessayez dans {duree}.', { duree: waitTime(response) })
   } else if (response.status === 422) {
     message = Object.values(errors)[0] ?? t('Certaines informations sont incorrectes.')
+  } else if (data?.code === 'database_read_only') {
+    message = t('Lecture seule. Réessayez à la reprise du service.')
+  } else if (data?.code === 'database_unavailable') {
+    message = t('Données temporairement indisponibles. Réessayez dans un instant.')
   } else if (TRANSIENT_STATUSES.has(response.status)) {
     message = t('Le serveur est temporairement surchargé. Réessayez dans un instant.')
   }

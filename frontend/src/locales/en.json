@@ -1,4 +1,7 @@
 {
+    "Lecture seule · Copie du {date}. Les connexions et les modifications sont suspendues.": "Read-only · Snapshot from {date}. Sign-in and changes are paused.",
+    "Données temporairement indisponibles. Réessayez dans un instant.": "Data is temporarily unavailable. Please try again shortly.",
+    "Lecture seule. Réessayez à la reprise du service.": "Read-only. Please try again when service resumes.",
     "Mot de passe actuel": "Current password",
     "Demandé pour protéger votre compte.": "Asked to protect your account.",
     "Enregistrement…": "Saving…",

@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import { GuestOnly, RequireAdministration, RequireAuth, RequireVerifiedEmail } from './auth/guards.jsx'
+import DatabaseNotice from './components/DatabaseNotice.jsx'
 import AppLayout from './components/AppLayout.jsx'
 import AuthLayout from './components/AuthLayout.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
@@ -35,6 +36,7 @@ const VerifyEmail = chargerPage(() => import('./pages/VerifyEmail.jsx'))
 export default function App() {
   return (
     <ErrorBoundary>
+      <DatabaseNotice />
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           <Route path="/" element={<Home />} />

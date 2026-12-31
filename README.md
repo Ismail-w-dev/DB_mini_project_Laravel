@@ -54,6 +54,10 @@ routes/web.php           serves the React app for every page URL
 Dockerfile               builds the React app + Laravel into one image
 ```
 
+## Database backup and availability
+
+See [backup design and exam walkthrough](docs/README-backup.md), [setup and recovery](docs/standby.md), and the [audit report](docs/Backup-Audit.pdf). The optional standby keeps existing sessions in read-only mode during a short primary outage. Separate encrypted public-schema archives support recovery after accidental deletion. Run `bash tests/standby/run.sh` to practise locally and `php artisan standby:check --deep` to verify a configured standby.
+
 ## Run locally
 
 Needs PHP 8.4, Composer and Node.js 22.

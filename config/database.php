@@ -30,7 +30,26 @@ return [
     |
     */
 
+    'standby' => [
+        'enabled' => (bool) env('DB_STANDBY_ENABLED', false),
+        'id' => env('DB_STANDBY_ID'),
+        'max_age' => (int) env('DB_STANDBY_MAX_AGE', 1800),
+        'retry_after' => (int) env('DB_STANDBY_RETRY_AFTER', 10),
+    ],
+
     'connections' => [
+
+        'standby' => [
+            'driver' => 'pgsql',
+            'url' => env('DB_STANDBY_URL'),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'sslmode' => 'require',
+            'options' => [
+                PDO::ATTR_TIMEOUT => 3,
+                PDO::ATTR_EMULATE_PREPARES => true,
+            ],
+        ],
 
         'sqlite' => [
             'driver' => 'sqlite',

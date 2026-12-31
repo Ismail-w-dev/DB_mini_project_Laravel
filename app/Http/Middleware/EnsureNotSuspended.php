@@ -20,7 +20,9 @@ class EnsureNotSuspended
             $suspension = $user->activeSuspension();
 
             if ($suspension !== null) {
-                Auth::guard('web')->logout();
+                $request->attributes->get('standby')
+                    ? Auth::guard('web')->logoutCurrentDevice()
+                    : Auth::guard('web')->logout();
                 if ($request->hasSession()) {
                     $request->session()->invalidate();
                     $request->session()->regenerateToken();
