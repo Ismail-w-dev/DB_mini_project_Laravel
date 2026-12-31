@@ -1,0 +1,8 @@
+# Example for a dedicated scheduler account. Adapt directories and PATH.
+# Configure exit-code monitoring before enabling these jobs.
+SHELL=/bin/sh
+PATH=/usr/local/bin:/usr/bin:/bin
+*/5 * * * * cd /srv/enset && . /etc/enset/standby.env && ops/.venv/bin/python ops/refresh_standby.py
+12 1 * * * cd /srv/enset && . /etc/enset/archive.env && ops/.venv/bin/python ops/backup.py create
+15 3 * * * cd /srv/enset && . /etc/enset/recovery.env && ops/.venv/bin/python ops/backup.py verify latest --max-hours 26
+30 4 * * 0 cd /srv/enset && . /etc/enset/recovery.env && ops/.venv/bin/python ops/backup.py drill latest

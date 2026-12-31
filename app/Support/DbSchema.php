@@ -134,9 +134,9 @@ final class DbSchema
                 join pg_namespace n on n.oid = c.relnamespace
                 left join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
                 left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-                where n.nspname = 'public'
+                where n.nspname = ?
                   and c.relkind in ('r', 'p', 'v', 'm', 'f')
-                SQL);
+                SQL, [DB::getDefaultConnection() === 'standby' ? 'enset_snapshot' : 'public']);
 
             $tables = [];
             $columns = [];

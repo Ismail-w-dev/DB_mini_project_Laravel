@@ -43,7 +43,7 @@ class UserResource extends JsonResource
         // Fetch remaining persistent-cache keys in a single Cache::many() round-trip.
         $nameChangeAvailableAt = null;
         $pendingEmailChange = null;
-        if (! $isDemo) {
+        if (! $isDemo && ! $request->attributes->get('standby')) {
             $nameKey = NameChangeCooldown::key($this->resource);
             $emailKey = EmailChange::key($this->resource);
             $keys = $canChangeEmail ? [$nameKey, $emailKey] : [$nameKey];

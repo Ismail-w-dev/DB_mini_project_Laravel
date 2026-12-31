@@ -262,7 +262,7 @@ class ChatController extends Controller
             ->reverse()
             ->values();
 
-        if ($conversation->last_message_id !== null) {
+        if (! $request->attributes->get('standby') && $conversation->last_message_id !== null) {
             $column = $this->readColumnFor($user, $conversation);
             if (($conversation->{$column} ?? 0) < $conversation->last_message_id) {
                 $conversation->forceFill([$column => $conversation->last_message_id])->save();

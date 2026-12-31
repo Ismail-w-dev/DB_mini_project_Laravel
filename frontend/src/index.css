@@ -1033,3 +1033,14 @@ a.kpi:hover {
 }
 .contact-help { margin-top: 1.75rem; padding-inline-start: 0.875rem; border-inline-start: 5px solid var(--blue); color: var(--grey-text); }
 .contact-help a { white-space: nowrap; }
+
+.database-notice {
+  background: var(--warn-tint);
+  color: var(--warn);
+  border-bottom: 1px solid currentColor;
+  padding: 0.65rem 1rem;
+  text-align: center;
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+@media print { .database-notice { display: none; } }

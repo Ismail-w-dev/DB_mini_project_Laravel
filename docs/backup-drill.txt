@@ -1,0 +1,118 @@
+ENSET | Backup v2 | PostgreSQL 18 | Synthetic test transcript
+Run from the project root with bash tests/standby/run.sh
+The test intentionally triggers warnings for invalid settings, failed decryption,
+schema damage, stale copies, restricted actions and primary downtime.
+The final line confirms all assertions and expected failures were observed.
+
+waiting for server to start.... done
+server started
+waiting for server to start.... done
+server started
+GET /sanctum/csrf-cookie  204  -
+POST /api/login  200  primary
+GET /sanctum/csrf-cookie  204  -
+POST /api/login  200  primary
+=== Initial publication and readiness ===
+[2026-12-31 09:34:38] local.WARNING: Cannot read standby. Check the URL, TLS, database and schema. (QueryException)
+Cannot read standby. Check the URL, TLS, database and schema. (QueryException)
+{"captured_at": "2026-12-31T09:34:39.032368+00:00", "tables": 40, "transferred": 40, "reused": 0}
+Standby readable. 40 tables captured at 2026-12-31T09:34:39Z.
+[2026-12-31 09:34:40] local.WARNING: Snapshot missing or wrong deployment ID.
+Snapshot missing or wrong deployment ID.
+Wrong standby version or deployment ID
+[2026-12-31 09:34:41] local.WARNING: Check the reader privileges and the user directory.
+Check the reader privileges and the user directory.
+=== Dated archives, corruption and recovery ===
+verify OK | 2026-12-31T09:34:41.629895+00:00 | 49 tables
+Archive expired or database clocks disagree
+gpg failed (exit 2)
+gpg failed (exit 2)
+extract OK | 2026-12-31T09:34:41.629895+00:00 | 49 tables
+Checking archive still has the deleted test row
+=== Change detection, overlapping workers and safe publication ===
+{"captured_at": "2026-12-31T09:34:52.093114+00:00", "tables": 40, "transferred": 1, "reused": 39}
+Concurrent worker refused. Reader saw A1 until publication, B2 afterwards.
+{"captured_at": "2026-12-31T09:34:52.618054+00:00", "tables": 40, "transferred": 0, "reused": 40}
+[2026-12-31 09:34:53] local.WARNING: Contents differ from the published inventory in espace.
+Contents differ from the published inventory in espace.
+{"captured_at": "2026-12-31T09:34:53.532212+00:00", "tables": 40, "transferred": 1, "reused": 39}
+[2026-12-31 09:34:54] local.WARNING: Contents differ from the published inventory in espace.
+Contents differ from the published inventory in espace.
+{"captured_at": "2026-12-31T09:34:54.414840+00:00", "tables": 40, "transferred": 1, "reused": 39}
+[2026-12-31 09:34:54] local.WARNING: Missing required table or column in activite.
+Missing required table or column in activite.
+{"captured_at": "2026-12-31T09:34:55.334795+00:00", "tables": 40, "transferred": 1, "reused": 39}
+Standby readable. 40 tables captured at 2026-12-31T09:34:55Z.
+=== A reachable read-only primary is not writable ===
+[2026-12-31 09:34:56] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  200  standby
+[2026-12-31 09:34:57] local.WARNING: Primary unavailable or read-only. Checking standby.
+POST /api/reservations  503  standby
+GET /api/user  200  primary
+=== Incomplete source must not replace a good copy ===
+Missing columns in activite: id_ade
+Missing tables: bureau
+waiting for server to shut down.... done
+server stopped
+=== Recover the earlier version without the source database ===
+drill OK | 2026-12-31T09:34:41.629895+00:00 | 49 tables
+drill OK | 2026-12-31T09:34:48.152295+00:00 | 49 tables
+=== Session continuity, permissions and blocked writes ===
+GET /up  200  -
+[2026-12-31 09:35:06] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  200  standby
+[2026-12-31 09:35:06] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/espaces  200  standby
+[2026-12-31 09:35:07] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/clubs  200  standby
+[2026-12-31 09:35:07] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/dashboard  200  standby
+[2026-12-31 09:35:07] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/calendrier?debut=2026-12-01&fin=2026-12-31  200  standby
+[2026-12-31 09:35:08] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/chat/conversations/1/messages  200  standby
+[2026-12-31 09:35:08] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  200  standby
+[2026-12-31 09:35:09] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/dashboard  200  standby
+[2026-12-31 09:35:09] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/admin/users  403  standby
+[2026-12-31 09:35:09] local.WARNING: Primary unavailable or read-only. Checking standby.
+POST /api/reservations  503  standby
+[2026-12-31 09:35:10] local.WARNING: Primary unavailable or read-only. Checking standby.
+PUT /api/account/profile  503  standby
+[2026-12-31 09:35:10] local.WARNING: Primary unavailable or read-only. Checking standby.
+POST /api/login  503  standby
+[2026-12-31 09:35:11] local.WARNING: Primary unavailable or read-only. Checking standby.
+DELETE /api/clubs/1  503  standby
+[2026-12-31 09:35:11] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  403  standby
+[2026-12-31 09:35:12] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  401  standby
+=== Expiry, future timestamps, failback and logout ===
+[2026-12-31 09:35:12] local.WARNING: Primary unavailable or read-only. Checking standby.
+[2026-12-31 09:35:12] local.WARNING: Snapshot expired or database clocks disagree.
+GET /api/user  503  unavailable
+[2026-12-31 09:35:13] local.WARNING: Primary unavailable or read-only. Checking standby.
+[2026-12-31 09:35:13] local.WARNING: Snapshot expired or database clocks disagree.
+GET /api/user  503  unavailable
+[2026-12-31 09:35:13] local.WARNING: Snapshot expired or database clocks disagree.
+Snapshot expired or database clocks disagree.
+[2026-12-31 09:35:14] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/espaces  200  standby
+waiting for server to start.... done
+server started
+GET /api/espaces  200  standby
+GET /api/espaces  200  primary
+waiting for server to shut down.... done
+server stopped
+[2026-12-31 09:35:18] local.WARNING: Primary unavailable or read-only. Checking standby.
+POST /api/logout  204  standby
+[2026-12-31 09:35:19] local.WARNING: Primary unavailable or read-only. Checking standby.
+GET /api/user  401  standby
+waiting for server to shut down.... done
+server stopped
+[2026-12-31 09:35:19] local.WARNING: Primary unavailable or read-only. Checking standby.
+[2026-12-31 09:35:19] local.WARNING: Cannot read standby. Check the URL, TLS, database and schema. (PDOException)
+GET /api/user  503  unavailable
+Backup and standby drill passed.

@@ -8,3 +8,7 @@ node_modules
 public/spa
 tests
 vendor
+
+ops
+**/*.dump
+**/*.gpg
