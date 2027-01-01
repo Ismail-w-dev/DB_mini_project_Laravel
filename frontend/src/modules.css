@@ -46,7 +46,7 @@
 .cal-day.is-out .cal-num { opacity: 0.55; }
 .cal-num { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .is-today .cal-num { background: var(--blue); color: #fff; font-weight: 700; }
-:root[data-theme='dark'] .is-today .cal-num { color: #0b111c; }
+:root[data-theme='dark'] .is-today .cal-num { color: #09090b; }
 .cal-event {
   overflow: hidden;
   padding: 0.2rem 0.4rem;
@@ -99,7 +99,7 @@
 .trombi-actions { display: flex; }
 .trombi-club { display: flex; align-items: center; gap: 0.75rem; }
 .trombi-logo { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 8px; background: var(--blue); color: #fff; font-weight: 700; object-fit: contain; }
-:root[data-theme='dark'] span.trombi-logo { color: #0b111c; }
+:root[data-theme='dark'] span.trombi-logo { color: #09090b; }
 .avis-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 
 .print-page { display: grid; justify-items: center; gap: 1.25rem; min-height: 100dvh; padding: 1.5rem 1rem 3rem; background: var(--canvas); }
@@ -202,7 +202,7 @@
   object-fit: cover;
 }
 .chat-avatar-admin { background: var(--blue); color: #fff; }
-:root[data-theme='dark'] .chat-avatar-admin { color: #0b111c; }
+:root[data-theme='dark'] .chat-avatar-admin { color: #09090b; }
 .chat-time { color: var(--grey-text); font-size: 0.75rem; white-space: nowrap; }
 .chat-preview {
   overflow: hidden;
@@ -254,7 +254,7 @@
   background: var(--blue);
   color: #fff;
 }
-:root[data-theme='dark'] .chat-bubble-row.is-mine .chat-bubble { color: #0b111c; }
+:root[data-theme='dark'] .chat-bubble-row.is-mine .chat-bubble { color: #09090b; }
 .chat-bubble-sender {
   display: block;
   margin-bottom: 0.2rem;
