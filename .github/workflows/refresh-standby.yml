@@ -1,0 +1,37 @@
+name: Refresh Standby Database
+
+on:
+  schedule:
+    # Refresh the Neon read-only standby snapshot every 15 minutes.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: refresh-standby
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: ops/requirements.txt
+
+      - name: Install standby worker dependencies
+        run: python -m pip install -r ops/requirements.txt
+
+      - name: Refresh Neon read-only standby snapshot
+        env:
+          DB_STANDBY_ID: ${{ vars.DB_STANDBY_ID || 'enset-prod' }}
+          DB_STANDBY_MAX_AGE: ${{ vars.DB_STANDBY_MAX_AGE || '3600' }}
+          SNAPSHOT_SOURCE_URL: ${{ secrets.SNAPSHOT_SOURCE_URL }}
+          SNAPSHOT_TARGET_URL: ${{ secrets.SNAPSHOT_TARGET_URL }}
+        run: python ops/refresh_standby.py
