@@ -231,7 +231,7 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
     Route::middleware(['verified', 'admin'])->prefix('admin')->group(function () {
         Route::middleware('throttle:240,1,admin-read')->group(function () {
             Route::get('/overview', [AdminController::class, 'overview']);
-            Route::get('/users', [AdminController::class, 'users'])->middleware('admin-can:users');
+            Route::get('/users', [AdminController::class, 'users'])->middleware('admin-can:users,user_profiles');
             Route::get('/users/directory', [AdminController::class, 'userDirectory'])->middleware('admin-can:messages');
             Route::get('/clubs', [AdminController::class, 'clubs'])->middleware('admin-can:clubs');
             Route::get('/club-requests', [ClubCreationRequestController::class, 'adminIndex'])->middleware('admin-can:club_requests');
@@ -252,6 +252,8 @@ Route::middleware(['auth:sanctum', 'not-suspended'])->group(function () {
                 Route::put('/users/{id}/niveau', [AdminController::class, 'updateUserNiveau']);
                 Route::delete('/user-sanctions/{sanction}', [AdminController::class, 'revokeUserSanction']);
             });
+
+            Route::put('/users/{id}/profile', [AdminController::class, 'updateUserProfile'])->middleware('admin-can:user_profiles');
 
             Route::middleware('admin-can:archives')->group(function () {
                 Route::post('/archives/sauvegardes/{id}/annulation', [ArchiveController::class, 'restore'])->whereNumber('id');

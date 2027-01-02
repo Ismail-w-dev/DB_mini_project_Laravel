@@ -35,15 +35,9 @@ class PhotoController extends Controller
         $user = $this->autoriser($request);
         $data = $request->validate(['photo' => ['required', 'string', 'max:210000']], attributes: ['photo' => __('photo')]);
 
-        $image = Photos::decoder($data['photo']);
-        if ($image === null) {
+        if (! Photos::enregistrer($user->getKey(), $data['photo'])) {
             throw ValidationException::withMessages(['photo' => __('Choisissez une image valide.')]);
         }
-
-        DB::table('user_photos')->updateOrInsert(
-            ['id_utilisateur' => $user->getKey()],
-            ['contenu' => base64_encode($image), 'updated_at' => now()],
-        );
 
         return new UserResource($user);
     }
@@ -51,7 +45,7 @@ class PhotoController extends Controller
     public function destroy(Request $request): UserResource
     {
         $user = $this->autoriser($request);
-        DB::table('user_photos')->where('id_utilisateur', $user->getKey())->delete();
+        Photos::retirer($user->getKey());
 
         return new UserResource($user);
     }

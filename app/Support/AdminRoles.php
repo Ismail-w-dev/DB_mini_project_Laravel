@@ -38,11 +38,11 @@ final class AdminRoles
      */
     public const PERMISSIONS = [
         self::DIRECTEUR => [
-            'roster', 'archives', 'users', 'clubs', 'club_requests',
+            'roster', 'archives', 'users', 'user_profiles', 'clubs', 'club_requests',
             'messages', 'announcement', 'reports', 'audit', 'spaces',
         ],
         self::ADJOINT_VIE_ETUDIANTE => [
-            'clubs', 'club_requests', 'reports', 'messages', 'audit',
+            'user_profiles', 'clubs', 'club_requests', 'reports', 'messages', 'audit',
         ],
         self::ADJOINT_FORMATION => [
             'roster', 'archives', 'users', 'messages', 'audit',
@@ -116,6 +116,18 @@ final class AdminRoles
     public static function can(User $user, string $permission): bool
     {
         return in_array($permission, self::permissions($user), true);
+    }
+
+    /**
+     * Editing someone else's name, phone and photo. One's own account goes through the account page (password
+     * required), demo accounts are frozen, and only the director may edit an administration account.
+     */
+    public static function canEditProfile(User $actor, User $target): bool
+    {
+        return self::can($actor, 'user_profiles')
+            && $actor->getKey() !== $target->getKey()
+            && ! $target->isDemo()
+            && (! $target->isAdministration() || self::effectiveRole($actor) === self::DIRECTEUR);
     }
 
     public static function canDecideClubRequests(User $user): bool

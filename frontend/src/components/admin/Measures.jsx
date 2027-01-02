@@ -21,7 +21,7 @@ export default function Measures({ sanctions, onRevoke }) {
           </p>
           <p>{sanction.reason}</p>
           {sanction.capabilities.length > 0 && <p>{t('Restrictions : {v2}', { v2: sanction.capabilities.join(', ') })}</p>}
-          <button type="button" className="link-button" onClick={() => onRevoke(sanction.id)}>{t('Lever la mesure')}</button>
+          {onRevoke && <button type="button" className="link-button" onClick={() => onRevoke(sanction.id)}>{t('Lever la mesure')}</button>}
         </li>
       ))}
     </ul>
