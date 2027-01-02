@@ -16,6 +16,7 @@ use App\Services\Administration\CommunicationService;
 use App\Services\Clubs\ClubAccess;
 use App\Services\Clubs\Succession;
 use App\Services\Stockage\EspaceBase;
+use App\Support\AccountRules;
 use App\Support\AdminRoles;
 use App\Support\AnneeUniversitaire;
 use App\Support\DbSchema;
@@ -23,11 +24,14 @@ use App\Support\Fonctions;
 use App\Support\EmailMask;
 use App\Support\MessageAttachments;
 use App\Support\Niveaux;
+use App\Support\Photos;
+use App\Support\StudentIdentity;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
@@ -165,7 +169,11 @@ class AdminController extends Controller
             ->orderBy('prenom')
             ->limit(150);
 
-        $users = $query->get()->map(function (User $user) {
+        $actor = $request->user();
+        $accounts = $query->get();
+        $photos = AdminRoles::can($actor, 'user_profiles') ? Photos::urls($accounts->modelKeys()) : [];
+
+        $users = $accounts->map(function (User $user) use ($actor, $photos) {
             $activeSanctions = $user->sanctions;
             $suspension = $activeSanctions->firstWhere('type', UserSanction::TYPE_SUSPENSION);
             $restrictions = $activeSanctions->where('type', UserSanction::TYPE_RESTRICTION)->values();
@@ -177,6 +185,8 @@ class AdminController extends Controller
                 'email' => $user->email,
                 'masked_email' => EmailMask::format($user->email),
                 'tel' => $user->tel,
+                'photo' => $photos[$user->id_utilisateur] ?? null,
+                'can_edit_profile' => AdminRoles::canEditProfile($actor, $user),
                 'role' => $user->role,
                 'admin_role' => AdminRoles::effectiveRole($user),
                 'admin_role_label' => AdminRoles::label($user),
@@ -419,6 +429,90 @@ class AdminController extends Controller
         ]);
     }
 
+    /** Only the submitted fields change. A null photo removes it. */
+    public function updateUserProfile(Request $request, string $id, ClubAccess $clubAccess): JsonResponse
+    {
+        $actor = $request->user();
+        $target = Str::isUuid($id) ? User::find($id) : null;
+        abort_unless($target !== null, 404, __('Utilisateur introuvable.'));
+        abort_if($target->isDemo(), 403, __('auth.demo_account'));
+        abort_unless(AdminRoles::canEditProfile($actor, $target), 403, $target->is($actor)
+            ? __('Modifiez votre propre compte depuis « Mon espace ».')
+            : __('Seul le directeur peut modifier un compte de l’administration.'));
+
+        $data = $request->validate([
+            'prenom' => ['sometimes', ...AccountRules::personName()],
+            'nom' => ['sometimes', ...AccountRules::personName()],
+            'tel' => ['sometimes', ...AccountRules::phone()],
+            'niveau' => ['sometimes', 'required', 'string', Rule::in(Niveaux::ALL)],
+            'photo' => ['sometimes', 'nullable', 'string', 'max:210000'],
+        ], attributes: ['photo' => __('photo')]);
+
+        $changesPhoto = array_key_exists('photo', $data);
+        abort_if($changesPhoto && ! DbSchema::hasTable('user_photos'), 503, __('Les photos ne sont pas encore activées.'));
+
+        foreach (['prenom', 'nom'] as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = StudentIdentity::formatName($data[$field]);
+            }
+        }
+
+        $before = $target->only(['prenom', 'nom', 'tel']);
+        if (isset($data['niveau'])) {
+            if ($target->role !== User::ROLE_ETUDIANT) {
+                throw ValidationException::withMessages(['niveau' => __('Seul le niveau d’un étudiant peut être modifié.')]);
+            }
+            $before['niveau'] = $this->checkNiveau($target, $data['niveau'], $clubAccess);
+        }
+
+        DB::transaction(function () use ($request, $actor, $target, $data, $changesPhoto, $before): void {
+            $target->update(Arr::only($data, ['prenom', 'nom', 'tel']));
+            $changes = Arr::only($target->getChanges(), ['prenom', 'nom', 'tel']);
+            if (isset($data['niveau']) && $data['niveau'] !== $before['niveau']) {
+                DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->update(['niveau' => $data['niveau']]);
+                $changes['niveau'] = $data['niveau'];
+            }
+
+            // The roster keeps its own copy of the name and level: without this it would show the old ones.
+            $roster = Arr::only($changes, ['prenom', 'nom', 'niveau']);
+            if ($roster !== [] && $target->role === User::ROLE_ETUDIANT && DbSchema::hasColumn('student_roster', 'prenom')) {
+                DB::table('student_roster')
+                    ->where('email', Str::lower($target->email))
+                    ->update([...$roster, 'updated_at' => now()]);
+            }
+
+            $photo = null;
+            if ($changesPhoto && $data['photo'] !== null) {
+                if (! Photos::enregistrer($target->getKey(), $data['photo'])) {
+                    throw ValidationException::withMessages(['photo' => __('Choisissez une image valide.')]);
+                }
+                $photo = 'updated';
+            } elseif ($changesPhoto && Photos::retirer($target->getKey())) {
+                $photo = 'removed';
+            }
+
+            if ($changes === [] && $photo === null) {
+                return;
+            }
+
+            $this->audit->record(
+                actor: $actor,
+                action: 'user.profile_updated',
+                targetType: 'user',
+                targetId: $target->id_utilisateur,
+                targetLabel: trim($target->prenom.' '.$target->nom),
+                metadata: array_filter([
+                    'from' => array_intersect_key($before, $changes),
+                    'to' => $changes,
+                    'photo' => $photo,
+                ]),
+                request: $request,
+            );
+        });
+
+        return response()->json(['message' => __('Informations du compte mises à jour.')]);
+    }
+
     public function updateUserNiveau(Request $request, string $id, ClubAccess $clubAccess): JsonResponse
     {
         $actor = $request->user();
@@ -437,6 +531,35 @@ class AdminController extends Controller
 
         $newNiveau = $data['niveau'];
 
+        $oldNiveau = $this->checkNiveau($target, $newNiveau, $clubAccess);
+
+        DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->update(['niveau' => $newNiveau]);
+
+        if (DbSchema::hasTable('student_roster')) {
+            DB::table('student_roster')
+                ->where('email', Str::lower($target->email))
+                ->update(['niveau' => $newNiveau, 'updated_at' => now()]);
+        }
+
+        $this->audit->record(
+            actor: $actor,
+            action: 'user.niveau_updated',
+            targetType: 'user',
+            targetId: $target->id_utilisateur,
+            targetLabel: trim($target->prenom.' '.$target->nom),
+            metadata: ['from' => $oldNiveau, 'to' => $newNiveau],
+            request: $request,
+        );
+
+        return response()->json([
+            'message' => __('Niveau étudiant mis à jour.'),
+            'niveau' => $newNiveau,
+        ]);
+    }
+
+    /** Applies the bureau and presidency rules to a level change, and returns the current level. */
+    private function checkNiveau(User $target, string $newNiveau, ClubAccess $clubAccess): ?string
+    {
         if (Niveaux::isFinalYear($newNiveau)) {
             $activeBureaux = [];
 
@@ -498,28 +621,7 @@ class AdminController extends Controller
             ]);
         }
 
-        DB::table('etudiant')->where('id_utilisateur', $target->id_utilisateur)->update(['niveau' => $newNiveau]);
-
-        if (DbSchema::hasTable('student_roster')) {
-            DB::table('student_roster')
-                ->where('email', Str::lower($target->email))
-                ->update(['niveau' => $newNiveau, 'updated_at' => now()]);
-        }
-
-        $this->audit->record(
-            actor: $actor,
-            action: 'user.niveau_updated',
-            targetType: 'user',
-            targetId: $target->id_utilisateur,
-            targetLabel: trim($target->prenom.' '.$target->nom),
-            metadata: ['from' => $oldNiveau, 'to' => $newNiveau],
-            request: $request,
-        );
-
-        return response()->json([
-            'message' => __('Niveau étudiant mis à jour.'),
-            'niveau' => $newNiveau,
-        ]);
+        return $oldNiveau;
     }
 
     public function clubs(): JsonResponse

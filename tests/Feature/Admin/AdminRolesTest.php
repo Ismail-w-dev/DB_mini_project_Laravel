@@ -58,7 +58,7 @@ class AdminRolesTest extends TestCase
         }
     }
 
-    public function test_adjoint_vie_etudiante_can_manage_clubs_and_club_requests_but_not_roster_or_users(): void
+    public function test_adjoint_vie_etudiante_can_manage_clubs_and_club_requests_but_not_roster_or_user_measures(): void
     {
         $nezha = $this->adminWithRole(AdminRoles::ADJOINT_VIE_ETUDIANTE, 'Nezha', 'Benmousa');
 
@@ -77,8 +77,10 @@ class AdminRolesTest extends TestCase
             ->assertJsonPath('peut_gerer', true);
 
         // Scoped out of scolarité roster, user management, archives, and site-wide announcements.
+        // She reads the account list only to correct profiles (see UserProfileTest).
         $this->actingAs($nezha)->getJson('/api/admin/roster')->assertForbidden();
-        $this->actingAs($nezha)->getJson('/api/admin/users')->assertForbidden();
+        $this->actingAs($nezha)->getJson('/api/admin/users')->assertOk();
+        $this->actingAs($nezha)->postJson("/api/admin/users/{$nezha->id_utilisateur}/sanctions")->assertForbidden();
         $this->actingAs($nezha)->getJson('/api/admin/archives')->assertForbidden();
         $this->actingAs($nezha)->postJson('/api/admin/announcement', [
             'title' => 'Test',

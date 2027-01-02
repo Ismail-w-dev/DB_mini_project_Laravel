@@ -9,14 +9,15 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Enforces sub-role administrative capabilities (AdminRoles) on scoped endpoints.
+ * With several permissions, any one of them is enough.
  */
 class EnsureAdminPermission
 {
-    public function handle(Request $request, Closure $next, string $permission): Response
+    public function handle(Request $request, Closure $next, string ...$permissions): Response
     {
         $user = $request->user();
         abort_unless(
-            $user !== null && AdminRoles::can($user, $permission),
+            $user !== null && array_intersect($permissions, AdminRoles::permissions($user)) !== [],
             403,
             __('Votre rôle administratif ne dispose pas de cette autorisation.'),
         );

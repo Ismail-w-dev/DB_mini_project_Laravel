@@ -16,6 +16,7 @@ import ArchivesPanel from '../components/admin/ArchivesPanel.jsx'
 import AuditJournal from '../components/admin/AuditJournal.jsx'
 import Briefing from '../components/admin/Briefing.jsx'
 import ClubRegister from '../components/admin/ClubRegister.jsx'
+import ProfileModal from '../components/admin/ProfileModal.jsx'
 import ClubRequestsPanel from '../components/admin/ClubRequestsPanel.jsx'
 import RosterPanel from '../components/admin/RosterPanel.jsx'
 import Alert from '../components/Alert.jsx'
@@ -43,7 +44,7 @@ import { NIVEAUX_GROUPS } from '../lib/validation.js'
 const SECTIONS = [
   { label: 'Registres', tabs: [
     { id: 'roster', label: 'Liste de la scolarité' },
-    { id: 'users', label: 'Comptes' },
+    { id: 'users', label: 'Comptes', permissions: ['users', 'user_profiles'] },
     { id: 'clubs', label: 'Clubs' },
     { id: 'club_requests', label: 'Demandes de clubs' },
   ] },
@@ -58,6 +59,8 @@ const SECTIONS = [
   ] },
 ]
 const TAB_IDS = SECTIONS.flatMap((section) => section.tabs.map((tab) => tab.id))
+
+const canOpen = (permissions, tab) => (tab.permissions ?? [tab.id]).some((permission) => permissions.includes(permission))
 
 const ROLE_LABELS = {
   etudiant: 'Étudiant',
@@ -80,6 +83,7 @@ const ACTION_LABELS = {
   'user.sanction_revoked': 'Levée de mesure (utilisateur)',
   'user.email_verified_by_admin': 'Vérification manuelle d’e-mail',
   'user.password_reset_triggered': 'Lien de réinitialisation envoyé',
+  'user.profile_updated': 'Informations de compte modifiées',
   'user.niveau_updated': 'Niveau étudiant modifié',
   'roster.imported': 'Import de la liste de la scolarité',
   'roster.new_year': 'Nouvelle année universitaire',
@@ -150,7 +154,7 @@ export default function Admin() {
     () => SECTIONS
       .map((section) => ({
         ...section,
-        tabs: section.tabs.filter((tab) => permissions.includes(tab.id)),
+        tabs: section.tabs.filter((tab) => canOpen(permissions, tab)),
       }))
       .filter((section) => section.tabs.length > 0),
     [permissions],
@@ -171,6 +175,7 @@ export default function Admin() {
   const [clubs, setClubs] = useState([])
   const [sponsors, setSponsors] = useState([])
   const [creatingClub, setCreatingClub] = useState(false)
+  const [profileModal, setProfileModal] = useState(null)
   const [niveauModal, setNiveauModal] = useState(null)
   const [previewImage, setPreviewImage] = useState(null)
   const [reports, setReports] = useState([])
@@ -329,7 +334,7 @@ export default function Admin() {
 
   // The user table follows the filters; typing is debounced so a search sends one request, not one per key.
   useEffect(() => {
-    if (!permissions.includes('users')) return undefined
+    if (!allowedTabIds.includes('users')) return undefined
     if (activeTab !== 'users' && !loadedRef.current.has('users')) return undefined
 
     let ignore = false
@@ -355,7 +360,7 @@ export default function Admin() {
       ignore = true
       clearTimeout(timer)
     }
-  }, [activeTab, permissions, userQuery, roleFilter, statusFilter])
+  }, [activeTab, allowedTabIds, userQuery, roleFilter, statusFilter])
 
   const openComposerFor = (audienceType, targetId = '') => {
     setComposeDraft((prev) => ({
@@ -463,6 +468,8 @@ export default function Admin() {
                     setStatus: setStatusFilter,
                   }}
                   onContact={(user) => openComposerFor('user', user.id)}
+                  canManage={permissions.includes('users')}
+                  onEdit={setProfileModal}
                   onNiveau={setNiveauModal}
                   onVerify={handleVerifyEmail}
                   onReset={handleForceReset}
@@ -702,6 +709,23 @@ export default function Admin() {
             notify(res.message, 'success')
             await Promise.all([refreshClubs(), refreshIfLoaded('logs', refreshLogs)])
             if (res.id) navigate(`/clubs/${res.id}`)
+          }}
+        />
+      )}
+
+      {profileModal && (
+        <ProfileModal
+          user={profileModal}
+          onClose={() => setProfileModal(null)}
+          onSaved={async (msg) => {
+            setProfileModal(null)
+            notify(msg, 'success')
+            await Promise.all([
+              refreshUsers(),
+              refreshIfLoaded('directory', refreshDirectory),
+              refreshIfLoaded('clubs', refreshClubs),
+              refreshIfLoaded('logs', refreshLogs),
+            ])
           }}
         />
       )}

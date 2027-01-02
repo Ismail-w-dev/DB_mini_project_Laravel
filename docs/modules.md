@@ -60,6 +60,8 @@ GET /api/calendrier?debut=&fin= avec les filtres `club`, `ade`, `espace` et `sta
 
 Chaque utilisateur ajoute sa photo dans **Mon espace → Photo de profil**. Le navigateur la recadre en carré de 400 pixels, puis elle est enregistrée dans la table `user_photos`. Sans photo, les initiales s’affichent. Les photos des bureaux et de l’ADE sont visibles par tous les comptes connectés. Celles des simples membres suivent les droits d’accès au club. Les comptes de démonstration ne peuvent pas envoyer de photo.
 
+Le directeur et la direction adjointe de la vie étudiante peuvent corriger le prénom, le nom, le téléphone, la photo et, pour un étudiant, le niveau d’un autre compte dans **Administration → Comptes → Modifier le profil** (`PUT /api/admin/users/{id}/profile`). Seul le directeur peut modifier un compte de l’administration. Le changement de niveau suit les mêmes règles qu’avant (bureau en cours, présidence). Pour un étudiant, le nom et le niveau sont aussi corrigés dans la liste de la scolarité. Chaque modification est inscrite dans le journal d’audit.
+
 L’administration et le responsable créent l’ADE de l’année en cours et sa composition. Président, vice-président, secrétaire général et trésorier ont un seul titulaire. Une ADE d’une année passée n’est plus modifiable. La présidence de l’ADE en cours propose des activités et demande des salles comme un président de club.
 
 Les bureaux sont visibles par tous. Les simples membres d’un club ne sont visibles que par les personnes qui peuvent ouvrir ce club.
